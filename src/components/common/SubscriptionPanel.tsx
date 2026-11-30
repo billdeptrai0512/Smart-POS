@@ -3,10 +3,10 @@ import { Loader2, CheckCircle2, Check, ChevronDown, ClipboardCheck } from 'lucid
 import { useAuth } from '../../contexts/AuthContext'
 import { useAddress } from '../../contexts/AddressContext'
 import { useAddressStats } from '../../contexts/AddressStatsContext'
-import { createPaymentIntent, resetSubscription } from '../../services/adminService'
+import { createPaymentIntent, grantSubscription, resetSubscription } from '../../services/adminService'
 import { usePaymentPoll } from '../../hooks/usePaymentPoll'
 import { formatVND } from '../../utils'
-import { PLAN, BANK_INFO } from '../../constants/monetization'
+import { PLAN, BANK_INFO, ALL_TIER } from '../../constants/monetization'
 import { computeSubscriptionStatus, expiryTone } from '../../utils/subscriptionStatus'
 import { dateFullVN } from '../../utils/dateVN'
 import { copyText } from '../../utils/clipboard'
@@ -50,8 +50,8 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
         setSelectedAddressIds([valid])
         didInit.current = true
     }, [addresses, preselectAddressId, addressId])
-    const [isResetting, setIsResetting] = useState(false)
-    const [confirmReset, setConfirmReset] = useState(false) // 2-step confirm (không dùng window.confirm — bị chặn trong webview)
+    const [confirm, setConfirm] = useState<'trial' | 'reset' | null>(null) // 2-step confirm (không dùng window.confirm — bị chặn trong webview)
+    const [busy, setBusy] = useState<'trial' | 'reset' | null>(null)
     const [adminError, setAdminError] = useState<string | null>(null)
     const [confirmed, setConfirmed] = useState(false)
     const [adminOpen, setAdminOpen] = useState(false)
@@ -163,28 +163,40 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
         window.open(qrUrl, '_blank')
     }
 
-    // Reset (dev/test): xoá sub của các chi nhánh đã chọn → về lại trạng thái khoá.
-    // 2-step confirm inline: window.confirm bị chặn/treo trong webview & preview panel.
-    const handleReset = async () => {
-        if (!selectedAddressIds.length || isResetting) return
-        if (!confirmReset) {
-            setConfirmReset(true)
-            setTimeout(() => setConfirmReset(false), 4000) // tự huỷ sau 4s nếu không bấm tiếp
+    // Nút Admin: bấm lần 1 hỏi lại (tự huỷ sau 4s), lần 2 mới chạy.
+    const runAdmin = async (kind: 'trial' | 'reset', fn: () => Promise<void>) => {
+        if (!selectedAddressIds.length || busy) return
+        if (confirm !== kind) {
+            setConfirm(kind)
+            setTimeout(() => setConfirm(c => c === kind ? null : c), 4000)
             return
         }
-        setConfirmReset(false)
-        setIsResetting(true)
+        setConfirm(null)
+        setBusy(kind)
         setAdminError(null)
         try {
-            await resetSubscription(selectedAddressIds)
-            refreshSubscriptionStatuses()
-            if (onDone) onDone()
-            else window.location.reload()
+            await fn()
         } catch (err) {
             setAdminError('Lỗi: ' + errorMessage(err, 'không rõ nguyên nhân'))
-            setIsResetting(false)
+        } finally {
+            setBusy(null)
         }
     }
+
+    // Cấp dùng thử 3 ngày (khách nhắn xin). Cấp xong bỏ chọn cho khỏi bấm trùng.
+    const handleGrantTrial = () => runAdmin('trial', async () => {
+        await grantSubscription(selectedAddressIds, [ALL_TIER], 1, 0, 'trial_3d')
+        refreshSubscriptionStatuses()
+        setSelectedAddressIds([])
+    })
+
+    // Reset (dev/test): xoá sub của các chi nhánh đã chọn → về lại trạng thái khoá.
+    const handleReset = () => runAdmin('reset', async () => {
+        await resetSubscription(selectedAddressIds)
+        refreshSubscriptionStatuses()
+        if (onDone) onDone()
+        else window.location.reload()
+    })
 
     // ── Panel xác nhận thanh toán thành công ─────────────────────────────────────
     // newExpiryFor tính từ subByAddr TRƯỚC khi trả (gia hạn nối tiếp §4) = đúng
@@ -221,7 +233,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
 
     return (
         <div className="flex flex-col gap-5 animate-fade-in">
-            {/* ── Địa chỉ: liệt kê SẴN mọi chi nhánh dạng checkbox — nhìn là biết chọn nhiều để trả chung 1 QR (không cần sheet). Chọn: "dùng đến" sau gia hạn (nối tiếp nên mỗi chi nhánh một hạn); chưa chọn: trạng thái gói hiện tại. ── */}
+            {/* ── Địa chỉ: liệt kê SẴN mọi chi nhánh dạng checkbox — nhìn là biết chọn nhiều để trả chung 1 QR (không cần sheet). Dòng nào cũng hiện trạng thái gói HIỆN TẠI, kể cả khi đang chọn; hạn sau khi trả nằm dưới giá tiền. ── */}
             <section className="flex flex-col gap-2.5">
                 <SectionHeader
                     title="Địa chỉ"
@@ -253,9 +265,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                                     {active && <Check size={11} strokeWidth={4} />}
                                 </span>
                                 <span className={`min-w-0 flex-1 text-[13px] font-bold truncate ${active ? 'text-text' : 'text-text-secondary'}`}>{addr.name}</span>
-                                {accessLoaded && (active
-                                    ? <span className="shrink-0 text-[12px] text-text-secondary tabular-nums">dùng đến {dateFullVN(newExpiryFor(addr.id))}</span>
-                                    : <span className={`shrink-0 text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full ${pillCls}`}>{pillText}</span>)}
+                                {accessLoaded && <span className={`shrink-0 text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full ${pillCls}`}>{pillText}</span>}
                             </button>
                         )
                     })}
@@ -335,8 +345,11 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                             <span className="text-[11px] text-text-dim">
                                 ≈ {formatVND(Math.round(total / 30))} / ngày
                             </span>
-                            {/* Cam kết hoàn tiền — pill trắng mờ, cùng dáng pill trạng thái trong sheet chọn địa chỉ (không xanh: trùng chấm trạng thái; không cam: màu của nút bấm). Đường yêu cầu là mục "Liên hệ hỗ trợ", xử lý tay. */}
-                            {firstPurchase && <span className="mt-2 px-2.5 py-1 rounded-full bg-text/10 text-[10px] font-bold uppercase tracking-wide text-text">Hoàn tiền trong 7 ngày đầu</span>}
+                            {/* Pill trắng mờ (không xanh: trùng chấm trạng thái; không cam: màu của nút bấm): hạn SAU khi trả (mỗi chi nhánh một hạn → chọn nhiều thì chỉ nói số tháng được thêm) + cam kết hoàn tiền (đường yêu cầu là mục "Liên hệ hỗ trợ", xử lý tay). */}
+                            {[
+                                accessLoaded && (addrCount === 1 ? `Sử dụng đến ${dateFullVN(newExpiryFor(selectedAddressIds[0]))}` : `Mỗi chi nhánh được thêm ${PLAN.periodLabel}`),
+                                firstPurchase && 'Hoàn tiền trong 7 ngày đầu',
+                            ].map(text => text && <span key={text} className="mt-2 px-2.5 py-1 rounded-full bg-text/10 text-[10px] font-bold uppercase tracking-wide text-text tabular-nums">{text}</span>)}
                         </div>
                     )}
 
@@ -366,7 +379,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                 <SupportLinks />
             </section>
 
-            {/* ── Footer dính đáy: nút Reset (Admin). User thường xác nhận qua webhook. ── */}
+            {/* ── Footer dính đáy: nút cấp dùng thử / Reset (Admin). User thường xác nhận qua webhook. ── */}
             {isAdmin && (
                 <div className="sticky bottom-0 -mx-4 px-4 pt-2 bg-bg/85 backdrop-blur-md border-t border-border/50 pb-[max(env(safe-area-inset-bottom),8px)] [@media(display-mode:standalone)]:pb-[max(env(safe-area-inset-bottom),28px)] flex flex-col gap-2">
                     <button
@@ -378,14 +391,24 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                     {adminOpen && (
                         <>
                             <button
-                                onClick={handleReset}
-                                disabled={isResetting || !selectedAddressIds.length}
+                                onClick={handleGrantTrial}
+                                disabled={!!busy || !selectedAddressIds.length}
                                 className={`w-full py-2 rounded-[12px] text-[11px] font-bold active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50
-                                    ${confirmReset ? 'bg-danger/15 text-danger hover:bg-danger/25' : 'bg-surface-light text-text-secondary hover:bg-border/40'}`}
+                                    ${confirm === 'trial' ? 'bg-primary/15 text-primary' : 'bg-surface-light text-text-secondary hover:bg-border/40'}`}
                             >
-                                {isResetting
+                                {busy === 'trial'
                                     ? <Loader2 size={14} className="animate-spin" />
-                                    : confirmReset ? 'Bấm lần nữa để xoá gói đã chọn' : 'Reset gói (Admin · dev)'}
+                                    : confirm === 'trial' ? `Bấm lần nữa để cấp cho ${addrCount} chi nhánh` : 'Cấp dùng thử 3 ngày (Admin)'}
+                            </button>
+                            <button
+                                onClick={handleReset}
+                                disabled={!!busy || !selectedAddressIds.length}
+                                className={`w-full py-2 rounded-[12px] text-[11px] font-bold active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-50
+                                    ${confirm === 'reset' ? 'bg-danger/15 text-danger hover:bg-danger/25' : 'bg-surface-light text-text-secondary hover:bg-border/40'}`}
+                            >
+                                {busy === 'reset'
+                                    ? <Loader2 size={14} className="animate-spin" />
+                                    : confirm === 'reset' ? 'Bấm lần nữa để xoá gói đã chọn' : 'Reset gói (Admin · dev)'}
                             </button>
                         </>
                     )}
