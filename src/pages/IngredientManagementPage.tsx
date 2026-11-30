@@ -381,7 +381,7 @@ export default function IngredientManagementPage() {
                 }}
             />
 
-            <main ref={mainRef} className="flex-1 overflow-y-auto px-4 py-4 pb-8 bg-bg lg:px-8"><div className="lg:max-w-[1280px] lg:mx-auto">
+            <main ref={mainRef} className={`flex-1 overflow-y-auto px-4 py-4 ${activeView === 'management' ? 'pb-8' : 'pb-24'} bg-bg lg:px-8`}><div className="lg:max-w-[1280px] lg:mx-auto">
                 {activeView === 'management' ? (
                     <InventoryAuditTab
                         dateScope={dateScope}
@@ -397,7 +397,7 @@ export default function IngredientManagementPage() {
                         <Dropdown
                             ariaLabel="Lọc theo nhóm"
                             value={effectiveFilter}
-                            triggerLabel={groupChips.find(c => c.id === effectiveFilter)?.label || 'Phân loại'}
+                            triggerLabel={groupChips.find(c => c.id === effectiveFilter)?.label || 'Tất cả'}
                             onChange={(id) => { setGroupFilter(id); setSearch('') }}
                             items={[
                                 { value: 'all', label: 'Tất cả', count: `${allIngredients.length} loại` },
@@ -405,7 +405,7 @@ export default function IngredientManagementPage() {
                             ]}
                             align="left"
                             className="shrink-0 w-[34%] max-w-[170px] lg:w-48 lg:max-w-none"
-                            triggerClassName="h-full px-3 rounded-[12px] bg-surface border border-border/60 text-[14px] hover:border-primary/40"
+                            triggerClassName="h-full px-3 rounded-[12px] bg-surface border border-border/60 text-[12px] uppercase hover:border-primary/40"
                         />
                     )}
                     <div className="relative flex-1 min-w-0">
@@ -415,25 +415,18 @@ export default function IngredientManagementPage() {
                             value={search}
                             onChange={e => setSearch(e.target.value)}
                             aria-label="Tìm nguyên liệu"
-                            className={`w-full h-full pl-9 ${canEdit ? 'pr-[5.25rem]' : 'pr-3'} rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20`}
+                            className={`w-full h-full pl-9 ${canEdit ? 'pr-11' : 'pr-3'} rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20`}
                         />
-                        {canEdit && (<>
+                        {canEdit && (
                             <button
                                 onClick={() => navigate('/inventory/summary')}
                                 aria-label="Tổng hợp nhập kho"
                                 title="Tổng hợp nhập kho"
-                                className="absolute right-11 top-1 bottom-1 w-9 rounded-[8px] flex items-center justify-center active:scale-95 transition-all text-text-secondary hover:text-primary"
+                                className="absolute right-1 top-1 bottom-1 w-9 rounded-[8px] flex items-center justify-center active:scale-95 transition-all text-text-secondary hover:text-primary"
                             >
                                 <ClipboardList size={18} />
                             </button>
-                            <button
-                                onClick={() => setShowCreateModal(true)}
-                                aria-label="Tạo nguyên liệu"
-                                className="absolute right-1 top-1 bottom-1 w-9 rounded-[8px] flex items-center justify-center active:scale-95 transition-all bg-primary text-bg hover:bg-primary/90"
-                            >
-                                <Plus size={18} />
-                            </button>
-                        </>)}
+                        )}
                     </div>
                 </div>
                 {canEdit && keyMismatches.hasIssues && !isDismissed && (
@@ -478,12 +471,27 @@ export default function IngredientManagementPage() {
             </div>
             </main>
 
+            {canEdit && activeView !== 'management' && (
+                <div className="fixed bottom-0 left-0 right-0 max-w-lg lg:max-w-[1280px] mx-auto pointer-events-none z-50">
+                    <div className="flex justify-end px-4 lg:px-8 pb-[max(env(safe-area-inset-bottom),16px)] [@media(display-mode:standalone)]:pb-[max(env(safe-area-inset-bottom),28px)]">
+                        <button
+                            onClick={() => setShowCreateModal(true)}
+                            aria-label="Tạo nguyên liệu"
+                            className="pointer-events-auto bg-primary rounded-[12px] px-4 py-2.5 flex items-center justify-center text-bg hover:bg-primary/90 active:scale-95 transition-all shadow-sm"
+                        >
+                            <Plus size={18} />
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {showCreateModal && (
                 <BottomSheet
                     onClose={() => !saving && setShowCreateModal(false)}
                     panelClassName={SHEET_PANEL}
                 >
                         <SheetHeader title="Tạo nguyên liệu mới" onClose={() => setShowCreateModal(false)} closeDisabled={saving} />
+                        <hr className="-mx-5 border-border/60" />
                         <CreateIngredientForm groups={ingredientGroups} saving={saving} onManageGroups={canManage ? () => setShowGroupsSheet(true) : undefined} onSubmit={handleCreateIngredient} />
                 </BottomSheet>
             )}

@@ -428,7 +428,7 @@ export default function RecipeIngredientPage() {
                                 inputWidthClassName="w-[96px]"
                             />
                         </div>
-                        <div className="flex items-baseline gap-1.5 pl-3 border-l border-border/60">
+                        <div className="flex items-baseline justify-end gap-1.5 pl-3 border-l border-border/60">
                             <span className="text-[11px] font-black uppercase tracking-wide text-text-secondary whitespace-nowrap">Giá vốn</span>
                             <span className="text-[15px] font-black tabular-nums text-primary">{formatVND(cost)}</span>
                         </div>
