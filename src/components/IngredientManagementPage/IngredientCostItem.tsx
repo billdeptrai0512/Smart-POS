@@ -1,4 +1,4 @@
-import { formatPackedQty, netStockOf, isLowStockOf } from '../../utils/inventory'
+import { formatPackedQty, netStockOf, stockStatusOf } from '../../utils/inventory'
 import { ingredientLabel, getIngredientUnit } from '../../utils/ingredients'
 import { countedLabelVN } from '../../utils/dateVN'
 import type { Pack2 } from '../../utils/inventory'
@@ -54,8 +54,11 @@ export default function IngredientCostItem({
     const displayUnit = getIngredientUnit(ingredient, storedUnit)
 
     const shownStock = netStockOf(stockData, tareWeight, displayUnit)
-    const isOutStock = shownStock !== null && shownStock <= 0
-    const isLowStock = stockData ? isLowStockOf(stockData, { tareWeight, minStock, minCounterStock }, displayUnit) : false
+    const status = stockStatusOf(stockData, { tareWeight, minStock, minCounterStock }, displayUnit)
+    const badges = [
+        status.warehouse && (status.warehouse === 'out' ? 'Hết tồn kho' : 'Sắp hết tồn kho'),
+        status.counter && (status.counter === 'out' ? 'Hết tồn quầy' : 'Sắp hết tồn quầy'),
+    ].filter(Boolean) as string[]
 
     const countedOn = stockData?.counter_counted_on ? countedLabelVN(stockData.counter_counted_on, stockData.counter_counted_at) : null
 
@@ -73,7 +76,7 @@ export default function IngredientCostItem({
         return formatPackedQty(n, packSize, packUnit, displayUnit, { compact: true, pack2 })
     }
 
-    const warn = isOutStock || isLowStock
+    const warn = badges.length > 0
     const borderClass = warn ? 'border-danger/40' : 'border-border/60'
     const textClass = warn ? 'text-danger' : 'text-text'
 
@@ -90,11 +93,12 @@ export default function IngredientCostItem({
                     </span>
                     {canEdit && countedOn && <span className="block mt-0.5 text-[11px] text-text-dim">Kiểm kê lần cuối: {countedOn}</span>}
                 </div>
-                {isOutStock && (
-                    <span className="shrink-0 text-[10px] font-black text-danger uppercase tracking-wide bg-danger/10 px-1.5 py-0.5 rounded-md">Hết</span>
-                )}
-                {isLowStock && (
-                    <span className="shrink-0 text-[10px] font-black text-danger uppercase tracking-wide bg-danger/10 px-1.5 py-0.5 rounded-md">Sắp hết</span>
+                {warn && (
+                    <div className="shrink-0 flex flex-col items-end gap-1">
+                        {badges.map(label => (
+                            <span key={label} className="text-[10px] font-black text-danger uppercase tracking-wide bg-danger/10 px-1.5 py-0.5 rounded-md">{label}</span>
+                        ))}
+                    </div>
                 )}
             </div>
 

@@ -595,7 +595,7 @@ const tareCutOf = (counter: number | null | undefined, tareWeight: number | null
     MEASURED_UNITS.has(unit) && (tareWeight ?? 0) > 0 && counter != null ? Math.min(counter, tareWeight!) : 0
 
 // Tổng tồn thật = kho + quầy − bì. Tồn quầy lưu là số cân gồm bì nên bì chỉ trừ khi đo được (g/ml/kg/l).
-// Dùng chung cho hiển thị tổng và nhãn Hết/Sắp hết để hai nơi không lệch nhau. null = chưa có số tồn.
+// null = chưa có số tồn.
 export function netStockOf(stock: Row | null | undefined, tareWeight: number | null | undefined, unit: string) {
     const total = stock?.current_stock ?? null
     if (total === null) return null
@@ -603,15 +603,17 @@ export function netStockOf(stock: Row | null | undefined, tareWeight: number | n
     return r1(total - tareCutOf(counter, tareWeight, unit))
 }
 
-// Sắp hết = (còn hàng) mà tồn QUẦY thật (đã trừ bì) < tồn quầy ít nhất, hoặc tồn KHO < tồn kho ít nhất
-// (min_stock). Ngưỡng null/0 = không đặt. Hết hàng (tổng ≤ 0) là trạng thái riêng → false ở đây.
-export function isLowStockOf(stock: Row, { tareWeight, minStock, minCounterStock }: { tareWeight?: number | null; minStock?: number | null; minCounterStock?: number | null }, unit: string) {
-    const net = netStockOf(stock, tareWeight, unit)
-    if (net === null || net <= 0) return false
-    const counter = stock.counter_stock
-    const tareCut = tareCutOf(counter, tareWeight, unit)
-    const below = (v: number | null | undefined, min: number | null | undefined) => (min ?? 0) > 0 && v != null && v < min!
-    return below(stock.warehouse_stock, minStock) || below(counter != null ? r1(counter - tareCut) : null, minCounterStock)
+// Trạng thái tách theo nơi chứa: tồn KHO và tồn QUẦY thật (đã trừ bì). 'out' = ≤ 0; 'low' = dưới
+// mức ít nhất (min_stock / min_counter_stock, null/0 = không đặt). null = ổn hoặc chưa có số.
+export type StockLevel = 'out' | 'low' | null
+export function stockStatusOf(stock: Row | null | undefined, { tareWeight, minStock, minCounterStock }: { tareWeight?: number | null; minStock?: number | null; minCounterStock?: number | null }, unit: string): { warehouse: StockLevel; counter: StockLevel } {
+    const level = (v: number | null | undefined, min: number | null | undefined): StockLevel =>
+        v == null ? null : v <= 0 ? 'out' : (min ?? 0) > 0 && v < min! ? 'low' : null
+    const counter = stock?.counter_stock
+    return {
+        warehouse: level(stock?.warehouse_stock, minStock),
+        counter: level(counter != null ? r1(counter - tareCutOf(counter, tareWeight, unit)) : null, minCounterStock),
+    }
 }
 
 // inventory_report từ DB có thể là mảng hoặc chuỗi JSON → mảng; null nếu hỏng/không phải mảng

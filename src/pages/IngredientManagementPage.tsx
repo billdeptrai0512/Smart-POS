@@ -13,7 +13,7 @@ import {
     fetchIngredientStocks, fetchIngredientDailyContext,
 } from '../services/orderService'
 import { sortIngredients, ingredientLabel, normalizeSearchText, getIngredientUnit, normalizeIngredientKey } from '../utils/ingredients'
-import { netStockOf, pack2Of, isLowStockOf } from '../utils/inventory'
+import { pack2Of, stockStatusOf } from '../utils/inventory'
 import { formatVND } from '../utils/money'
 import { readJSON, writeJSON } from '../utils/storage'
 import IngredientCostItem from '../components/IngredientManagementPage/IngredientCostItem'
@@ -266,10 +266,10 @@ export default function IngredientManagementPage() {
         const cfg = configByIngredient.get(ing)
         const stockRow = stockByIngredient.get(ing)
         const unit = getIngredientUnit(ing, ingredientUnits[ing])
-        const stock = netStockOf(stockRow, cfg?.tare_weight, unit)
-        if (stock !== null && stock <= 0) return 0        // hết
-        if (stockRow && isLowStockOf(stockRow, { tareWeight: cfg?.tare_weight, minStock: cfg?.min_stock, minCounterStock: cfg?.min_counter_stock }, unit)) return 1  // sắp hết
-        return 2                                          // bình thường
+        const { warehouse, counter } = stockStatusOf(stockRow, { tareWeight: cfg?.tare_weight, minStock: cfg?.min_stock, minCounterStock: cfg?.min_counter_stock }, unit)
+        if (warehouse === 'out' || counter === 'out') return 0   // hết
+        if (warehouse || counter) return 1                       // sắp hết
+        return 2                                                 // bình thường
     }, [stockByIngredient, configByIngredient, ingredientUnits])
 
     // Một danh sách chung cho cả nguyên liệu chính và bao bì; nhóm của cả hai section nằm chung dropdown.
