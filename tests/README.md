@@ -39,6 +39,7 @@ Mỗi file có **header** ghi: test cái gì + file nguồn. Từng case đọc 
 | | ordersPoll | diff đơn khi đồng bộ hai máy cùng địa chỉ | `hooks/useOrdersPoll.ts` |
 | | ordersSync | watermark: "không đổi" (null) khác "chưa có đơn" ([]) | `services/orderService.ts` |
 | **common** | money | discount, parse/format VND, COGS | `utils/money.ts`, `utils/inventory.ts` |
+| | accessGate | cổng gói: khi nào vào thẳng / nhắc / khoá | `utils/subscriptionStatus.ts` |
 | | datePickerUtils | parse ngày, tiện ích date-picker | `components/common/datePickerUtils.ts` |
 | | text | capitalizeWords | `utils/text.ts` |
 | | localRepository | guest data layer, parity sync key | `services/localRepository.ts` |

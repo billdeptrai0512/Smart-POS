@@ -7,13 +7,13 @@ import type { Row } from '../types/domain'
 // Độ gấp theo số ngày còn lại — dùng chung chấm của SubscriptionBadge và pill trong sheet chọn địa chỉ.
 export const expiryTone = (daysLeft: number) => daysLeft <= 3 ? 'danger' : daysLeft <= RENEW_WARN_DAYS ? 'warning' : 'success'
 
-// Cổng vào địa chỉ: nhắc gia hạn khi còn ≤ RENEW_WARN_DAYS (cũng là mốc chấm vàng của badge); hết hạn thì
+// Cổng vào địa chỉ: gói trả tiền nhắc gia hạn khi còn ≤ RENEW_WARN_DAYS (cũng là mốc chấm vàng của badge), dùng thử chỉ nhắc ngày cuối; hết hạn thì
 // vẫn "Bỏ qua" được EXPIRED_GRACE_DAYS ngày, sau đó khoá cứng.
 // ⚠️ EXPIRED_GRACE_DAYS phải khớp `valid_to + 3` trong get_address_entitlement (20261044).
 export const RENEW_WARN_DAYS = 7
 const EXPIRED_GRACE_DAYS = 3
 
-// remind = mở paywall nhưng còn "Bỏ qua" được (sắp hết hạn, hoặc trong ân hạn sau hết hạn).
+// remind = mở paywall nhưng còn "Bỏ qua" được (sắp hết hạn / ngày dùng thử cuối, hoặc trong ân hạn sau hết hạn).
 export type AccessGate = 'ok' | 'remind' | 'hard'
 
 // rows == null (chưa tải / lỗi mạng) → 'ok': fail-open. [] = chưa từng đăng ký → 'hard'.
@@ -21,7 +21,8 @@ export function computeAccessGate(rows?: Row[] | null): AccessGate {
     if (!rows) return 'ok'
     if (rows.length === 0) return 'hard'
     const s = computeSubscriptionStatus(rows)
-    if (s.status !== 'none') return s.daysLeft! <= RENEW_WARN_DAYS ? 'remind' : 'ok'
+    // Dùng thử ngắn hơn mốc nhắc → nhắc từ ngày đầu thì khách tưởng bị chặn: chỉ nhắc đúng ngày cuối.
+    if (s.status !== 'none') return s.daysLeft! <= (s.status === 'trial' ? 0 : RENEW_WARN_DAYS) ? 'remind' : 'ok'
     const latest = rows.reduce((a, b) => (b.valid_to > a.valid_to ? b : a))
     const days = Math.round((startOfDayVN().getTime() - startOfDayVN(new Date(latest.valid_to)).getTime()) / 86400000)
     return days <= EXPIRED_GRACE_DAYS ? 'remind' : 'hard'
