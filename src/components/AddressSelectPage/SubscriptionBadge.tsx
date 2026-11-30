@@ -2,13 +2,13 @@ import type { ReactNode } from 'react'
 import type { Row, UUID } from '../../types/domain'
 import { useMonetizationEnabled } from '../../hooks/useEntitlement'
 import { computeSubscriptionStatus, expiryTone } from '../../utils/subscriptionStatus'
+import { countedLabelVN } from '../../utils/dateVN'
 
 /**
  * Trạng thái gói cước của 1 address card — 1 dòng chấm màu + chữ. Ẩn hẳn khi monetization OFF.
  *
  * Thứ tự ưu tiên:
- *   - không bán hàng hôm nay (hasActivity=false) → "Không hoạt động", che mọi nhánh khác
- *     (gate chỉ có mở/khoá báo cáo; trial/pending/paid chỉ là LÝ DO)
+ *   - không bán hàng hôm nay (hasActivity=false) → "Chưa có đơn hôm nay", bên phải là gói + ngày hết hạn
  *   - chưa có gói (0 row) → "Chưa đăng ký"; hết trial/ân hạn → "Hết dùng thử"
  *   - có gói → "Đang dùng thử" (note='trial'|'grace') | "Đã đăng ký" + còn X ngày. Lấy dòng valid_to muộn nhất
  *     làm gói hiệu lực nên paid nối tiếp trial hiện "Đã đăng ký". Chấm: ≤3 đỏ, ≤7 vàng, còn lại xanh.
@@ -31,19 +31,25 @@ export default function SubscriptionBadge({ addressId, rows, hasActivity, loadin
     // Monetization OFF, hoặc chưa có addressId, hoặc rows thật chưa về → không render
     if (!enabled || !addressId || loading) return null
 
+    const { status, daysLeft = 0, validTo, trialEnded } = computeSubscriptionStatus(rows)
+    const noneText = trialEnded ? 'Hết dùng thử' : 'Chưa đăng ký'
+
     if (!hasActivity) {
+        const [right, rightClass] = status === 'none'
+            ? [noneText, 'text-primary']
+            : [`${status === 'trial' ? 'Dùng thử' : 'Đã trả'} đến ${countedLabelVN(validTo!)}`, expiryTone(daysLeft) === 'danger' ? 'text-danger' : 'text-text-secondary']
         return (
             <StatusLine
                 id={`sub-badge-inactive-${addressId}`}
                 dotClass="bg-text-secondary"
                 textClass="text-text-secondary"
+                right={right}
+                rightClass={rightClass}
             >
-                Không hoạt động
+                Chưa có đơn hôm nay
             </StatusLine>
         )
     }
-
-    const { status, daysLeft = 0, trialEnded } = computeSubscriptionStatus(rows)
 
     if (status === 'none') {
         return (
@@ -52,7 +58,7 @@ export default function SubscriptionBadge({ addressId, rows, hasActivity, loadin
                 dotClass="bg-primary"
                 textClass="text-primary"
             >
-                {trialEnded ? 'Hết dùng thử' : 'Chưa đăng ký'}
+                {noneText}
             </StatusLine>
         )
     }
@@ -74,10 +80,9 @@ export default function SubscriptionBadge({ addressId, rows, hasActivity, loadin
     )
 }
 
-// `right` (vd "Còn X ngày") tách hẳn sang lề phải hàng — chỉ nhánh trial/paid có, các nhánh
-// còn lại (Không hoạt động/Chưa đăng ký) không truyền thì layout co lại
-// bám trái như cũ.
-function StatusLine({ id, dotClass, textClass, right, children }: { id: string; dotClass: string; textClass: string; right?: string; children: ReactNode }) {
+// `right` (vd "còn X ngày") tách hẳn sang lề phải hàng; không truyền (Chưa đăng ký) thì layout co lại bám trái.
+// rightClass: màu riêng cho `right`, mặc định theo textClass.
+function StatusLine({ id, dotClass, textClass, right, rightClass = textClass, children }: { id: string; dotClass: string; textClass: string; right?: string; rightClass?: string; children: ReactNode }) {
     return (
         <span
             id={id}
@@ -87,7 +92,7 @@ function StatusLine({ id, dotClass, textClass, right, children }: { id: string; 
                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} />
                 <span className={textClass}>{children}</span>
             </span>
-            {right && <span className={textClass}>{right}</span>}
+            {right && <span className={rightClass}>{right}</span>}
         </span>
     )
 }
