@@ -78,7 +78,7 @@ function Notice({ addressId, onRestocked, onOpenIngredient, hint, onClose }: Pro
     // Món đã mua đủ (done) vẫn nằm trong danh sách → đếm tiến độ "đã mua / tổng", mẫu số đứng yên suốt ngày.
     const total = items.length
     const { debts, reload: loadDebts } = useIngredientDebts(addressId)
-    const progress = total > 0 ? `${doneCount}/${total}` : debts.length || (prep.error ? '!' : 0)
+    const progress = total > 0 ? `${doneCount}/${total} đã xong` : debts.length || (prep.error ? '!' : 0)
     const [open, setOpen] = useState(reopenSheet || !!onClose)
     const restockProgress = useOnboardingProgress('restockProgress', { isGuest, addressId })
     const navigate = useNavigate()
@@ -128,7 +128,8 @@ function Notice({ addressId, onRestocked, onOpenIngredient, hint, onClose }: Pro
 // Dải full-bleed (bù px-5 + pt-1 của NoticeSheet) cùng kiểu "Cần lấy thêm / Soạn đầu ca" của ShiftPrepCard.
 function SectionHeading({ children, tone, first }: { children: string; tone: 'warning' | 'neutral'; first?: boolean }) {
     return (
-        <div className={`-mx-5 px-5 py-1.5 text-[12px] font-black uppercase tracking-wide ${first ? '-mt-1' : 'mb-3'} ${tone === 'warning' ? 'bg-warning/10 text-warning' : 'bg-surface-light text-text-secondary'}`}>
+        <div className={`-mx-5 px-5 py-1.5 text-[12px] font-black uppercase tracking-wide ${first ? '-mt-1' : 'mb-3'} bg-surface-light text-text-secondary`}>
+            {tone === 'warning' && <span className="inline-block w-2 h-2 mr-2 rounded-full bg-warning" />}
             {children}
         </div>
     )

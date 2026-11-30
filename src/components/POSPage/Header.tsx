@@ -5,6 +5,7 @@ import Typewriter from '../common/Typewriter'
 import Skeleton from '../common/Skeleton'
 import FocusMask from '../common/FocusMask'
 import type { LastOrder } from '../../services/cartOps'
+import NavRow from '../common/NavRow'
 
 interface Props {
     onOpenHistory: () => void
@@ -32,11 +33,11 @@ export default function Header({ onOpenHistory, nav, recentOrders = [], loaded =
     return (
         <header className="shrink-0 pt-3 pb-2 bg-surface border-b border-border/60 shadow-[0_8px_30px_rgba(0,0,0,0.03)] relative z-20">
             {/* Thanh điều hướng: ô địa chỉ (đổi tại chỗ). */}
-            <div className="px-6 flex items-center gap-2 mb-2">
+            <NavRow className="mb-2">
                 {nav}
-            </div>
+            </NavRow>
             {focusJournal && <FocusMask target={journalRef} radius={20} delay={1250} />}
-            <div className="px-6">
+            <div className="px-4 lg:px-8">
                 {/* Nhật ký — trải hết chiều ngang */}
                 <div
                     ref={journalRef}
@@ -78,7 +79,7 @@ export default function Header({ onOpenHistory, nav, recentOrders = [], loaded =
                 </div>
             </div>
             {/* empty:hidden — notice trả null thì không chừa khoảng trống (kể cả khi chỉ còn hàng bọc rỗng) */}
-            <div className="px-6 empty:hidden [&:has(>div:empty)]:hidden [&>button]:rounded-[14px]">{notice}</div>
+            <div className="px-4 lg:px-8 empty:hidden [&:has(>div:empty)]:hidden [&>button]:rounded-[14px]">{notice}</div>
         </header>
     )
 }

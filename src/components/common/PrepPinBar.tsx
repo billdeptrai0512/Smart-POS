@@ -66,7 +66,7 @@ function PinBar({ addressId, bell }: { addressId: string; bell: BellProps }) {
 
             {open && (
                 <NoticeSheet
-                    icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{doneCount}/{total}</span>}
+                    icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{doneCount}/{total} đã xong</span>}
                     title="Bạn cần chuẩn bị"
                     onClose={() => { onClose(); settle() }}
                     hintClose={isGuest && allTaken} // không gate prep.done: hook sống, lấy đủ là done ngay → nút Đóng phải sáng đúng lúc đó

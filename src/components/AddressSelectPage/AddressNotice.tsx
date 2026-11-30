@@ -62,9 +62,9 @@ export default function AddressNotice({ onClose, bell }: { onClose?: () => void;
         <>
             {!onClose && !bell && <NoticeBar icon={<ClipboardList size={15} className="text-primary shrink-0" />} label="Việc cần làm" count={total - doneCount} onClick={() => setOpen(true)} />}
             {open && !pay && (
-                <NoticeSheet icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{doneCount}/{total}</span>} title="Việc cần làm" onClose={close}>
+                <NoticeSheet icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{doneCount}/{total} đã xong</span>} title="Việc cần làm" onClose={close}>
                     {stockRows.length > 0 && (
-                        <div className="-mt-1 flex flex-col gap-2">
+                        <div className="-mt-1 flex flex-col">
                             {stockRows.map(u => {
                                 const st = stats[u.key]
                                 const data = loaded[u.key]
@@ -122,19 +122,20 @@ function progressOf(st: StockStat | undefined, hasData: boolean) {
     return `${st.total - st.need}/${st.total}`
 }
 
-// Nền + màu chữ theo tiến độ: đỏ chưa làm gì, cam đang làm dở, xanh xong hết; chưa có số liệu thì xám.
+// Màu chấm + số theo tiến độ: đỏ chưa làm gì, cam đang làm dở, xanh xong hết; chưa có số liệu thì xám. Nền dòng giữ trung tính.
 function toneOf(st: StockStat | undefined, hasData: boolean) {
-    if (!st) return hasData ? 'bg-danger/10 text-danger' : 'bg-surface-light text-text-secondary'
-    return st.need === 0 ? 'bg-success/10 text-success' : st.need < st.total ? 'bg-warning/10 text-warning' : 'bg-danger/10 text-danger'
+    if (!st) return hasData ? 'text-danger' : 'text-text-secondary'
+    return st.need === 0 ? 'text-success' : st.need < st.total ? 'text-warning' : 'text-danger'
 }
 
-// Dải cùng kiểu tiêu đề nhóm của ShiftPrepCard. busy: chưa có số liệu chi tiết → chưa bấm mở được: vòng xoay thay mũi tên, tắt nút.
+// Dòng kho. busy: chưa có số liệu chi tiết → chưa bấm mở được: vòng xoay thay mũi tên, tắt nút.
 function Row({ name, progress, tone, expanded, busy, onClick }: { name: string; progress: string; tone: string; expanded: boolean; busy: boolean; onClick?: () => void }) {
     const chevron: ReactNode = busy ? <Loader2 size={16} className="animate-spin" /> : expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />
     return (
-        <button type="button" onClick={onClick} disabled={busy} aria-expanded={busy ? undefined : expanded} className={`${SECTION_BAND} disabled:cursor-default ${tone}`}>
+        <button type="button" onClick={onClick} disabled={busy} aria-expanded={busy ? undefined : expanded} className={`${SECTION_BAND} disabled:cursor-default border-b border-border/40 text-text`}>
+            <span className={`shrink-0 w-2 h-2 rounded-full bg-current ${tone}`} />
             <span className="flex-1 min-w-0 truncate">{name}</span>
-            <span className="shrink-0 tabular-nums opacity-70">{progress}</span>
+            <span className={`shrink-0 tabular-nums ${tone}`}>{progress}</span>
             {chevron}
         </button>
     )

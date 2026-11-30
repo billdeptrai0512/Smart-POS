@@ -125,7 +125,7 @@ export default function POSPage() {
                 {/* Guide bước Bán hàng, phần 2: đã chạm đủ món → chữ dẫn nằm ngay trên nút Tạo đơn (phần 1 là dải ở header). */}
                 {isGuest && (
                     <Collapse show={showCheckoutHint}>
-                        <div className="px-6 dine-split:px-4 py-2 bg-bg">
+                        <div className="px-4 py-2 bg-bg">
                             <div className="flex items-center justify-center h-10 px-4 rounded-[14px] bg-primary/15 text-text text-center uppercase tracking-wider text-[12px] font-black">
                                 {/* Gõ chữ lần đầu hiện; sau đó giữ nguyên chữ để lúc co lại không bị trống. */}
                                 {checkoutSeen && <Typewriter text="Bấm Tạo đơn để ghi vào nhật ký" />}

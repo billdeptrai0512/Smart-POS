@@ -11,6 +11,7 @@ import { useOnboardingProgress } from '../../hooks/useOnboardingProgress'
 import { onboardingHintClass } from '../../utils/onboardingHint'
 import { isInventoryProgressDone } from '../../utils/onboardingStorage'
 import FocusMask from '../common/FocusMask'
+import AnchoredPanel from '../common/AnchoredPanel'
 import AddressNotice from '../AddressSelectPage/AddressNotice'
 import { ingredientDetailPath } from '../../hooks/useIngredientDebts'
 import WarehousePrepNotice, { RestockCount } from '../IngredientManagementPage/WarehousePrepNotice'
@@ -109,14 +110,12 @@ export default function TopNav() {
                     )}
                 </button>
             )}
-            <div className="relative shrink-0">
-                <button type="button" aria-label="Menu" aria-expanded={showMenu} onClick={() => setShowMenu(!showMenu)} className={NAV_ICON_BTN}>
-                    {showMenu ? <X size={20} /> : <Menu size={20} />}
-                </button>
-                {showMenu && (<>
-                    {/* Nền trong suốt: bấm ra ngoài là đóng */}
-                    <div className="fixed inset-0 z-40" onClick={() => setShowMenu(false)} />
-                    <nav className="absolute right-0 top-full mt-2 z-50 w-48 max-h-[calc(100dvh-5rem)] overflow-y-auto p-1.5 bg-surface border border-border/60 rounded-[16px] shadow-2xl flex flex-col">
+            <button type="button" aria-label="Menu" aria-expanded={showMenu} onClick={() => setShowMenu(!showMenu)} className={NAV_ICON_BTN}>
+                {showMenu ? <X size={20} /> : <Menu size={20} />}
+            </button>
+            {showMenu && (
+                <AnchoredPanel anchor='[aria-label="Menu"]' width={192} onClose={() => setShowMenu(false)}>
+                    <nav className="min-h-0 overflow-y-auto p-1.5 flex flex-col">
                         {groups.map((g, gi) => (
                             <div key={gi} className={gi > 0 ? 'mt-1 pt-1 border-t border-border/40' : ''}>
                             {g.map(i => (
@@ -133,8 +132,8 @@ export default function TopNav() {
                             </div>
                         ))}
                     </nav>
-                </>)}
-            </div>
+                </AnchoredPanel>
+            )}
             {restockStep && !bellOpen && addressId && <RestockCount addressId={addressId} onCount={setRestockCount} />}
             {onPos && isOnline && <PrepPinBar bell={{ open: bellOpen, onClose: () => setBellOpen(false), onCount: setPrepCount }} />}
             {!onPos && bellOpen && kind === 'tasks' && <AddressNotice onClose={() => { setBellOpen(false); setPending(pendingCount()) }} />}

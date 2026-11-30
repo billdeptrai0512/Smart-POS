@@ -306,6 +306,21 @@ body {
   animation: slide-up 250ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* ====== Bảng xổ từ trên xuống (chuông) ====== */
+@keyframes drop-in {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Nút đang mở bảng xổ (AnchoredPanel): viền cam, huy hiệu số vẫn đè lên trên. Ô địa chỉ dài nên không viền. */
+[data-panel-open]:not([data-address-switcher]) {
+  box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+.animate-drop-in {
+  animation: drop-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 /* ====== Toast slide-in ====== */
 @keyframes toast-in {
   0% {

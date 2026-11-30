@@ -595,7 +595,7 @@ const IngredientRow = memo(function IngredientRow({
                 {guide /* dải guide khách: ngay dưới ô Cuối kỳ, trong dòng đang mở */}
             </div>)}
             {listOpen && (
-                <NoticeSheet icon={<ClipboardList size={18} className="text-primary shrink-0" />} title={`${ingredientLabel(ing.ingredient)} · Sử dụng`} count={p ? todayUsed : `${usedShown} ${unit}`} onClose={() => setListOpen(false)}>
+                <NoticeSheet fromBottom icon={<ClipboardList size={18} className="text-primary shrink-0" />} title={`${ingredientLabel(ing.ingredient)} · Sử dụng`} count={p ? todayUsed : `${usedShown} ${unit}`} onClose={() => setListOpen(false)}>
                     <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 pb-2">{breakdownEntries.map(entryRow)}</div>
                 </NoticeSheet>
             )}
