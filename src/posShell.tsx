@@ -6,6 +6,7 @@ import OnboardingGuide from './components/common/onboarding/OnboardingGuide'
 import SubscriptionGuard from './components/common/SubscriptionGuard'
 import TopNav from './components/POSPage/TopNav'
 import { NAV_ICON_BTN } from './constants/navStyles'
+import NavRow from './components/common/NavRow'
 
 // Gom mọi thứ chỉ vùng POS cần (providers + khung onboarding) vào MỘT chunk để App.tsx lazy-load —
 // /login, /signup, /forgot-password khỏi tải orderService/POSContext/ProductContext.
@@ -23,6 +24,7 @@ export function OnboardingLayout() {
   const back = pathname.startsWith('/history') ? { to: '/pos', state: undefined }
     : /^\/inventory\/stocking\/[^/]+$/.test(pathname) ? { to: state?.backTo || '/inventory/stocking', state: state?.backTo ? undefined : state }
     : recipeId ? { to: recipeBackUrl(recipeId, products, batchProducts, toppings), state }
+    : pathname === '/inventory/summary' ? { to: '/inventory/stocking', state: undefined }
     : pathname === '/category/discounts' ? { to: '/category/overall', state }
     : null
   // Hàng TopNav phải rộng bằng khung của trang bên dưới (mỗi trang tự đặt max-w-lg + trần ở lg): trang chi tiết 4xl, Tổng hợp tồn kho 6xl, còn lại full.
@@ -34,8 +36,8 @@ export function OnboardingLayout() {
       {!onPos && (
         <div className="shrink-0">
           {/* nền surface nằm trên khung đã giới hạn (cùng khung header trang) — để ngoài thì dải nền chạy full màn, lệch với header */}
-          <div className={`max-w-lg ${lgMax} mx-auto px-4 lg:px-8 pt-3 bg-surface`}>
-            <div className="lg:max-w-[1280px] lg:mx-auto flex items-center gap-2">
+          <div className={`max-w-lg ${lgMax} mx-auto pt-3 bg-surface`}>
+            <NavRow>
               {/* Nút ← bên trái ô địa chỉ: Nhật ký → POS (khách dùng thử đã có ← → của guide ở header trang); chi tiết nguyên liệu → Lưu trữ (hoặc backTo của nơi đã đến). */}
               {back && (
                 <Link to={back.to} state={back.state} aria-label="Trở về" className={NAV_ICON_BTN}>
@@ -43,7 +45,7 @@ export function OnboardingLayout() {
                 </Link>
               )}
               <TopNav />
-            </div>
+            </NavRow>
           </div>
         </div>
       )}

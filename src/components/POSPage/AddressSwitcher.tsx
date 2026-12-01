@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Check, ChevronDown, Home, Search, X } from 'lucide-react'
+import { Check, ChevronDown, Home, Search } from 'lucide-react'
 import { useAddress } from '../../contexts/AddressContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { useAddressStats } from '../../contexts/AddressStatsContext'
@@ -8,10 +8,10 @@ import { useCart } from '../../contexts/CartContext'
 import { useConfirm } from '../../contexts/ConfirmContext'
 import { useMonetizationEnabled } from '../../hooks/useEntitlement'
 import { computeAccessGate } from '../../utils/subscriptionStatus'
-import { BottomSheet, SHEET_PANEL } from '../common/ModalShell'
+import AnchoredPanel from '../common/AnchoredPanel'
 import type { Address } from '../../types/domain'
 
-// Nút vuông 40px của hàng đầu sheet (không import được ICON_BTN của TopNav: TopNav import file này → vòng).
+// Nút vuông 40px của hàng đầu bảng (không import được ICON_BTN của TopNav: TopNav import file này → vòng).
 const SHEET_BTN = 'w-10 h-10 shrink-0 flex items-center justify-center rounded-[14px] bg-bg border border-border/60 active:bg-border/20'
 const fold =(s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase()
 
@@ -51,6 +51,7 @@ export default function AddressSwitcher() {
         <>
             <button
                 type="button"
+                data-address-switcher
                 onClick={addresses.length > 1 ? () => { setQ(''); setOpen(true) } : () => navigate(isGuest ? '/login' : '/addresses')}
                 className="min-w-0 flex-1 h-10 px-3 flex items-center gap-2 rounded-[14px] bg-bg border border-border/60 active:bg-border/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
@@ -58,14 +59,9 @@ export default function AddressSwitcher() {
                 <ChevronDown size={14} strokeWidth={3} className="shrink-0 text-text-secondary" />
             </button>
             {open && (
-                <BottomSheet onClose={() => setOpen(false)} panelClassName={`${SHEET_PANEL} max-h-[80dvh]`}>
-                    {/* Hàng đầu: Home (về /addresses) · ô tìm kiếm làm nhãn chính · đóng */}
-                    <div className="shrink-0 flex items-center gap-2">
-                        {!isGuest && (
-                            <button type="button" aria-label="Về trang địa chỉ" onClick={() => { setOpen(false); navigate('/addresses') }} className={`${SHEET_BTN} text-success`}>
-                                <Home size={19} />
-                            </button>
-                        )}
+                <AnchoredPanel anchor="[data-address-switcher]" width={512} maxVh={80} onClose={() => setOpen(false)}>
+                    {/* Hàng đầu: ô tìm kiếm · Home (về /addresses). Đóng = bấm ra ngoài / bấm lại ô địa chỉ. */}
+                    <div className="shrink-0 flex items-center gap-2 p-3 border-b border-border/60">
                         <label className="flex-1 min-w-0 flex items-center gap-2 h-10 px-3 rounded-[14px] bg-bg border border-border/60">
                             <Search size={15} className="shrink-0 text-text-secondary" />
                             <input
@@ -75,11 +71,13 @@ export default function AddressSwitcher() {
                                 className="flex-1 min-w-0 bg-transparent text-[14px] font-bold text-text placeholder:text-text-dim focus:outline-none"
                             />
                         </label>
-                        <button type="button" aria-label="Đóng" onClick={() => setOpen(false)} className={`${SHEET_BTN} text-text-secondary`}>
-                            <X size={19} />
-                        </button>
+                        {!isGuest && (
+                            <button type="button" aria-label="Về trang địa chỉ" onClick={() => { setOpen(false); navigate('/addresses') }} className={`${SHEET_BTN} text-success`}>
+                                <Home size={19} />
+                            </button>
+                        )}
                     </div>
-                    <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1 flex flex-col gap-1.5">
+                    <div className="min-h-0 overflow-y-auto p-3 flex flex-col gap-1.5">
                         {shown.map(a => (
                             <button
                                 key={a.id}
@@ -93,7 +91,7 @@ export default function AddressSwitcher() {
                         ))}
                         {shown.length === 0 && <span className="py-6 text-center text-[13px] font-bold text-text-secondary">Không có địa chỉ nào khớp</span>}
                     </div>
-                </BottomSheet>
+                </AnchoredPanel>
             )}
         </>
     )

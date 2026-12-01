@@ -91,7 +91,7 @@ function Sheet({ groupId, addressId, name, onClose }: { groupId: UUID; addressId
     const loading = !branches || confirmed === null
     return (
         <>
-            <NoticeSheet icon={<CalendarClock size={18} className="text-primary shrink-0" />} title="Soạn cho ngày mai" count={loading ? '' : `${done}/${items.length}`} onClose={onClose}>
+            <NoticeSheet fromBottom icon={<CalendarClock size={18} className="text-primary shrink-0" />} title="Soạn cho ngày mai" count={loading ? '' : `${done}/${items.length}`} onClose={onClose}>
                 <SheetBody error={error} loading={loading} onRetry={reload}>
                     <>
                         {items.length > 0 && <p className="py-2 text-[11px] text-text-dim">Tick để xác nhận đã soạn — không trừ kho.</p>}

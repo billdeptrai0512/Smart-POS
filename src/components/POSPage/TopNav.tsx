@@ -5,24 +5,20 @@ import { useAddress } from '../../contexts/AddressContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { useHistory } from '../../contexts/HistoryContext'
 import { useStats } from '../../contexts/StatsContext'
-import { STOCK_CACHE_KEY } from '../../hooks/useRestockOverview'
+import { STOCK_CACHE_KEY, type StockStat } from '../../hooks/useRestockOverview'
 import { readJSON } from '../../utils/storage'
 import { useOnboardingProgress } from '../../hooks/useOnboardingProgress'
 import { onboardingHintClass } from '../../utils/onboardingHint'
 import { isInventoryProgressDone } from '../../utils/onboardingStorage'
 import FocusMask from '../common/FocusMask'
-import AddressNotice from '../AddressSelectPage/AddressNotice'
-import { ingredientDetailPath } from '../../hooks/useIngredientDebts'
-import WarehousePrepNotice, { RestockCount } from '../IngredientManagementPage/WarehousePrepNotice'
+import AnchoredPanel from '../common/AnchoredPanel'
+import { ingredientDetailPath } from '../../utils/ingredients'
+import WarehousePrepNotice, { RestockCount, restockCacheKey } from '../IngredientManagementPage/WarehousePrepNotice'
 import PrepPinBar from '../common/PrepPinBar'
 import AddressSwitcher from './AddressSwitcher'
 import { NAV_SECTIONS, type NavItem } from '../../constants/navSections'
 import { NAV_ICON_BTN, PILL_TONES } from '../../constants/navStyles'
 
-
-// Số kho còn việc theo bản đã tính gần nhất (cache của "Việc cần làm") — đọc rẻ, không tải gì thêm lúc đang bán.
-// Số tươi hơn có khi mở sheet (nó tải nền rồi cập nhật cache).
-const pendingCount = () => Object.values(readJSON<Record<string, { need: number }>>(STOCK_CACHE_KEY, {})).filter(s => s.need > 0).length
 
 // Nhật ký ↔ Báo cáo dùng chung khoảng ngày (useDateScope ghi nó trên URL): đi giữa hai trang này qua menu thì mang theo, khỏi về lại hôm nay.
 const DATED = /^\/(history|report)(\/|$)/
@@ -42,14 +38,12 @@ export default function TopNav() {
     const { handleLoadHistory } = useHistory()
     const navigate = useNavigate()
     const { pathname, search } = useLocation()
-    const { warehouseRole, addresses, addressId } = useAddress()
-    // Chuông = "việc cần làm" của người dùng, không chia đôi: quản lý nhiều địa chỉ → danh sách việc từng địa chỉ (AddressNotice);
-    // còn lại (1 địa chỉ, hoặc nhân viên) → bổ sung tồn kho của địa chỉ đang đứng. Chi nhánh thành viên kho chung không mua hàng → không có chuông.
-    const isOwner = isManager || isAdmin
-    const kind = isOwner && addresses.length > 1 ? 'tasks' : isOwner && warehouseRole !== 'member' && warehouseRole !== 'pending' ? 'restock' : null
+    const { warehouseRole, addressId, selectedAddress } = useAddress()
+    // Chuông trong một địa chỉ = việc của RIÊNG địa chỉ đó (bổ sung tồn kho); danh sách mọi chi nhánh chỉ ở /addresses (AddressNotice).
+    // Chi nhánh thành viên kho chung không mua hàng → không có chuông.
+    const canRestock = (isManager || isAdmin) && warehouseRole !== 'member' && warehouseRole !== 'pending'
     const [bellOpen, setBellOpen] = useState(false)
     const bellRef = useRef<HTMLButtonElement>(null)
-    const [pending, setPending] = useState(pendingCount)
     // Chuông theo trang: ở /pos chỉ "Bạn cần chuẩn bị" (hook soạn hàng chỉ được mount 1 chỗ); các trang khác chỉ "Cần bổ sung" (chủ/quản lý).
     const [prepCount, setPrepCount] = useState(0)
     const onPos = pathname === '/pos'
@@ -64,7 +58,7 @@ export default function TopNav() {
         return () => window.removeEventListener('keydown', esc)
     }, [showMenu])
     const { isOnline } = useStats() // offline: PrepPinBar không vẽ gì → đừng cho chuông mở sheet rỗng
-    // Bước cuối (Tồn kho): xem xong kết luận kiểm kê (viewedLoss) → chuông sáng, trang tối như bước 1; sheet "Tồn kho cần bổ sung".
+    // Bước cuối (Tồn kho): xem xong kết luận kiểm kê (viewedLoss) → chuông sáng, trang tối như bước 1; sheet "Việc cần làm".
     const restock = useOnboardingProgress('restockProgress', { isGuest, addressId })
     const inventory = useOnboardingProgress('inventoryProgress', { isGuest, addressId })
     const restockStep = isGuest && !onPos && pathname.startsWith('/inventory') && isInventoryProgressDone(inventory) && inventory.viewedLoss && !restock.bought
@@ -73,7 +67,9 @@ export default function TopNav() {
     const [spotOpen, setSpotOpen] = useState(false)
     const restockSpot = isGuest && !onPos && (restockStep || (bellOpen && spotOpen))
     const [restockCount, setRestockCount] = useState(0)
-    const n = onPos ? prepCount : restockSpot ? (restock.bought ? 0 : restockCount) : kind === 'tasks' ? pending : 0
+    // Ngoài /pos: số đã tính gần nhất (sheet này hoặc /addresses ghi cache) — không tải gì thêm.
+    const cached = canRestock && addressId ? readJSON<Record<string, StockStat>>(STOCK_CACHE_KEY, {})[restockCacheKey(warehouseRole === 'hub', addressId, selectedAddress?.warehouse_group_id)]?.need ?? 0 : 0
+    const n = onPos ? prepCount : restockSpot ? (restock.bought ? 0 : restockCount) : cached
     const prep = useOnboardingProgress('prepProgress', { isGuest, addressId })
     // spot: còn trong bước 1 (tới khi khách bấm ✓ chốt prep.done). Chuông nhấp nháy khi sheet đóng; lớp tối giữ nguyên cả lúc sheet mở.
     // `|| bellOpen`: lấy đủ hàng thì n về 0 nhưng chưa bấm ✓ — lớp tối chưa được tắt.
@@ -81,7 +77,7 @@ export default function TopNav() {
     const spot = prepSpot || restockSpot
     // Khách dùng thử cũng có chuông trên /pos (y như người dùng thật) — chuông sáng nhịp guide tới khi lấy hàng xong.
     // Khách ngoài /pos: luôn có chuông như chủ quán 1 địa chỉ.
-    const hasBell = onPos ? isOnline : isGuest || !!kind
+    const hasBell = onPos ? isOnline : isGuest || canRestock
     const bellHint = spot && !bellOpen
 
     function go({ route, state }: NavItem) {
@@ -109,14 +105,12 @@ export default function TopNav() {
                     )}
                 </button>
             )}
-            <div className="relative shrink-0">
-                <button type="button" aria-label="Menu" aria-expanded={showMenu} onClick={() => setShowMenu(!showMenu)} className={NAV_ICON_BTN}>
-                    {showMenu ? <X size={20} /> : <Menu size={20} />}
-                </button>
-                {showMenu && (<>
-                    {/* Nền trong suốt: bấm ra ngoài là đóng */}
-                    <div className="fixed inset-0 z-40" onClick={() => setShowMenu(false)} />
-                    <nav className="absolute right-0 top-full mt-2 z-50 w-48 max-h-[calc(100dvh-5rem)] overflow-y-auto p-1.5 bg-surface border border-border/60 rounded-[16px] shadow-2xl flex flex-col">
+            <button type="button" aria-label="Menu" aria-expanded={showMenu} onClick={() => setShowMenu(!showMenu)} className={NAV_ICON_BTN}>
+                {showMenu ? <X size={20} /> : <Menu size={20} />}
+            </button>
+            {showMenu && (
+                <AnchoredPanel anchor='[aria-label="Menu"]' width={192} onClose={() => setShowMenu(false)}>
+                    <nav className="min-h-0 overflow-y-auto p-1.5 flex flex-col">
                         {groups.map((g, gi) => (
                             <div key={gi} className={gi > 0 ? 'mt-1 pt-1 border-t border-border/40' : ''}>
                             {g.map(i => (
@@ -133,16 +127,15 @@ export default function TopNav() {
                             </div>
                         ))}
                     </nav>
-                </>)}
-            </div>
+                </AnchoredPanel>
+            )}
             {restockStep && !bellOpen && addressId && <RestockCount addressId={addressId} onCount={setRestockCount} />}
             {onPos && isOnline && <PrepPinBar bell={{ open: bellOpen, onClose: () => setBellOpen(false), onCount: setPrepCount }} />}
-            {!onPos && bellOpen && kind === 'tasks' && <AddressNotice onClose={() => { setBellOpen(false); setPending(pendingCount()) }} />}
-            {!onPos && bellOpen && (kind === 'restock' || isGuest) && (
+            {!onPos && bellOpen && (canRestock || isGuest) && (
                 <WarehousePrepNotice
                     hint={restockSpot}
                     onClose={() => setBellOpen(false)}
-                    onOpenIngredient={(ing, t, since) => { setBellOpen(false); navigate(ingredientDetailPath(ing, t, since)) }}
+                    onOpenIngredient={ing => { setBellOpen(false); navigate(ingredientDetailPath(ing)) }}
                 />
             )}
         </>

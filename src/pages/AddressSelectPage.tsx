@@ -239,7 +239,7 @@ export default function AddressSelectPage() {
         return (
             <div className="flex flex-col h-full max-w-lg mx-auto bg-bg">
                 {/* Khung theo AddressHeader: hàng nav · thẻ Hôm nay · tab */}
-                <div className="shrink-0 pt-3 pb-3 px-6 flex flex-col gap-3 bg-surface border-b border-border/60 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
+                <div className="shrink-0 pt-3 pb-3 px-4 lg:px-8 flex flex-col gap-3 bg-surface border-b border-border/60 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
                     <Skeleton className="h-10 rounded-[14px]" />
                     <Skeleton className="h-[94px] rounded-[20px]" />
                     <Skeleton className="h-[42px] rounded-[14px]" />

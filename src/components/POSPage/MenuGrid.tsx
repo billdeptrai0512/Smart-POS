@@ -266,7 +266,7 @@ export default function MenuGrid({ products, cart, activeItem, onAddItem, onRemo
             : null
 
         return (
-            <main className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 px-6 pb-6 pt-5 flex items-center justify-center hide-scrollbar">
+            <main className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 px-4 lg:px-8 pb-6 pt-5 flex items-center justify-center hide-scrollbar">
                 <div className="bg-surface border border-border/60 rounded-[24px] p-6 max-w-sm w-full text-center shadow-sm">
                     <div className="text-[15px] font-black text-text mb-1.5">{title}</div>
                     <div className="text-[13px] text-text-secondary mb-4 leading-relaxed">{description}</div>
@@ -323,7 +323,7 @@ export default function MenuGrid({ products, cart, activeItem, onAddItem, onRemo
     })
 
     return (
-        <main className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 px-6 pb-6 pt-3 hide-scrollbar">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 px-4 lg:px-8 pb-6 pt-3 hide-scrollbar">
             <div className="grid grid-cols-2 gap-2.5">
                 {gridItems}
             </div>

@@ -2,7 +2,7 @@
 // Nguồn: src/utils/inventory.ts
 
 import { describe, it, expect } from 'vitest';
-import { calculateEstimatedConsumption, calculateConsumptionBreakdown, calculateLossValue, buildRecipeIngredientSet, buildIngredientToProduct, averageIngredientMaps, formatPackedQty, formatPackCount, isLowStockOf, unitTiersOf } from '../../src/utils/inventory';
+import { calculateEstimatedConsumption, calculateConsumptionBreakdown, calculateLossValue, buildRecipeIngredientSet, buildIngredientToProduct, averageIngredientMaps, formatPackedQty, formatPackCount, stockStatusOf, unitTiersOf } from '../../src/utils/inventory';
 
 const recipes = [
     { product_id: 'cf_den', ingredient: 'coffee_g', amount: 18 },
@@ -404,22 +404,15 @@ describe('formatPackCount', () => {
     })
 })
 
-describe('isLowStockOf (tồn quầy ít nhất + tồn kho ít nhất)', () => {
-    const cfg = { tareWeight: 0, minStock: 1000, minCounterStock: 200 }
-    const st = (warehouse, counter) => ({ warehouse_stock: warehouse, counter_stock: counter, current_stock: warehouse + counter })
-    it('đủ cả kho lẫn quầy → không sắp hết', () => {
-        expect(isLowStockOf(st(1500, 300), cfg, 'g')).toBe(false)
-    })
-    it('kho < kho ít nhất hoặc quầy < quầy ít nhất → sắp hết', () => {
-        expect(isLowStockOf(st(900, 300), cfg, 'g')).toBe(true)
-        expect(isLowStockOf(st(1500, 150), cfg, 'g')).toBe(true)
-    })
-    it('quầy tính sau khi trừ bì', () => {
-        expect(isLowStockOf(st(1500, 250), { ...cfg, tareWeight: 70 }, 'g')).toBe(true)   // 250 − 70 = 180 < 200
-    })
-    it('không đặt ngưỡng / hết hàng → false', () => {
-        expect(isLowStockOf(st(5, 5), { tareWeight: 0 }, 'g')).toBe(false)
-        expect(isLowStockOf(st(0, 0), cfg, 'g')).toBe(false)
+describe('stockStatusOf (tách tồn kho / tồn quầy)', () => {
+    const cfg = { minStock: 1000, minCounterStock: 200 }
+    const st = (warehouse_stock: number, counter_stock: number) => ({ warehouse_stock, counter_stock })
+    it('hết / sắp hết theo từng nơi chứa', () => {
+        expect(stockStatusOf(st(1500, 300), cfg, 'g')).toEqual({ warehouse: null, counter: null })
+        expect(stockStatusOf(st(900, 150), cfg, 'g')).toEqual({ warehouse: 'low', counter: 'low' })
+        expect(stockStatusOf(st(-100, 120), {}, 'g')).toEqual({ warehouse: 'out', counter: null })
+        expect(stockStatusOf(st(1500, 70), { ...cfg, tareWeight: 70 }, 'g')).toEqual({ warehouse: null, counter: 'out' })
+        expect(stockStatusOf(undefined, cfg, 'g')).toEqual({ warehouse: null, counter: null })
     })
 })
 

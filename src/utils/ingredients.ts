@@ -118,3 +118,6 @@ export async function registerNewIngredients(
     }
     return toAdd.filter(t => !existingKeys.has(t.key))
 }
+
+// Trang chi tiết nguyên liệu — cùng URL với openIngredient của trang Tồn kho.
+export const ingredientDetailPath = (ingredient: string) => `/inventory/stocking/${encodeURIComponent(ingredient)}?scope=month`

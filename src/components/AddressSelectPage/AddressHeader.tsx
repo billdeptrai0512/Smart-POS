@@ -14,6 +14,7 @@ import { formatVND } from '../../utils'
 import { Dialog, ModalHeader } from '../common/ModalShell'
 import type { Profile } from '../../types/domain'
 import { errorMessage } from '../../utils/errorMessage'
+import NavRow from '../common/NavRow'
 
 interface Props {
     isStaff?: boolean
@@ -51,7 +52,7 @@ export default function AddressHeader({ isStaff, isGuest, activeTab, setActiveTa
     return (
         <header className="shrink-0 pt-3 pb-3 bg-surface border-b border-border/60 shadow-[0_8px_30px_rgba(0,0,0,0.03)] relative z-20">
             {/* Hàng nav (cùng kiểu TopNav của POS): pill tên (→ tài khoản) · hỗ trợ · chuông · admin "Việc cần làm" */}
-            <div className="px-6 flex items-center gap-2">
+            <NavRow>
                 {/* Bấm vào tên → modal Tài khoản (email + đăng xuất) */}
                 <button
                     type="button"
@@ -78,12 +79,12 @@ export default function AddressHeader({ isStaff, isGuest, activeTab, setActiveTa
                         <LayoutDashboard size={19} />
                     </button>
                 )}
-            </div>
+            </NavRow>
 
             {showTabs && (
                 <>
                     {/* Tổng hôm nay — thẻ cùng kiểu "Nhật ký" của POS */}
-                    <div className="px-6 mt-3">
+                    <div className="px-4 lg:px-8 mt-3">
                         <div className="relative bg-bg rounded-[20px] p-3 sm:p-3.5 border border-border/60 shadow-sm flex flex-col gap-1">
                             <RangeRow range={range} onChange={onRangeChange} />
                             <Stat label="Bán:" value={today && `${today.cups.toLocaleString('vi-VN')} ly`} pct={today && deltaPct(today.cups, today.prevCups)} />
@@ -92,7 +93,7 @@ export default function AddressHeader({ isStaff, isGuest, activeTab, setActiveTa
                         </div>
                     </div>
                     {/* Tab — cùng kiểu ReportViewFilter của trang Báo cáo */}
-                    <div className="px-6 mt-3">
+                    <div className="px-4 lg:px-8 mt-3">
                         <div className="bg-surface border border-border/60 rounded-[14px] p-1 shadow-sm flex gap-1">
                             {tabs.map(({ id, label, count }) => (
                                 <button

@@ -82,7 +82,6 @@ export default function InventorySummaryPage() {
         <div className="flex flex-col h-full max-w-lg lg:max-w-6xl mx-auto bg-bg relative">
             <IngredientDetailHeader
                 title="Tổng hợp nhập kho"
-                onBack={() => navigate('/inventory/stocking')}
                 dateNav={
                     <DateRangePicker
                         scope={dScope}

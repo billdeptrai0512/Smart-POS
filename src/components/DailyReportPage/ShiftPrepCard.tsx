@@ -154,7 +154,7 @@ export default function ShiftPrepCard({
                             const groupStart = split && (i === 0 || isUrgent(ordered[i - 1]) !== isUrgent(it))
                             // Dòng cuối của nhóm: dải tiêu đề nhóm sau đã là ranh giới, bỏ gạch chân để khỏi thành 2 đường liền nhau.
                             const groupEnd = split && !!ordered[i + 1] && isUrgent(ordered[i + 1]) !== isUrgent(it)
-                            // Dải full-bleed (bù px-5 + pt-1 của NoticeSheet); nhóm gấp nền đỏ nhạt, nhóm thường nền xám.
+                            // Dải full-bleed (bù px-5 + pt-1 của NoticeSheet); nền xám trung tính, nhóm gấp thêm chấm đỏ.
                             // Không kèm số đếm: tiến độ đã có ở "x/y" trên header sheet.
                             // Nhóm thu gọn được (chỉ khi có tiêu đề): mặc định mở, trừ khi lúc mở card cả nhóm đã xử lý xong.
                             const urgent = isUrgent(it)
@@ -164,8 +164,9 @@ export default function ShiftPrepCard({
                                 <button
                                     type="button"
                                     onClick={() => setGroupToggled(o => ({ ...o, [String(urgent)]: !groupOpen }))}
-                                    className={`${SECTION_BAND} ${i === 0 ? '-mt-1' : 'mt-2'} ${urgent ? 'bg-danger/10 text-danger' : 'bg-surface-light text-text-secondary'}`}
+                                    className={`${SECTION_BAND} ${i === 0 ? '-mt-1' : 'mt-2'} bg-surface-light text-text-secondary`}
                                 >
+                                    {urgent && <span className="shrink-0 w-2 h-2 rounded-full bg-danger" />}
                                     <span className="flex-1">{urgent ? 'Cần lấy thêm' : 'Soạn đầu ca'}</span>
                                     {/* Đã xử lý / tổng của nhóm — thu gọn rồi vẫn thấy còn bao nhiêu việc. */}
                                     <span className="tabular-nums opacity-70">{group.filter(o => o.locked || checked[o.ingredient] || skipped[o.ingredient] || o.done).length}/{group.length}</span>
@@ -286,27 +287,27 @@ export default function ShiftPrepCard({
                                             </button>
                                         </div>
                                     ) : <>
-                                    {/* Viên một khối [ Lấy 2 bịch | ✎ ]: ngăn ✎ dính mép phải, nhãn canh giữa phần còn lại. */}
+                                    {/* Viên một khối [ ✎ | Lấy 2 bịch ]: ngăn ✎ dính mép trái, nhãn canh giữa phần còn lại. */}
                                     <span
                                         ref={refIfNext(it.ingredient)}
-                                        className={`self-center ${PILL} w-[148px] ${editable ? 'pr-0' : ''} ${onboardingHintClass(it.ingredient === nextKey, 'solid')} ${
+                                        className={`self-center ${PILL} w-[148px] ${editable ? 'pl-0' : ''} ${onboardingHintClass(it.ingredient === nextKey, 'solid')} ${
                                         isDone ? 'bg-success/15 text-success'
                                             : isSkipped ? 'bg-border/30 text-text-dim'
                                                 : noStock ? 'bg-danger/10 text-danger'
                                                     : 'bg-primary/10 text-primary'}`}>
-                                        {isDone && <Check size={13} strokeWidth={3} />}
-                                        <span className={editable ? 'flex-1 text-center' : ''}>
-                                            {isDone ? `Đã ${packVerb.toLowerCase()} ${fmt(it.taken ?? it.restock)}` : isSkipped ? 'Bỏ qua' : noStock ? (onOpen ? 'Nhập kho' : 'Hết kho') : ctaLabel}
-                                        </span>
                                         {editable && (
                                             <span
                                                 onClick={(e) => { e.stopPropagation(); setEditing(it.ingredient); setUnitKey(null); setDraft(it.sent ?? it.fillQty ?? it.need) }} // setUnitKey(null): dòng kế tiếp không dính đơn vị của dòng trước
                                                 title="Sửa số lượng"
-                                                className="self-stretch w-10 shrink-0 flex items-center justify-center border-l border-primary/20 active:scale-90 transition"
+                                                className="self-stretch w-10 shrink-0 flex items-center justify-center border-r border-primary/20 active:scale-90 transition"
                                             >
                                                 <Pencil size={14} />
                                             </span>
                                         )}
+                                        {isDone && <Check size={13} strokeWidth={3} />}
+                                        <span className={editable ? 'flex-1 text-center' : ''}>
+                                            {isDone ? `Đã ${packVerb.toLowerCase()} ${fmt(it.taken ?? it.restock)}` : isSkipped ? 'Bỏ qua' : noStock ? (onOpen ? 'Nhập kho' : 'Hết kho') : ctaLabel}
+                                        </span>
                                     </span>
                                     </>}
                                 </Row>
