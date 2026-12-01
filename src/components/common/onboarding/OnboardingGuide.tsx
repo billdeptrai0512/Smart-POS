@@ -53,7 +53,7 @@ export default function OnboardingGuide({ onPos = false, checkoutReady = false, 
     // idx 3 vẫn ở /history = lúc bấm mũi tên (viewedReport ghi trước khi chuyển trang): giữ dải, không thì nó biến mất rồi hiện lại ở /report → trang nhảy 40px.
     const onJournal = onHistory && (idx === 2 || idx === 3) && !pathname.endsWith('/expense')
     const onReport = pathname.startsWith('/report') && !pathname.endsWith('/revenue')
-    const onInventory = pathname.startsWith('/inventory') && !pathname.startsWith('/inventory/stocking')
+    const onInventory = pathname === '/inventory/management'
     const pageGuide = onJournal ? 'Xem hôm nay bán được bao nhiêu'
         : onReport ? (local.restockProgress.bought && !local.restockProgress.viewedNet ? 'Xem tổng thực chi cuối ngày' : idx === 3 ? 'Nhập tiền mặt và chuyển khoản' : idx === 4 ? 'Đối chiếu chênh lệch với doanh thu' : null)
         : !onInventory ? null

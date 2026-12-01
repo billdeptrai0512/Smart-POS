@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, typ
 import { withCounterEstimate, recipesBelongTo } from '../services/counterEstimate'
 import { useCounterCalc } from '../hooks/useCounterCalc'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Plus, Settings2, ClipboardList, Search } from 'lucide-react'
+import { Plus, Settings2, Search } from 'lucide-react'
 import { BottomSheet, SheetHeader, SHEET_PANEL } from '../components/common/ModalShell'
 import { useProducts } from '../contexts/ProductContext'
 import { useAddress } from '../contexts/AddressContext'
@@ -32,11 +32,12 @@ import { useConfirm } from '../contexts/ConfirmContext'
 import Toast from '../components/POSPage/Toast'
 import { keySyncDismissedKey, orphanIgnoredKey } from '../constants/storageKeys'
 import { goToMenuStep } from '../utils/menuSequence'
-import { INGREDIENT_TABS } from '../constants/menuTabs'
+import { INGREDIENT_TABS, CATALOG_TABS } from '../constants/menuTabs'
 import InventoryAuditTab from '../components/IngredientManagementPage/InventoryAuditTab'
 import { useEntitlement } from '../hooks/useEntitlement'
 import { useDateScope } from '../hooks/useDateScope'
 import { useTabRoute } from '../hooks/useTabRoute'
+import WarehouseAuditTab from '../components/IngredientManagementPage/WarehouseAuditTab'
 import { calcRangeWithPrev } from '../utils/rangeCalc'
 import { dateStringVN, dateShortVN, dateFullVN } from '../utils/dateVN'
 import { DateRangePicker } from '../components/HistoryPage/HistoryHeader'
@@ -75,13 +76,19 @@ export default function IngredientManagementPage() {
     const [groupFilter, setGroupFilter] = useState(saved?.groupFilter ?? 'all')
     const [showGroupsSheet, setShowGroupsSheet] = useState(false)
 
-    // Tab nằm trên URL: /inventory/management = Kiểm kê (hôm nay / ngày cũ / hao hụt theo kỳ), /inventory/stocking = Lưu trữ.
+    // Một component, hai trang: Kiểm kê (/inventory/management = Tồn quầy: hôm nay / ngày cũ / hao hụt theo kỳ;
+    // /inventory/warehouse = Tồn kho) và Nguyên liệu (/inventory/stocking).
     const [view, setView] = useTabRoute('/inventory')
-    // Kiểm kê thuộc gói báo cáo (cùng gate với Báo cáo trước đây): chưa có gói thì rơi về Tồn lưu trữ,
-    // bấm tab Kiểm kê mới dẫn tới trang đăng ký.
+    // Kiểm tồn quầy thuộc gói báo cáo (cùng gate với Báo cáo trước đây): chưa có gói thì rơi về tab Tồn kho,
+    // bấm tab Tồn quầy mới dẫn tới trang đăng ký.
     const { hasAccess, loading: entitlementLoading, enabled: monetizationEnabled } = useEntitlement()
     const auditLocked = monetizationEnabled && !entitlementLoading && !hasAccess
-    const activeView = auditLocked ? 'stocking' : view
+    // Tab Tồn kho chỉ dành cho người sửa được kho (cùng quyền với trang chi tiết nguyên liệu).
+    const activeView = view === 'stocking' ? view
+        : !canEdit ? (auditLocked ? 'stocking' : 'management')
+        : auditLocked ? 'warehouse' : view
+    // Nút tạo / cảnh báo lệch key chỉ thuộc trang Nguyên liệu.
+    const canManageCatalog = activeView === 'stocking' && canEdit
     // Mô tả thay đổi Kiểm kê chưa lưu (null = sạch) — InventoryAuditTab báo lên để chặn rời trang.
     const [unsavedKey, setUnsavedKey] = useState<string | null>(null)
     // Chọn ngày của Kiểm kê (hôm nay / ngày cũ / tuần / tháng / tuỳ chọn) nằm ở header như trang Báo cáo.
@@ -218,9 +225,9 @@ export default function IngredientManagementPage() {
         // addressId may be null for the default template — fetchIngredientStocks
         // handles that (queries rows with address_id IS NULL) so admins can manage stock on
         // the playground template too.
-        // Tab Kiểm kê không dùng kết quả (tự tải tồn qua useShiftInventoryState) — chỉ tải khi ở Lưu trữ;
-        // activeView trong deps nên chuyển sang tab Lưu trữ sẽ tự tải lại (cũng là bản tươi sau khi Kiểm kê lưu).
-        if (!selectedAddress || activeView !== 'stocking') return
+        // Tab Tồn quầy không dùng kết quả (tự tải tồn qua useShiftInventoryState);
+        // activeView trong deps nên rời tab đó sẽ tự tải lại (cũng là bản tươi sau khi Kiểm kê lưu).
+        if (!selectedAddress || activeView === 'management') return
         const [stocks, daily] = await Promise.all([
             // Tồn quầy NVL chưa đếm hôm nay = ước tính theo lý thuyết (withCounterEstimate).
             fetchIngredientStocks(addressId).then(s => withCounterEstimate(s, addressId, calcRef.current)),
@@ -233,7 +240,18 @@ export default function IngredientManagementPage() {
         // (e.g. ingredient_sort_order edits), which would refire this on every such update.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [addressId, selectedAddress?.name, activeView, recipesReady])
-    useEffect(() => { loadStocks().finally(() => { if (activeView === 'stocking') setStocksLoaded(true) }) }, [loadStocks])
+    // View mà số tồn hiện tại đã tải xong — tab Tồn kho chỉ cho gõ khi số là bản vừa tải (độ lệch tính từ số này).
+    const [stockView, setStockView] = useState<string | null>(null)
+    useEffect(() => {
+        let alive = true
+        setStockView(null)
+        loadStocks().finally(() => {
+            if (!alive) return
+            setStockView(activeView)
+            if (activeView !== 'management') setStocksLoaded(true)
+        })
+        return () => { alive = false }
+    }, [loadStocks])
 
     const allIngredients = useMemo(
         () => Object.keys(ingredientCosts).sort((a, b) => sortIngredients(a, b, selectedAddress?.ingredient_sort_order)),
@@ -291,10 +309,12 @@ export default function IngredientManagementPage() {
     }, [ingredientGroups, allIngredients, gidOf])
 
     // Đang tìm kiếm → 'all' (tìm trong cả tab — người dùng thường không nhớ món nằm nhóm nào).
-    const effectiveFilter = !search.trim() && groupChips.some(c => c.id === groupFilter) ? groupFilter : 'all'
+    // Ô tìm + lọc nhóm chỉ có ở trang Nguyên liệu; không để chữ đã gõ bên đó lọc ngầm tab Tồn kho.
+    const query = activeView === 'stocking' ? search.trim() : ''
+    const effectiveFilter = activeView === 'stocking' && !query && groupChips.some(c => c.id === groupFilter) ? groupFilter : 'all'
 
     const visibleIngredients = useMemo(() => {
-        const q = normalizeSearchText(search.trim())
+        const q = normalizeSearchText(query)
         const filtered = allIngredients.filter(ing => {
             if (q) return normalizeSearchText(ingredientLabel(ing)).includes(q)
             return effectiveFilter === 'all' || gidOf(ing) === effectiveFilter
@@ -303,7 +323,7 @@ export default function IngredientManagementPage() {
         const hasAlerts = filtered.some(ing => getStockPriority(ing) < 2)
         if (!hasAlerts) return filtered
         return [...filtered].sort((a, b) => getStockPriority(a) - getStockPriority(b))
-    }, [allIngredients, effectiveFilter, gidOf, getStockPriority, search])
+    }, [allIngredients, effectiveFilter, gidOf, getStockPriority, query])
 
     // ─── Action handlers ───────────────────────────────────────────────
     // Giá trị kho tổng của các NVL đang hiện (theo bộ lọc nhóm/tìm kiếm) = Σ tồn kho tổng × giá vốn/đơn vị.
@@ -344,12 +364,11 @@ export default function IngredientManagementPage() {
         <div className="flex flex-col h-full max-w-lg lg:max-w-none mx-auto bg-bg relative">
             <Toast toast={toast} />
 
-            {/* "Bổ sung tồn kho" hiện ở cả 2 tab (kiểm kê xong là thấy ngay cần mua gì, khỏi sang Lưu trữ); "Soạn cho ngày mai"
-                (chỉ nhóm kho chung) giữ ở tab Kiểm kê. */}
-            {activeView !== 'stocking' && <TomorrowPrepNotice />}
+            {/* "Soạn cho ngày mai" (chỉ nhóm kho chung) ở tab Tồn quầy. */}
+            {activeView === 'management' && <TomorrowPrepNotice />}
 
             <MenuPageHeader
-                title="Lưu trữ"
+                title={activeView === 'stocking' ? 'Nguyên liệu' : 'Kiểm kê'}
                 count={visibleIngredients.length}
                 unitLabel={stocksLoaded ? `loại · ${formatVND(Math.round(stockValue))}` : 'loại'}
                 subtitle={activeView === 'management' ? (
@@ -373,9 +392,11 @@ export default function IngredientManagementPage() {
                         onPresetSelect={(p) => guardLeave(() => dateScope.applyPreset(p))}
                     />
                 ) : undefined}
-                tabs={INGREDIENT_TABS}
+                tabs={!canEdit ? undefined : activeView === 'stocking' ? CATALOG_TABS : INGREDIENT_TABS}
                 activeTab={activeView}
                 onTabSelect={(key) => {
+                    // Nhập kho là route riêng (/inventory/summary); replace như đổi tab thường.
+                    if (key === 'summary') { navigate('/inventory/summary', { replace: true, state: location.state }); return }
                     if (key === 'management' && auditLocked) { navigate('/subscription', { state: { preselectAddressId: addressId, from: '/inventory/management' } }); return }
                     guardLeave(() => setView(key))
                 }}
@@ -392,44 +413,37 @@ export default function IngredientManagementPage() {
                         showError={showError}
                     />
                 ) : (<>
-                <div className="mb-3 flex items-stretch gap-2 h-11 lg:mb-4">
-                    {groupChips.length > 0 && (
-                        <Dropdown
-                            ariaLabel="Lọc theo nhóm"
-                            value={effectiveFilter}
-                            triggerLabel={groupChips.find(c => c.id === effectiveFilter)?.label || 'Tất cả'}
-                            onChange={(id) => { setGroupFilter(id); setSearch('') }}
-                            items={[
-                                { value: 'all', label: 'Tất cả', count: `${allIngredients.length} loại` },
-                                ...groupChips.map((c, i) => ({ value: c.id, label: c.label, count: `${c.count} loại`, divider: i === 0 })),
-                            ]}
-                            align="left"
-                            className="shrink-0 w-[34%] max-w-[170px] lg:w-48 lg:max-w-none"
-                            triggerClassName="h-full px-3 rounded-[12px] bg-surface border border-border/60 text-[12px] uppercase hover:border-primary/40"
-                        />
-                    )}
-                    <div className="relative flex-1 min-w-0">
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-dim pointer-events-none" />
-                        <input
-                            type="text"
-                            value={search}
-                            onChange={e => setSearch(e.target.value)}
-                            aria-label="Tìm nguyên liệu"
-                            className={`w-full h-full pl-9 ${canEdit ? 'pr-11' : 'pr-3'} rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20`}
-                        />
-                        {canEdit && (
-                            <button
-                                onClick={() => navigate('/inventory/summary')}
-                                aria-label="Tổng hợp nhập kho"
-                                title="Tổng hợp nhập kho"
-                                className="absolute right-1 top-1 bottom-1 w-9 rounded-[8px] flex items-center justify-center active:scale-95 transition-all text-text-secondary hover:text-primary"
-                            >
-                                <ClipboardList size={18} />
-                            </button>
+                {/* Tab Tồn kho không có thanh lọc: thẻ đã chia nhóm sẵn. */}
+                {activeView === 'stocking' && (
+                    <div className="mb-3 flex items-stretch gap-2 h-11 lg:mb-4">
+                        {groupChips.length > 0 && (
+                            <Dropdown
+                                ariaLabel="Lọc theo nhóm"
+                                value={effectiveFilter}
+                                triggerLabel={groupChips.find(c => c.id === effectiveFilter)?.label || 'Tất cả'}
+                                onChange={(id) => { setGroupFilter(id); setSearch('') }}
+                                items={[
+                                    { value: 'all', label: 'Tất cả', count: `${allIngredients.length} loại` },
+                                    ...groupChips.map((c, i) => ({ value: c.id, label: c.label, count: `${c.count} loại`, divider: i === 0 })),
+                                ]}
+                                align="left"
+                                className="shrink-0 w-[34%] max-w-[170px] lg:w-48 lg:max-w-none"
+                                triggerClassName="h-full px-3 rounded-[12px] bg-surface border border-border/60 text-[12px] uppercase hover:border-primary/40"
+                            />
                         )}
+                        <div className="relative flex-1 min-w-0">
+                            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-dim pointer-events-none" />
+                            <input
+                                type="text"
+                                value={search}
+                                onChange={e => setSearch(e.target.value)}
+                                aria-label="Tìm nguyên liệu"
+                                className="w-full h-full pl-9 pr-3 rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
+                            />
+                        </div>
                     </div>
-                </div>
-                {canEdit && keyMismatches.hasIssues && !isDismissed && (
+                )}
+                {canManageCatalog && keyMismatches.hasIssues && !isDismissed && (
                     <KeyMismatchBanner
                         mismatches={keyMismatches}
                         onView={() => setShowKeySync(true)}
@@ -437,9 +451,23 @@ export default function IngredientManagementPage() {
                     />
                 )}
 
+                {activeView === 'warehouse' && stockView === 'warehouse' ? (
+                    <WarehouseAuditTab
+                        key={addressId}
+                        addressId={addressId}
+                        ingredients={allIngredients}
+                        ingredientCosts={ingredientCosts}
+                        stockByIngredient={stockByIngredient}
+                        configByIngredient={configByIngredient}
+                        ingredientUnits={ingredientUnits}
+                        reload={loadStocks}
+                        showToast={showToast}
+                        showError={showError}
+                    />
+                ) : (
                 <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 md:gap-3 lg:grid-cols-3 2xl:grid-cols-4">
-                    {!stocksLoaded && [0, 1, 2, 3, 4].map(i => <Skeleton key={i} className="h-[120px] rounded-[14px]" />)}
-                    {stocksLoaded && visibleIngredients.map(ingredient => {
+                    {(!stocksLoaded || activeView === 'warehouse') && [0, 1, 2, 3, 4].map(i => <Skeleton key={i} className="h-[120px] rounded-[14px]" />)}
+                    {stocksLoaded && activeView !== 'warehouse' && visibleIngredients.map(ingredient => {
                         const cfg = configByIngredient.get(ingredient)
                         return (
                             <IngredientCostItem
@@ -459,7 +487,7 @@ export default function IngredientManagementPage() {
                             />
                         )
                     })}
-                    {stocksLoaded && visibleIngredients.length === 0 && (
+                    {stocksLoaded && activeView !== 'warehouse' && visibleIngredients.length === 0 && (
                         <p className="col-span-full text-text-secondary text-[13px] text-center py-6">
                             {search.trim()
                                 ? 'Không tìm thấy nguyên liệu nào.'
@@ -467,11 +495,12 @@ export default function IngredientManagementPage() {
                         </p>
                     )}
                 </div>
+                )}
                 </>)}
             </div>
             </main>
 
-            {canEdit && activeView !== 'management' && (
+            {canManageCatalog && (
                 <div className="fixed bottom-0 left-0 right-0 max-w-lg lg:max-w-[1280px] mx-auto pointer-events-none z-50">
                     <div className="flex justify-end px-4 lg:px-8 pb-[max(env(safe-area-inset-bottom),16px)] [@media(display-mode:standalone)]:pb-[max(env(safe-area-inset-bottom),28px)]">
                         <button

@@ -1027,11 +1027,14 @@ DECLARE
     v_amount        NUMERIC;
     v_paid          NUMERIC;
     v_paid_at       TIMESTAMPTZ;
+    v_old_created   TIMESTAMPTZ;
+    v_old_paid      NUMERIC;
+    v_excess        NUMERIC;
+    v_row           RECORD;
     v_cash_phase    TEXT;
     v_after_stock   NUMERIC;
     v_new_unit_cost NUMERIC;
     v_payment_id    UUID;
-    v_has_cash_phase_col BOOLEAN;
 BEGIN
     IF p_address_id IS NULL OR p_expense_id IS NULL THEN
         RAISE EXCEPTION 'p_address_id and p_expense_id are required';
@@ -1058,9 +1061,10 @@ BEGIN
            metadata,
            is_refill,
            COALESCE((metadata->>'adjustment')::BOOLEAN, false),
-           COALESCE((metadata->>'cancelled')::BOOLEAN, false)
+           COALESCE((metadata->>'cancelled')::BOOLEAN, false),
+           created_at
     INTO v_ingredient, v_before_stock, v_original_qty, v_meta,
-         v_is_refill, v_is_adjustment, v_is_cancelled
+         v_is_refill, v_is_adjustment, v_is_cancelled, v_old_created
     FROM expenses
     WHERE id = p_expense_id AND address_id = p_address_id
     FOR UPDATE;
@@ -1095,7 +1099,7 @@ BEGIN
     v_amount := p_subtotal - COALESCE(p_discount, 0) + COALESCE(p_extra_cost, 0);
     IF v_amount < 0 THEN v_amount := 0; END IF;
 
-    -- [Fix 1] Prevent zero-amount rows — WAC query filters `amount > 0`, so a zero-amount
+    -- Prevent zero-amount rows — WAC query filters `amount > 0`, so a zero-amount
     -- row would add qty to stock while being silently excluded from WAC (undercount).
     IF v_amount <= 0 THEN
         RAISE EXCEPTION
@@ -1110,7 +1114,7 @@ BEGIN
     v_qty_delta   := p_qty - v_original_qty;
     v_after_stock := v_before_stock + p_qty;
     v_cash_phase  := NULLIF(COALESCE(p_cash_phase, ''), '');
-    v_paid_at     := COALESCE(p_created_at, NOW());
+    v_paid_at     := COALESCE(p_created_at, v_old_created);
 
     -- 1. UPDATE expense row (with audit trail).
     UPDATE expenses SET
@@ -1124,17 +1128,13 @@ BEGIN
             'subtotal',   p_subtotal,
             'cash_phase', COALESCE(v_cash_phase, 'post_close'),
             'after_stock', v_after_stock,
-            -- [Impr] Audit trail: ai sửa + khi nào.
             'edited_at',  to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
             'edited_by',  p_staff_name
         )
     WHERE id = p_expense_id AND address_id = p_address_id;
 
-    -- 2. [Impr] Delta cascade: khi qty thay đổi, shift before/after_stock của
-    --    tất cả các phiếu refill TIẾP THEO (created_at > p_created_at) theo v_qty_delta.
-    --    Mathematically correct khi withdrawals (shift_closings) không thay đổi.
-    --    Adjustment rows được bỏ qua (amount=0, không ảnh hưởng WAC).
-    --    FIX: Chỉ cascade cho các phiếu có sau migration có after_stock (tránh legacy records).
+    -- 2. Delta cascade: khi qty thay đổi, shift before/after_stock của tất cả các phiếu refill
+    --    TIẾP THEO — GIỮ NGUYÊN scope p_address_id (anchor chỉ đúng trên timeline 1 địa chỉ).
     IF v_qty_delta != 0 THEN
         UPDATE expenses SET
             metadata = jsonb_set(
@@ -1162,40 +1162,49 @@ BEGIN
           ));
     END IF;
 
-    -- 3. Reconcile payments: DELETE + INSERT lại 1 payment = min(paid, amount).
-    --    Đánh đổi: gộp nhiều lần trả thành 1 (chấp nhận cho v1, ghi chú ở đây).
-    DELETE FROM expense_payments WHERE expense_id = p_expense_id;
+    -- 3. Reconcile payments — GIỮ từng lần trả (Dòng tiền tính theo paid_at), không xoá rồi tạo lại.
+    -- 3a. Khoản trả ngay lúc mua đi theo ngày mua + hình thức mới. Các lần trả sau đó không đụng.
+    UPDATE expense_payments SET
+        paid_at        = v_paid_at,
+        created_at     = v_paid_at,
+        payment_method = COALESCE(p_payment_method, 'cash'),
+        cash_phase     = COALESCE(v_cash_phase, 'post_close')
+    WHERE expense_id = p_expense_id
+      AND paid_at BETWEEN v_old_created - interval '1 minute' AND v_old_created + interval '1 minute';
 
-    IF v_paid > 0 THEN
-        -- [Fix 2] Check if cash_phase column exists before including it.
-        --  If 20260612_invoice_payment_cash_phase.sql not yet applied, degrade gracefully.
-        SELECT EXISTS (
-            SELECT 1 FROM information_schema.columns
-            WHERE table_schema = 'public'
-              AND table_name   = 'expense_payments'
-              AND column_name  = 'cash_phase'
-        ) INTO v_has_cash_phase_col;
+    SELECT COALESCE(SUM(amount), 0) INTO v_old_paid
+    FROM expense_payments WHERE expense_id = p_expense_id;
 
-        IF v_has_cash_phase_col THEN
-            INSERT INTO expense_payments (
-                expense_id, address_id, amount, payment_method,
-                staff_name, paid_at, created_at, cash_phase
-            ) VALUES (
-                p_expense_id, p_address_id, v_paid,
-                COALESCE(p_payment_method, 'cash'),
-                p_staff_name, v_paid_at, v_paid_at,
-                COALESCE(v_cash_phase, 'post_close')
-            ) RETURNING id INTO v_payment_id;
-        ELSE
-            INSERT INTO expense_payments (
-                expense_id, address_id, amount, payment_method,
-                staff_name, paid_at, created_at
-            ) VALUES (
-                p_expense_id, p_address_id, v_paid,
-                COALESCE(p_payment_method, 'cash'),
-                p_staff_name, v_paid_at, v_paid_at
-            ) RETURNING id INTO v_payment_id;
-        END IF;
+    -- 3b. Số đã trả giảm (user sửa, hoặc tổng phiếu thấp hơn số đã trả) → trừ từ lần trả gần nhất.
+    v_excess := v_old_paid - v_paid;
+    IF v_excess > 0 THEN
+        FOR v_row IN
+            SELECT id, amount FROM expense_payments
+            WHERE expense_id = p_expense_id
+            ORDER BY paid_at DESC, created_at DESC
+        LOOP
+            EXIT WHEN v_excess <= 0;
+            IF v_row.amount <= v_excess THEN
+                DELETE FROM expense_payments WHERE id = v_row.id;
+            ELSE
+                UPDATE expense_payments SET amount = v_row.amount - v_excess WHERE id = v_row.id;
+            END IF;
+            v_excess := v_excess - v_row.amount;
+        END LOOP;
+    END IF;
+
+    -- 3c. Số đã trả tăng qua đường sửa phiếu → phần thêm ghi vào ngày mua. App ghi khoản trả thêm
+    --     đúng ngày trả bằng record_invoice_payment, nên nhánh này chỉ còn cho bản app cũ.
+    IF v_paid > v_old_paid THEN
+        INSERT INTO expense_payments (
+            expense_id, address_id, amount, payment_method,
+            staff_name, paid_at, created_at, cash_phase
+        ) VALUES (
+            p_expense_id, p_address_id, v_paid - v_old_paid,
+            COALESCE(p_payment_method, 'cash'),
+            p_staff_name, v_paid_at, v_paid_at,
+            COALESCE(v_cash_phase, 'post_close')
+        ) RETURNING id INTO v_payment_id;
     END IF;
 
     -- 4. Recompute WAC — full re-average trên CẢ NHÓM (no-op mở rộng nếu ungrouped), fan-out.

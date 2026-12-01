@@ -1,6 +1,6 @@
 import { onboardingHintClass } from '../../utils/onboardingHint'
 
-// Tab bar dùng chung cho /inventory (Kiểm kê | Tồn lưu trữ) và /category (Bao quát | Danh mục) —
+// Tab bar dùng chung cho /inventory (Tồn quầy | Tồn kho) và /category (Bao quát | Danh mục) —
 // danh sách tab nằm ở constants/menuTabs.ts, tab đang chọn nằm trên URL. hintTab: tab onboarding gợi ý bấm.
 export interface MenuTab { key: string; label: string }
 

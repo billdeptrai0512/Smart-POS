@@ -131,7 +131,7 @@ export default function App() {
                           <Route path="/history/:tab?" element={<TabGuard base="/history" tabs={['sales', 'expense']}><HistoryPage /></TabGuard>} />
                           <Route path="/report/:tab?" element={<TabGuard base="/report" tabs={['cashflow', 'revenue']}><DailyReportPage /></TabGuard>} />
                           {/* Feature-level permission routes (anyone can view, managers can edit) */}
-                          <Route path="/inventory/:tab?" element={<TabGuard base="/inventory" tabs={['management', 'stocking']}><IngredientManagementPage /></TabGuard>} />
+                          <Route path="/inventory/:tab?" element={<TabGuard base="/inventory" tabs={['management', 'warehouse', 'stocking']}><IngredientManagementPage /></TabGuard>} />
                           <Route path="/inventory/stocking/:ingredientKey" element={<IngredientDetailPage />} />
                           <Route path="/inventory/summary" element={<InventorySummaryPage />} />
                           <Route path="/category/:tab?" element={<TabGuard base="/category" tabs={['overall', 'recipes']}><RecipeMenuPage /></TabGuard>} />

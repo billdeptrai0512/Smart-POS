@@ -24,11 +24,10 @@ export function OnboardingLayout() {
   const back = pathname.startsWith('/history') ? { to: '/pos', state: undefined }
     : /^\/inventory\/stocking\/[^/]+$/.test(pathname) ? { to: state?.backTo || '/inventory/stocking', state: state?.backTo ? undefined : state }
     : recipeId ? { to: recipeBackUrl(recipeId, products, batchProducts, toppings), state }
-    : pathname === '/inventory/summary' ? { to: '/inventory/stocking', state: undefined }
     : pathname === '/category/discounts' ? { to: '/category/overall', state }
     : null
-  // Hàng TopNav phải rộng bằng khung của trang bên dưới (mỗi trang tự đặt max-w-lg + trần ở lg): trang chi tiết 4xl, Tổng hợp tồn kho 6xl, còn lại full.
-  const lgMax = pathname.split('/').length > 3 ? 'lg:max-w-4xl' : pathname === '/inventory/summary' ? 'lg:max-w-6xl' : 'lg:max-w-none'
+  // Hàng TopNav phải rộng bằng khung của trang bên dưới (mỗi trang tự đặt max-w-lg + trần ở lg): trang chi tiết 4xl, còn lại full.
+  const lgMax = pathname.split('/').length > 3 ? 'lg:max-w-4xl' : 'lg:max-w-none'
   return (
     <div className="flex flex-col h-full">
       <SubscriptionGuard />
@@ -38,7 +37,7 @@ export function OnboardingLayout() {
           {/* nền surface nằm trên khung đã giới hạn (cùng khung header trang) — để ngoài thì dải nền chạy full màn, lệch với header */}
           <div className={`max-w-lg ${lgMax} mx-auto pt-3 bg-surface`}>
             <NavRow>
-              {/* Nút ← bên trái ô địa chỉ: Nhật ký → POS (khách dùng thử đã có ← → của guide ở header trang); chi tiết nguyên liệu → Lưu trữ (hoặc backTo của nơi đã đến). */}
+              {/* Nút ← bên trái ô địa chỉ: Nhật ký → POS (khách dùng thử đã có ← → của guide ở header trang); chi tiết nguyên liệu → Nguyên liệu (hoặc backTo của nơi đã đến). */}
               {back && (
                 <Link to={back.to} state={back.state} aria-label="Trở về" className={NAV_ICON_BTN}>
                   <ArrowLeft size={19} />

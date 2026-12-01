@@ -406,6 +406,33 @@ export async function editIngredientRestock(addressId: UUID, expenseId: UUID, op
     return result
 }
 
+// Lưu form "Sửa phiếu nhập". Phần trả thêm ghi thành MỘT LẦN TRẢ MỚI đúng ngày trả (Dòng tiền tính theo paid_at),
+// không đi qua edit_ingredient_restock vì RPC đó ghi phần tăng thêm vào ngày mua. Các lần trả cũ RPC giữ nguyên
+// (migration 20261201). ponytail: guest (dữ liệu dùng thử) vẫn gộp lần trả cũ khi sửa phiếu.
+export async function saveRestockEdit(addressId: UUID, expenseId: UUID, form: Row, staffName: string | null = null) {
+    const { newPayment, paidBefore, ...invoice } = form
+    // edit_ingredient_restock hiểu số đã trả thấp hơn là "bớt tiền" và xoá lần trả — nên nếu máy khác vừa ghi
+    // thêm một lần trả sau lúc mở form thì dừng lại, đừng lưu số cũ đè lên.
+    if (paidBefore != null && await fetchPaidTotal(addressId, expenseId) !== paidBefore) {
+        throw new Error('Phiếu vừa có thay đổi về tiền đã trả. Hãy mở lại phiếu rồi sửa.')
+    }
+    if (!newPayment) return editIngredientRestock(addressId, expenseId, { ...invoice, staffName })
+    if (newPayment.invoiceChanged) await editIngredientRestock(addressId, expenseId, { ...invoice, paid: invoice.paid - newPayment.amount, staffName })
+    return recordInvoicePayment(addressId, expenseId, newPayment.amount, newPayment.method, staffName, newPayment.paidAt, newPayment.cashPhase)
+}
+
+async function fetchPaidTotal(addressId: UUID, expenseId: UUID) {
+    let payments: Row[]
+    if (localRepo.isGuest()) {
+        payments = localRepo.fetchAllLocalExpensePayments(addressId).filter((p: Row) => p.expense_id === expenseId)
+    } else {
+        const { data, error } = await supabase.from('expense_payments').select('amount').eq('expense_id', expenseId)
+        if (error) throw error
+        payments = data || []
+    }
+    return payments.reduce((s, p) => s + Number(p.amount || 0), 0)
+}
+
 // Ghi nhận 1 lần trả nợ cho invoice đã tồn tại (từ Tab Nhật ký của ingredient).
 // `paidAt` ISO string — default NOW server-side.
 // `cashPhase` 'in_shift' | 'post_close' — phân loại tiền mặt của LẦN TRẢ này

@@ -5,7 +5,7 @@ import { useNavigate, useLocation, Navigate, Link } from 'react-router-dom'
 import { formatVNDInput, parseVNDInput } from '../utils'
 import { aggregateOrderStats, buildExtraMaps, splitExpenses, inShiftCashTotal } from '../utils/reportStats'
 import { getPendingOrders } from '../hooks/useOfflineSync'
-import { fetchDailyReportContext, fetchIngredientStocks, invalidateDailyContext, editIngredientRestock, fetchIngredientRestockHistory, insertShiftClosing, updateShiftClosing } from '../services/orderService'
+import { fetchDailyReportContext, fetchIngredientStocks, invalidateDailyContext, fetchIngredientRestockHistory, insertShiftClosing, updateShiftClosing } from '../services/orderService'
 import { buildCashPayload } from '../services/reportService'
 import { getGuestUnbilled } from '../services/localRepository'
 import { useIngredientCatalog } from '../hooks/useIngredientCatalog'
@@ -15,6 +15,8 @@ import { estimateOpening, recipesBelongTo } from '../services/counterEstimate'
 import { useCounterCalc } from '../hooks/useCounterCalc'
 import { calcRangeWithLabel } from '../utils/rangeCalc'
 import { restockInitialFrom } from '../utils/restockInitial'
+import { saveRestockEdit } from '../services/restockService'
+import { useCashClosedToday } from '../hooks/useCashClosedToday'
 import { ingredientLabel, getIngredientUnit } from '../utils/ingredients'
 import { readOnboardingState, writeOnboardingState, DEFAULT_ONBOARDING_STATE, isCashFlowProgressDone, isInventoryProgressDone } from '../utils/onboardingStorage'
 import { useOnboardingProgressPersist } from '../hooks/useOnboardingProgressPersist'
@@ -278,6 +280,7 @@ export default function DailyReportPage() {
     // fetch lại đầy đủ (không dùng payment gộp của CashFlowCard) vì cần amount/discount/
     // extra_cost/payments gốc của cả hoá đơn, không chỉ phần trả trong kỳ báo cáo đang xem.
     const [editingRestock, setEditingRestock] = useState<{ entry: Row; addressId: UUID; ingredient: string } | null>(null)
+    const editCashClosed = useCashClosedToday(editingRestock?.addressId ?? null, !!editingRestock)
     // Token chống race: bấm nhanh 2 dòng khác nhau trước khi fetch trước xong → chỉ áp
     // kết quả của lượt bấm MỚI NHẤT, không để lượt cũ resolve trễ ghi đè modal đang mở.
     const restockFetchTokenRef = useRef(0)
@@ -302,23 +305,11 @@ export default function DailyReportPage() {
         // lỗi mạng vẫn báo qua toast, không cần giữ modal mở để user retry.
         setEditingRestock(null)
         try {
-            await editIngredientRestock(addressId, entry.id, {
-                qty: Number(form.qty),
-                subtotal: Number(form.subtotal),
-                discount: Number(form.discount),
-                extraCost: Number(form.extraCost),
-                paid: Number(form.paid),
-                paymentMethod: form.paymentMethod,
-                cashPhase: form.cashPhase,
-                purchaseDate: form.purchaseDate,
-                staffName: profile?.name ?? null,
-            })
-            await Promise.all([
-                refetchReport(),
-                refreshProducts?.(), refreshTodayExpenses?.(),
-            ])
+            await saveRestockEdit(addressId, entry.id, form, profile?.name ?? null)
             showToast('Đã lưu phiếu nhập kho', 'success')
         } catch (err) { showError(err, 'Sửa phiếu nhập kho') }
+        // Tải lại cả khi lỗi: có thể phiếu đã sửa xong mà ghi khoản trả mới thất bại.
+        await Promise.all([refetchReport(), refreshProducts?.(), refreshTodayExpenses?.()])
     }
 
     // Sau khi sửa/xoá: scope hôm nay do POSContext tự patch todayExpenses; scope quá
@@ -805,7 +796,7 @@ export default function DailyReportPage() {
                     packSize={restockCfg?.pack_size}
                     packUnit={restockCfg?.pack_unit}
                     pack2={pack2Of(restockCfg)}
-                    cashClosedToday={false}
+                    cashClosedToday={editCashClosed}
                     mode="edit"
                     initial={restockInitialFrom(editingRestock.entry)}
                     onConfirm={handleSaveRestockEdit}

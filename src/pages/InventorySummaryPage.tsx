@@ -1,192 +1,175 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useNavigate, useLocation, Navigate } from 'react-router-dom'
+import { ChevronRight } from 'lucide-react'
 import { useAddress } from '../contexts/AddressContext'
 import { useEntitlement } from '../hooks/useEntitlement'
 import { useProducts } from '../contexts/ProductContext'
 import { useAuth } from '../contexts/AuthContext'
-import { fetchRestockSummary, groupByIngredient, type RestockSummaryRow } from '../services/restockSummaryService'
-import { formatVND } from '../utils'
-import { packHint, pack2Of } from '../utils/inventory'
+import { useHistory } from '../contexts/HistoryContext'
+import { useConfirm } from '../contexts/ConfirmContext'
+import { useToast } from '../hooks/useToast'
+import { useSavingAction } from '../hooks/useSavingAction'
+import { useCashClosedToday } from '../hooks/useCashClosedToday'
+import { fetchUnpaidInvoices, type UnpaidInvoice } from '../services/debtService'
+import { saveRestockEdit, cancelRestock } from '../services/restockService'
+import { formatVND } from '../utils/money'
+import { pack2Of } from '../utils/inventory'
 import { ingredientLabel, getIngredientUnit } from '../utils/ingredients'
 import { dateStringVN } from '../utils/dateVN'
-import { calcRangeWithLabel } from '../utils/rangeCalc'
-import { useDateScope } from '../hooks/useDateScope'
-import { DateRangePicker } from '../components/HistoryPage/HistoryHeader'
-import IngredientDetailHeader from '../components/IngredientManagementPage/IngredientDetailHeader'
+import { restockInitialFrom } from '../utils/restockInitial'
+import MenuPageHeader from '../components/common/MenuPageHeader'
+import { CATALOG_TABS } from '../constants/menuTabs'
 import Skeleton from '../components/common/Skeleton'
+import Toast from '../components/POSPage/Toast'
+import RestockModal, { type RestockPayload } from '../components/IngredientManagementPage/RestockModal'
 import type { Row, UUID } from '../types/domain'
 
 const LABEL = 'text-[11px] font-black uppercase tracking-wide text-text-secondary'
-const PILL = 'h-[22px] px-2 text-[11px] font-bold text-text-secondary/70 inline-flex items-center rounded-full bg-surface-light border border-border/60 leading-none whitespace-nowrap'
+const day = (iso: string) => dateStringVN(new Date(iso)).split('-').reverse().join('/')
+const ageLabel = (iso: string) => {
+    const days = Math.round((Date.parse(dateStringVN()) - Date.parse(dateStringVN(new Date(iso)))) / 86_400_000)
+    return days > 0 ? `${days} ngày trước` : 'Hôm nay'
+}
 
-// Tổng hợp nhập kho của mọi nguyên liệu trong 1 khoảng ngày: đã nhập bao nhiêu, tốn bao nhiêu tiền, còn nợ,
-// và (kho tổng chung) rút ra quầy từng địa chỉ bao nhiêu. Chạm 1 dòng → Nhật ký của nguyên liệu đó cùng khoảng ngày.
+// Tab "Công nợ" của trang Nguyên liệu: mọi đợt nhập còn nợ (không theo khoảng ngày), cũ nhất trước.
+// Bấm một đợt → modal "Sửa phiếu nhập" (cùng modal và cùng cách lưu với Nhật ký của nguyên liệu).
 export default function InventorySummaryPage() {
     const navigate = useNavigate()
     const location = useLocation()
     const { addressId, selectedAddress, siblingsByAddress } = useAddress()
-    const { ingredientUnits, ingredientConfigs, ingredientCosts } = useProducts()
-    const { isManager, isAdmin } = useAuth()
+    const { ingredientUnits, ingredientConfigs, refreshProducts } = useProducts()
+    const { profile, isManager, isAdmin } = useAuth()
+    const { refreshTodayExpenses } = useHistory()
+    const confirm = useConfirm()
+    const { toast, showToast, showError } = useToast()
+    const { saving, withSaving } = useSavingAction(showError)
     const canView = isManager || isAdmin
     // Báo cáo chi/nợ nhập kho → cùng gate gói với Báo cáo (xem DailyReportPage).
     const { hasAccess, loading: entitlementLoading, enabled: monetizationEnabled } = useEntitlement()
     const locked = monetizationEnabled && !entitlementLoading && !hasAccess
 
-    // Kho tổng chung = 1 kho: gộp cả nhóm; tên địa chỉ để tách "rút ra quầy" theo chi nhánh.
+    // Kho tổng chung = 1 kho: gộp cả nhóm; tên địa chỉ để biết đợt nhập ghi ở đâu.
     const siblings = addressId ? siblingsByAddress[addressId] : null
     const siblingKey = (siblings || []).map(a => a.id).join(',')
     const groupIds = useMemo(() => addressId ? [addressId, ...(siblingKey ? siblingKey.split(',') : [])] : [], [addressId, siblingKey])
-    const nameById = useMemo(() => {
-        const m: Record<string, string> = {}
-        if (addressId && selectedAddress) m[addressId] = selectedAddress.name
-        for (const a of siblings || []) m[a.id] = a.name
-        return m
-    }, [addressId, selectedAddress, siblings])
+    const nameOf = (id: UUID) => id === addressId ? selectedAddress?.name : siblings?.find(x => x.id === id)?.name
 
-    const dateScope = useDateScope({ scope: 'month', offset: 0 })
-    const { scope: dScope, offset: dOffset, customRange: dCustom } = dateScope
-    const { fromDate, toDate, rangeLabel } = useMemo(() => {
-        const { start, end, label } = calcRangeWithLabel(dScope, dOffset, dCustom)
-        return { fromDate: start.toISOString(), toDate: end.toISOString(), rangeLabel: label }
-    }, [dScope, dOffset, dCustom])
-
-    const [rows, setRows] = useState<RestockSummaryRow[] | null>(null)
-    const [failed, setFailed] = useState(false)
+    // Kết quả gắn với nhóm địa chỉ đã tải: đổi nhóm thì tự coi như chưa có, sửa phiếu xong tải lại thì giữ danh sách cũ (khỏi nháy).
+    const [loaded, setLoaded] = useState<{ ids: UUID[]; list: UnpaidInvoice[] | null }>() // list null = tải lỗi
+    const [editing, setEditing] = useState<UnpaidInvoice | null>(null)
+    const cashClosedToday = useCashClosedToday(editing?.address_id ?? null, !!editing)
+    const idsRef = useRef(groupIds) // kết quả về muộn của nhóm địa chỉ cũ thì bỏ
+    const load = useCallback(() => fetchUnpaidInvoices(groupIds)
+        .then(list => { if (idsRef.current === groupIds) setLoaded({ ids: groupIds, list }) })
+        .catch(err => { console.error('fetchUnpaidInvoices', err); if (idsRef.current === groupIds) setLoaded({ ids: groupIds, list: null }) }), [groupIds])
     useEffect(() => {
-        if (!groupIds.length || locked) return
-        let stale = false
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- xoá kết quả cũ khi đổi khoảng ngày/nhóm trước khi tải lại
-        setRows(null); setFailed(false)
-        fetchRestockSummary(groupIds, fromDate, toDate)
-            .then(r => { if (!stale) setRows(r) })
-            .catch(err => { console.error('fetchRestockSummary', err); if (!stale) setFailed(true) })
-        return () => { stale = true }
-    }, [groupIds, fromDate, toDate, locked])
+        idsRef.current = groupIds
+        if (groupIds.length && !locked) load()
+    }, [groupIds, locked, load])
 
-    // Kho tổng chung: chọn 1 địa chỉ → chỉ số của địa chỉ đó (rút bao nhiêu, trị giá bao nhiêu) cho mọi nguyên liệu.
-    const [filterAddr, setFilterAddr] = useState<UUID | null>(null)
-    // value = trị giá rút ra quầy: không có tiền thật → lượng × giá vốn hiện tại (ước tính).
-    const list = useMemo(() => groupByIngredient(rows || [], filterAddr).map(g => ({ ...g, value: g.withdrawnQty * (ingredientCosts[g.ingredient] || 0) })), [rows, filterAddr, ingredientCosts])
-    const cfgByKey = useMemo(() => new Map((ingredientConfigs || []).map((c: Row) => [c.ingredient, c])), [ingredientConfigs])
-    const totals = useMemo(() => list.reduce((t, r) => ({ spent: t.spent + r.spent, owing: t.owing + r.owing, withdrawn: t.withdrawn + r.value }), { spent: 0, owing: 0, withdrawn: 0 }), [list])
+    const current = loaded?.ids === groupIds ? loaded : undefined
+    const invoices = current?.list
+    const total = (invoices || []).reduce((s, i) => s + i.owing, 0)
+    // Gom theo nguyên liệu; danh sách đã xếp cũ nhất trước nên nhóm nợ lâu nhất đứng đầu.
+    const groups: Record<string, UnpaidInvoice[]> = {}
+    for (const i of invoices || []) (groups[i.ingredient] ||= []).push(i)
 
-    const open = (key: string) => {
-        const q = new URLSearchParams(location.search)
-        q.set('tab', 'history')
-        navigate(`/inventory/stocking/${key}?${q}`, { state: { ...location.state, backTo: location.pathname + location.search } })
+    // Đợi cả danh sách mới về rồi mới mở khoá các dòng (saving) — bấm vào dòng cũ sẽ lưu số cũ.
+    const reload = () => Promise.all([load(), refreshProducts?.(), refreshTodayExpenses?.()])
+
+    const save = (inv: UnpaidInvoice, form: RestockPayload) => {
+        setEditing(null)
+        return withSaving('Sửa phiếu nhập kho', async () => {
+            // Tải lại cả khi lỗi: có thể phiếu đã sửa xong mà ghi khoản trả mới thất bại.
+            try { await saveRestockEdit(inv.address_id, inv.id, form, profile?.name) } finally { await reload() }
+            showToast('Đã sửa phiếu nhập kho', 'success')
+        })
     }
+
+    const cancel = async (inv: UnpaidInvoice) => {
+        setEditing(null)
+        if (!await confirm({ title: `Hủy phiếu nhập ${ingredientLabel(inv.ingredient)}?`, detail: 'Tồn kho được hoàn lại, hoàn tiền đã trả, và tính lại giá vốn.', danger: true, confirmLabel: 'Hủy phiếu' })) return
+        await withSaving('Hủy phiếu nhập kho', async () => {
+            await cancelRestock(inv.address_id, inv.id, profile?.name)
+            await reload()
+            showToast('Đã hủy phiếu nhập kho', 'success')
+        })
+    }
+
+    const cfg = (ingredientConfigs || []).find((c: Row) => c.ingredient === editing?.ingredient)
 
     if (locked) return <Navigate to="/subscription" replace state={{ preselectAddressId: addressId, from: '/inventory/stocking' }} />
 
     return (
-        <div className="flex flex-col h-full max-w-lg lg:max-w-6xl mx-auto bg-bg relative">
-            <IngredientDetailHeader
-                title="Tổng hợp nhập kho"
-                dateNav={
-                    <DateRangePicker
-                        scope={dScope}
-                        rangeLabel={rangeLabel}
-                        rangeStartISO={dateStringVN(new Date(fromDate))}
-                        rangeEndISO={dateStringVN(new Date(toDate))}
-                        dayInputValue={dateScope.dayInputValue}
-                        customRange={dCustom}
-                        todayISO={dateScope.todayISO}
-                        canGoForwardDay={dateScope.canGoForwardDay}
-                        canGoForward={dateScope.canGoForwardPeriod}
-                        onPrevDay={dateScope.goPrevDay}
-                        onNextDay={dateScope.goNextDay}
-                        onOffsetPrev={dateScope.goOffsetPrev}
-                        onOffsetNext={dateScope.goOffsetNext}
-                        onRangeChange={dateScope.applyRange}
-                        onShiftRange={dateScope.shiftRange}
-                        canShiftRangeForward={dateScope.canShiftRangeForward}
-                        onPresetSelect={dateScope.applyPreset}
-                    />
-                }
+        <div className="flex flex-col h-full max-w-lg lg:max-w-none mx-auto bg-bg relative">
+            <Toast toast={toast} />
+            <MenuPageHeader
+                title="Nguyên liệu"
+                tabs={canView ? CATALOG_TABS : undefined}
+                activeTab="summary"
+                onTabSelect={key => { if (key === 'stocking') navigate('/inventory/stocking', { replace: true, state: location.state }) }}
+                count={invoices?.length}
+                unitLabel={invoices ? 'đợt chưa trả' : ''}
             />
 
-            <main className="flex-1 overflow-y-auto px-4 py-4 pb-24 bg-bg flex flex-col gap-3">
+            <main className="flex-1 overflow-y-auto px-4 py-4 pb-24 bg-bg lg:px-8">
+            <div className="flex flex-col gap-3 lg:max-w-[1280px] lg:mx-auto">
                 {!canView ? (
-                    <p className="text-text-secondary text-[13px] text-center py-10">Chỉ quản lý mới xem được tổng hợp nhập kho.</p>
+                    <p className="text-text-secondary text-[13px] text-center py-10">Chỉ quản lý mới xem được công nợ.</p>
                 ) : !groupIds.length ? (
-                    <p className="text-text-secondary text-[13px] text-center py-10">Chọn một địa chỉ để xem tổng hợp nhập kho.</p>
-                ) : failed ? (
+                    <p className="text-text-secondary text-[13px] text-center py-10">Chọn một địa chỉ để xem công nợ.</p>
+                ) : current && !current.list ? (
                     <p className="text-danger text-[13px] text-center py-10">Không tải được dữ liệu. Thử lại sau.</p>
-                ) : rows === null ? (
-                    [0, 1, 2, 3].map(i => <Skeleton key={i} className="h-[96px] rounded-[16px]" />)
+                ) : !invoices ? (
+                    [0, 1, 2].map(i => <Skeleton key={i} className="h-[96px] rounded-[16px]" />)
+                ) : !invoices.length ? (
+                    <p className="text-text-secondary text-[13px] text-center py-10 bg-surface-light rounded-[14px] border border-border/40">Không còn đợt nợ nào.</p>
                 ) : (<>
-                    {groupIds.length > 1 && (
-                        <div className="flex flex-wrap gap-1.5 pt-3 border-t border-border/40">
-                            {[{ id: null, name: 'Tất cả' }, ...groupIds.map(id => ({ id, name: nameById[id] || 'Địa chỉ' }))].map(c => (
-                                <button
-                                    key={c.id ?? 'all'}
-                                    onClick={() => setFilterAddr(c.id)}
-                                    className={`h-[30px] px-3 rounded-full border text-[12px] font-bold whitespace-nowrap transition-colors active:scale-95 ${filterAddr === c.id ? 'bg-primary/15 border-primary/40 text-primary' : 'bg-surface-light border-border/60 text-text-secondary'}`}
-                                >{c.name}</button>
-                            ))}
-                        </div>
-                    )}
-                    {list.length === 0 ? (
-                        <p className="text-text-secondary text-[13px] text-center py-10 bg-surface-light rounded-[14px] border border-border/40">Chưa có nhập kho nào trong {rangeLabel}.</p>
-                    ) : (<>
-                    <div className="bg-surface rounded-[16px] border border-border/60 p-4">
-                        <div className="grid grid-cols-[1fr_auto_1fr] gap-x-4">
-                            <div className="flex flex-col items-start">
-                                <span className={LABEL}>Tổng tiền</span>
-                                <span className="text-[20px] font-black tabular-nums mt-1 text-text">{formatVND(totals.spent)}</span>
-                            </div>
-                            <div className="w-px bg-border/50" />
-                            <div className="flex flex-col items-end">
-                                <span className={`${LABEL} ${totals.owing > 0 ? 'text-warning' : ''}`}>Còn nợ</span>
-                                <span className={`text-[20px] font-black tabular-nums mt-1 ${totals.owing > 0 ? 'text-warning' : 'text-text-dim'}`}>{formatVND(totals.owing)}</span>
-                            </div>
-                        </div>
-                        {totals.withdrawn > 0 && (
-                            <div className="flex items-baseline justify-between gap-3 mt-3 pt-3 border-t border-border/40">
-                                <span className={LABEL}>Tổng giá trị vốn</span>
-                                <span className="text-[15px] font-black tabular-nums text-text shrink-0">{formatVND(Math.round(totals.withdrawn))}</span>
-                            </div>
-                        )}
+                    <div className="bg-warning/10 rounded-[16px] border border-warning/30 p-4 flex items-baseline justify-between gap-3">
+                        <span className={`${LABEL} text-warning`}>Tổng còn nợ{saving ? ' · Đang lưu...' : ''}</span>
+                        <span className="text-[22px] font-black tabular-nums text-warning">{formatVND(total)}</span>
                     </div>
-
-                    <span className={`${LABEL} px-1 mt-1`}>{list.length} nguyên liệu</span>
-                    <div className="grid gap-3 lg:grid-cols-2">
-                    {list.map(r => {
-                        const cfg = cfgByKey.get(r.ingredient)
-                        const unit = getIngredientUnit(r.ingredient, ingredientUnits[r.ingredient])
-                        // Số chính = đơn vị nhỏ nhất (như Nhật ký / Thông tin); "= 20 bịch" chỉ là gợi ý nhỏ.
-                        const fmt = (n: number) => `${(Math.round(n * 10) / 10).toLocaleString('vi-VN')} ${unit}`
-                        const hint = (n: number) => packHint(n, cfg?.pack_size, cfg?.pack_unit, unit, pack2Of(cfg))
-                        const withdrawnTotal = r.withdrawnQty
-                        const perAddress = groupIds.length > 1 && !filterAddr ? groupIds.filter(id => r.withdrawn[id]) : []
-                        return (
-                            <button
-                                key={r.ingredient}
-                                onClick={() => open(r.ingredient)}
-                                className="shrink-0 w-full text-left bg-surface border border-border/60 rounded-[16px] p-4 flex flex-col gap-3 active:scale-[0.99] hover:border-primary/40 transition-all"
-                            >
-                                <div className="flex items-baseline justify-between gap-2 pb-3 border-b border-border/40">
-                                    <span className="text-[15px] font-black text-text truncate">{ingredientLabel(r.ingredient)}</span>
+                    <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
+                        {Object.entries(groups).map(([ingredient, list]) => (
+                            <section key={ingredient} className="bg-surface rounded-[16px] border border-border/60 overflow-hidden">
+                                <div className="flex items-baseline justify-between gap-3 px-4 py-3 bg-surface-light border-b border-border/40">
+                                    <span className="text-[15px] font-black text-text truncate">{ingredientLabel(ingredient)}</span>
+                                    {list.length > 1 && <span className="text-[13px] font-bold tabular-nums text-text-secondary">{formatVND(list.reduce((s, i) => s + i.owing, 0))}</span>}
                                 </div>
-                                <div className={`grid gap-3 divide-x divide-border/40 [&>div:not(:first-child)]:pl-3 ${r.owing > 0 ? "grid-cols-3" : "grid-cols-2"}`}>
-                                    <div className="flex flex-col"><span className={LABEL}>Đã nhập</span><span className={`text-[14px] font-bold tabular-nums mt-0.5 ${r.qty ? 'text-text' : 'text-text-dim'}`}>{r.qty ? fmt(r.qty) : '—'}</span>{hint(r.qty) && <span className="text-[11px] font-medium tabular-nums text-text-dim">{hint(r.qty)}</span>}{r.spent > 0 && <span className="text-[11px] font-medium tabular-nums text-text-dim">= {formatVND(r.spent)}</span>}</div>
-                                    <div className="flex flex-col"><span className={LABEL}>Rút ra quầy</span><span className="text-[14px] font-bold tabular-nums text-text mt-0.5">{withdrawnTotal ? fmt(withdrawnTotal) : '—'}</span>{hint(withdrawnTotal) && <span className="text-[11px] font-medium tabular-nums text-text-dim">{hint(withdrawnTotal)}</span>}{r.value > 0 && <span className="text-[11px] font-medium tabular-nums text-text-dim">≈ {formatVND(Math.round(r.value))}</span>}</div>
-                                    {r.owing > 0 && <div className="flex flex-col items-end"><span className={`${LABEL} text-warning`}>Còn nợ</span><span className="text-[14px] font-bold tabular-nums mt-0.5 text-warning">{formatVND(r.owing)}</span></div>}
-                                </div>
-                                {perAddress.length > 0 && (
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {perAddress.map(id => (
-                                            <span key={id} className={PILL}>{nameById[id] || 'Địa chỉ'} · {fmt(r.withdrawn[id])}</span>
-                                        ))}
-                                    </div>
-                                )}
-                            </button>
-                        )
-                    })}
+                                {list.map(inv => (
+                                    <button key={inv.id} type="button" disabled={saving} onClick={() => setEditing(inv)} className="w-full text-left flex items-center gap-3 px-4 py-3 border-b border-border/40 last:border-0 active:bg-surface-light hover:bg-surface-light/60 transition-colors disabled:opacity-60">
+                                        <span className="flex-1 min-w-0 flex flex-col">
+                                            <span className="text-[14px] font-bold text-text tabular-nums">{day(inv.created_at)}</span>
+                                            <span className="text-[11px] font-medium text-text-dim tabular-nums">
+                                                {[ageLabel(inv.created_at), groupIds.length > 1 ? nameOf(inv.address_id) : null, inv.owing < inv.amount ? `Hoá đơn ${formatVND(inv.amount)}` : null].filter(Boolean).join(' · ')}
+                                            </span>
+                                        </span>
+                                        <span className="text-[14px] font-bold tabular-nums text-warning">{formatVND(inv.owing)}</span>
+                                        <ChevronRight size={16} className="shrink-0 text-text-dim" />
+                                    </button>
+                                ))}
+                            </section>
+                        ))}
                     </div>
-                    </>)}
                 </>)}
+            </div>
             </main>
+
+            {editing && (
+                <RestockModal
+                    ingredient={editing.ingredient}
+                    unit={getIngredientUnit(editing.ingredient, ingredientUnits[editing.ingredient])}
+                    packSize={cfg?.pack_size}
+                    packUnit={cfg?.pack_unit}
+                    pack2={pack2Of(cfg)}
+                    cashClosedToday={cashClosedToday}
+                    mode="edit"
+                    initial={restockInitialFrom(editing.entry)}
+                    onConfirm={form => save(editing, form)}
+                    onDelete={() => cancel(editing)}
+                    onClose={() => setEditing(null)}
+                />
+            )}
         </div>
     )
 }

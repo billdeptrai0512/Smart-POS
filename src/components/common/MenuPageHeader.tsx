@@ -12,7 +12,7 @@ interface Props {
     count?: number
     unitLabel?: string
     subtitle?: ReactNode
-    onBack?: () => void // ‹ › chỉ hiện khi trang truyền handler (Kiểm kê/Lưu trữ không truyền)
+    onBack?: () => void // ‹ › chỉ hiện khi trang truyền handler (Kiểm kê/Nguyên liệu không truyền)
     onForward?: () => void
     tabs?: MenuTab[]
     activeTab?: string

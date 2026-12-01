@@ -37,6 +37,9 @@ export const cacheKey = (addressId: string, name: string) => `cache_${name}_${ad
 export const shiftFinalizedKey = (addressId: string, dateStr: string) =>
     `shift_finalized_${addressId}_${dateStr}`
 
+// Lượt kiểm kho đang đếm / đã xác nhận trong ngày (WarehouseAuditTab).
+export const warehouseCountKey = (addressId: string | null) => `warehouse_count_${addressId}`
+
 // Cash closing flag, scoped to (addressId, dateYYYYMMDD).
 export const cashClosedKey = (addressId: string | null, dateStr: string) =>
     `cash_closed_${addressId}_${dateStr}`

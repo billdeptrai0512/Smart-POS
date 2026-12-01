@@ -10,7 +10,7 @@ import {
     fetchIngredientRestockHistory, fetchIngredientStocks, fetchIngredientWithdrawals,
     deleteIngredientCost, upsertIngredientCost, renameIngredient, setIngredientDisplayName,
     adjustIngredientStock, setCounterStock, recordInvoicePayment, cancelRestock,
-    editIngredientRestock, mergeShiftClosingInventory, fetchIngredientDailyContext,
+    saveRestockEdit, mergeShiftClosingInventory, fetchIngredientDailyContext,
     processIngredientRestock, setIngredientsGroup,
 } from '../services/orderService'
 import { formatVND } from '../utils'
@@ -100,7 +100,7 @@ export default function IngredientDetailPage() {
     const [editingEntry, setEditingEntry] = useState<Row | null>(null)
     const [restockOpen, setRestockOpen] = useState(false)
     // Đã chốt ca tiền hôm nay chưa → default phân loại tiền mặt khi nhập kho.
-    const cashClosedToday = useCashClosedToday(addressId, restockOpen)
+    const cashClosedToday = useCashClosedToday(addressId, restockOpen || !!editingEntry)
 
     // Khoảng ngày của tab Nhật ký — cùng hook với /history, /report; mặc định tháng này.
     const dateScope = useDateScope({ scope: 'month', offset: 0 })
@@ -427,7 +427,8 @@ export default function IngredientDetailPage() {
                         cash_phase: form.cashPhase,
                         after_stock: (h.metadata?.before_stock || 0) + qtyNum,
                     },
-                    payments: paidAmount > 0 ? [{
+                    // Trả thêm → giữ các lần trả cũ, thêm một lần mới.
+                    payments: form.newPayment ? [...(h.payments || []), { amount: form.newPayment.amount, payment_method: form.newPayment.method, paid_at: form.newPayment.paidAt, cash_phase: form.newPayment.cashPhase, staff_name: profile?.name }] : paidAmount > 0 ? [{
                         amount: paidAmount,
                         payment_method: form.paymentMethod,
                         paid_at: purchaseDate,
@@ -453,23 +454,15 @@ export default function IngredientDetailPage() {
 
         try {
             // Kho tổng nhóm: khớp lý do ở handleCancelRestock — sửa đúng theo address_id thật.
-            await editIngredientRestock(entry.address_id || addressId, entry.id, {
-                qty: qtyNum,
-                subtotal: subtotalNum,
-                discount: discountNum,
-                extraCost: extraCostNum,
-                paid: paidAmount,
-                paymentMethod: form.paymentMethod,
-                purchaseDate,
-                cashPhase: form.cashPhase,
-                staffName: profile?.name,
-            })
+            await saveRestockEdit(entry.address_id || addressId, entry.id, { ...form, purchaseDate }, profile?.name)
             await Promise.all([reloadHistory(), reloadStock(), refreshProducts?.(), refreshTodayExpenses?.()])
             showToast('Đã sửa phiếu nhập kho', 'success')
         } catch (err) {
             setHistory(originalHistory)
             setStockData(originalStockData)
             showError(err, 'Sửa phiếu nhập kho')
+            // Có thể phiếu đã sửa xong mà ghi khoản trả mới lỗi — tải lại để thấy đúng số trong DB.
+            await Promise.all([reloadHistory(), reloadStock()])
         }
         finally { setSaving(false) }
     }
@@ -653,7 +646,7 @@ export default function IngredientDetailPage() {
                     packSize={packSize}
                     packUnit={packUnit}
                     pack2={pack2}
-                    cashClosedToday={false}
+                    cashClosedToday={cashClosedToday}
                     mode="edit"
                     initial={restockInitialFrom(editingEntry)}
                     onConfirm={(form) => handleEditRestock(editingEntry, form)}

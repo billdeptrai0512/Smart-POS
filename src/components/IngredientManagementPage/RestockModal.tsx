@@ -38,6 +38,10 @@ export interface RestockPayload {
     paymentMethod: PayMethod
     cashPhase: CashPhase
     purchaseDate: string | null
+    /** Chỉ mode 'edit', khi "Đã thanh toán" tăng: phần trả thêm là một lần trả riêng, ngày và hình thức của riêng nó. */
+    newPayment?: { amount: number; paidAt: string; method: PayMethod; cashPhase: CashPhase; invoiceChanged: boolean }
+    /** Chỉ mode 'edit': số đã trả lúc mở form — caller so lại trước khi lưu, tránh đè lần trả vừa ghi ở nơi khác. */
+    paidBefore?: number
 }
 
 interface Props {
@@ -111,6 +115,10 @@ export default function RestockModal({
     const [cashPhase, setCashPhase] = useState<CashPhase>(initial?.cashPhase || (cashClosedToday ? 'post_close' : 'in_shift'))
     const [userTouchedPhase, setUserTouchedPhase] = useState(mode === 'edit')
     const [submitting, setSubmitting] = useState(false)
+    // Khoản trả thêm (edit): không thừa hưởng hình thức của phiếu gốc, mặc định theo lúc đang trả.
+    const [paidDate, setPaidDate] = useState(today)
+    const [newMethod, setNewMethod] = useState<PayMethod>('cash')
+    const [newPhase, setNewPhase] = useState<CashPhase | null>(null)
 
     const actualQty = Number(qty) * (units.find(u => u.key === qtyUnit)?.mult ?? 1)
     const subtotalNum = parseVNDInput(subtotal)
@@ -137,6 +145,9 @@ export default function RestockModal({
 
     const isValid = qty && Number(qty) > 0 && subtotalNum > 0
     const isBackdated = purchaseDate && purchaseDate !== today
+    const extraPaid = mode === 'edit' ? Math.max(0, Math.min(paidNum, amountDue) - (initial?.paid || 0)) : 0
+    // Ngày trả không được trước ngày mua (RPC cũng chặn).
+    const payDate = paidDate < purchaseDate ? purchaseDate : paidDate
 
     // Mặc định cash_phase: chốt rồi hôm nay, hoặc nhập lùi ngày (quá khứ) → 'post_close';
     // còn lại (đang trong ca, chưa chốt) → 'in_shift'. Không ghi đè nếu user đã tự chọn.
@@ -145,8 +156,12 @@ export default function RestockModal({
         setCashPhase(cashClosedToday || isBackdated ? 'post_close' : 'in_shift')
     }, [cashClosedToday, isBackdated, userTouchedPhase])
 
+    // Đang trả thêm thì hai nút bên dưới là của khoản đó, không phải của phiếu gốc.
+    const payPhase: CashPhase = newPhase ?? (cashClosedToday || payDate !== today ? 'post_close' : 'in_shift')
+    const shownMethod = extraPaid > 0 ? newMethod : paymentMethod
+    const shownPhase = extraPaid > 0 ? payPhase : cashPhase
     // Chỉ tiền mặt mới ảnh hưởng két (CK không cộng Thực thu) → chỉ hỏi phase khi trả tiền mặt.
-    const showPhaseToggle = paymentMethod === 'cash'
+    const showPhaseToggle = shownMethod === 'cash'
 
     const handleSubmit = async () => {
         if (submitting) return
@@ -157,6 +172,13 @@ export default function RestockModal({
             else subtotalInputRef.current?.focus()
             return
         }
+        // Phiếu có đổi gì ngoài chuyện trả thêm không.
+        const invoiceChanged = mode === 'edit' && (actualQty !== Number(initial?.qty) || subtotalNum !== (initial?.subtotal || 0)
+            || discountAmount !== (initial?.discount || 0) || extraCostNum !== (initial?.extraCost || 0)
+            || purchaseDate !== initial?.purchaseDate || purchaseTime !== initial?.purchaseTime)
+        // Không sửa gì thì đóng luôn: lưu lại sẽ gộp và dời các lần trả cũ về ngày mua.
+        if (mode === 'edit' && !invoiceChanged && Math.min(paidNum, amountDue) === (initial?.paid || 0)
+            && paymentMethod === (initial?.paymentMethod || 'cash') && cashPhase === (initial?.cashPhase || cashPhase)) { onClose(); return }
         setSubmitting(true)
         try {
             await onConfirm({
@@ -176,6 +198,11 @@ export default function RestockModal({
                 purchaseDate: mode === 'edit' || isBackdated || userTouchedTime
                     ? new Date(`${purchaseDate}T${purchaseTime || '12:00'}:00+07:00`).toISOString()
                     : null,
+                newPayment: extraPaid > 0 ? {
+                    amount: extraPaid, paidAt: new Date(`${payDate}T${timeStringVN()}:00+07:00`).toISOString(),
+                    method: newMethod, cashPhase: newMethod === 'cash' ? payPhase : 'post_close', invoiceChanged,
+                } : undefined,
+                paidBefore: mode === 'edit' ? initial?.paid ?? 0 : undefined,
             })
             onClose()
         } catch {
@@ -252,7 +279,7 @@ export default function RestockModal({
                                 />
                             </div>
                         </div>
-                        {isBackdated && (
+                        {isBackdated && extraPaid === 0 && (
                             <p className="text-[11px] text-warning leading-snug text-right">
                                 Sẽ ghi vào {purchaseTime || '12:00'} ngày {purchaseDate.split('-').reverse().join('/')}, không phải hôm nay.
                             </p>
@@ -384,6 +411,32 @@ export default function RestockModal({
                             )
                         )}
 
+                        {/* Trả thêm vào phiếu cũ → chọn ngày trả; tiền ra tính vào Dòng tiền đúng ngày đó. */}
+                        {extraPaid > 0 && (
+                            <div className="relative flex flex-col gap-1">
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className="text-[12px] font-bold text-text-secondary uppercase tracking-wide">Ngày trả</span>
+                                    <DatePicker
+                                        value={payDate}
+                                        min={purchaseDate}
+                                        max={today}
+                                        onChange={setPaidDate}
+                                        presets={false}
+                                        align="center"
+                                        anchor="parent"
+                                        trigger={(label, toggle) => (
+                                            <button type="button" onClick={toggle} className="px-3 py-1.5 bg-surface border border-border/60 rounded-[8px] text-[13px] font-bold text-text tabular-nums">
+                                                {label}
+                                            </button>
+                                        )}
+                                    />
+                                </div>
+                                <p className="text-[11px] text-text-secondary leading-snug text-right">
+                                    {formatVND(extraPaid)} tính vào Dòng tiền ngày {payDate.split('-').reverse().join('/')}.
+                                </p>
+                            </div>
+                        )}
+
                         {/* Phương thức + Thời điểm — toggle full-width không nhãn (giống modal chi phí).
                             Thời điểm chỉ áp dụng tiền mặt → chỉ hiện khi method = cash.
                             Trả 0đ (ghi nợ toàn bộ) → không có tiền nào đi nên ẩn cả khối. */}
@@ -391,15 +444,15 @@ export default function RestockModal({
                         <div className="flex flex-col gap-2 pt-2 border-t border-border/40">
                             <SegmentedControl
                                 options={[{ value: 'cash' as PayMethod, label: 'Tiền mặt' }, { value: 'transfer' as PayMethod, label: 'Bank' }]}
-                                value={paymentMethod}
-                                onChange={setPaymentMethod}
+                                value={shownMethod}
+                                onChange={extraPaid > 0 ? setNewMethod : setPaymentMethod}
                                 className="w-full bg-surface border border-border/60 rounded-lg"
                             />
                             {showPhaseToggle && (
                                 <SegmentedControl
                                     options={[{ value: 'in_shift' as CashPhase, label: 'Trong ca' }, { value: 'post_close' as CashPhase, label: 'Sau chốt' }]}
-                                    value={cashPhase}
-                                    onChange={p => { setUserTouchedPhase(true); setCashPhase(p) }}
+                                    value={shownPhase}
+                                    onChange={p => { if (extraPaid > 0) { setNewPhase(p) } else { setUserTouchedPhase(true); setCashPhase(p) } }}
                                     className="w-full bg-surface border border-border/60 rounded-lg"
                                 />
                             )}
