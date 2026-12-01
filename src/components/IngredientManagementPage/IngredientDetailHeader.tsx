@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { ArrowLeft, Plus, SlidersHorizontal } from 'lucide-react'
-import { ICON_BTN, ICON_BTN_BASE } from '../common/ModalShell'
+import { ArrowLeft } from 'lucide-react'
+import { ICON_BTN } from '../common/ModalShell'
 
 interface Props {
     title: string
@@ -8,13 +8,8 @@ interface Props {
     onBack?: () => void // không truyền = nút ← nằm ở hàng địa chỉ phía trên (posShell)
     viewMode?: string
     onViewModeChange?: (mode: string) => void
-    onAdd?: () => void
-    addTitle?: string
     /** Bộ chọn khoảng ngày của tab Nhật ký (DateRangePicker) — nằm trong ô tiêu đề. */
     dateNav?: ReactNode
-    /** Có = thay nút Nhập kho bằng nút Lọc (tab Nhật ký); filterActive = đang có bộ lọc. */
-    onFilter?: () => void
-    filterActive?: boolean
 }
 
 const TABS = [
@@ -31,11 +26,7 @@ export default function IngredientDetailHeader({
     onBack,
     viewMode = 'details',
     onViewModeChange,
-    onAdd,
-    addTitle = 'Nhập kho',
     dateNav,
-    onFilter,
-    filterActive = false,
 }: Props) {
     return (
         <header className="shrink-0 pt-3 pb-3 bg-surface border-b border-border/60 shadow-sm relative z-20 flex flex-col px-4 gap-3">
@@ -58,26 +49,8 @@ export default function IngredientDetailHeader({
                     )}
                 </div>
 
-                {/* Không có nút thì giữ chỗ 40px để ô tiêu đề luôn cân tâm với nút Back. */}
-                {onFilter ? (
-                    <button
-                        onClick={onFilter}
-                        className={`${ICON_BTN_BASE} border active:scale-95 transition-all ${filterActive ? 'bg-primary/15 border-primary/40 text-primary' : 'bg-surface-light border-border/60 text-text'}`}
-                        title="Lọc nhật ký"
-                    >
-                        <SlidersHorizontal size={18} strokeWidth={2.5} />
-                    </button>
-                ) : onAdd ? (
-                    <button
-                        onClick={onAdd}
-                        className={`${ICON_BTN_BASE} bg-primary text-bg hover:bg-primary/90 active:scale-95 transition-all`}
-                        title={addTitle}
-                    >
-                        <Plus size={20} strokeWidth={2.5} />
-                    </button>
-                ) : onBack && (
-                    <div className="w-10 shrink-0" aria-hidden="true" />
-                )}
+                {/* Giữ chỗ 40px để ô tiêu đề cân tâm với nút Back. Nút thêm / lọc nằm ở góc dưới phải (Fab). */}
+                {onBack && <div className="w-10 shrink-0" aria-hidden="true" />}
             </div>
 
             {onViewModeChange && (

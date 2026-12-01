@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, Fragment, lazy, Suspense, type ReactNode } from 'react'
+import Fab from '../components/common/Fab'
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { Plus, Trash2, GripVertical, FileSpreadsheet, Search } from 'lucide-react'
 import {
@@ -496,17 +497,9 @@ export default function RecipeMenuPage() {
             </main>
 
             {canEdit && (
-                <div className="fixed bottom-0 left-0 right-0 max-w-lg lg:max-w-[1280px] mx-auto pointer-events-none z-50">
-                    <div className="flex justify-end px-4 lg:px-8 pb-[max(env(safe-area-inset-bottom),16px)] [@media(display-mode:standalone)]:pb-[max(env(safe-area-inset-bottom),28px)] pointer-events-auto">
-                        <button
-                            onClick={() => setCreateOpen(true)}
-                            aria-label={`Tạo ${KINDS.find(k => k.key === kind)!.label.toLowerCase()}`}
-                            className="bg-primary rounded-[12px] px-4 py-2.5 flex items-center justify-center text-bg hover:bg-primary/90 active:scale-95 transition-all shadow-sm"
-                        >
-                            <Plus size={18} />
-                        </button>
-                    </div>
-                </div>
+                <Fab onClick={() => setCreateOpen(true)} label={`Tạo ${KINDS.find(k => k.key === kind)!.label.toLowerCase()}`}>
+                    <Plus size={18} />
+                </Fab>
             )}
 
             {createOpen && (

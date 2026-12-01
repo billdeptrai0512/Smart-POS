@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { Plus, SlidersHorizontal } from 'lucide-react'
+import Fab from '../components/common/Fab'
 import { withCounterEstimate, recipesBelongTo } from '../services/counterEstimate'
 import { useCounterCalc } from '../hooks/useCounterCalc'
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
@@ -493,9 +495,6 @@ export default function IngredientDetailPage() {
                 subtitle={viewMode === 'history' ? undefined : costSubtitle}
                 viewMode={viewMode}
                 onViewModeChange={setViewMode}
-                onAdd={canEdit ? () => setRestockOpen(true) : undefined}
-                onFilter={viewMode === 'history' ? () => setFilterOpen(true) : undefined}
-                filterActive={Object.values(filter).some(Boolean)}
                 dateNav={viewMode === 'history' ? (
                     <DateRangePicker
                         scope={dScope}
@@ -592,6 +591,18 @@ export default function IngredientDetailPage() {
                 )}
             </main>
 
+            {/* Tab Nhật ký: lọc (chấm = đang có bộ lọc). Tab Thông tin: nhập kho. */}
+            {viewMode === 'history' ? (
+                <Fab onClick={() => setFilterOpen(true)} label="Lọc nhật ký">
+                    <SlidersHorizontal size={18} />
+                    {Object.values(filter).some(Boolean) && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-text border-2 border-bg" />}
+                </Fab>
+            ) : canEdit && (
+                <Fab onClick={() => setRestockOpen(true)} label="Nhập kho">
+                    <Plus size={18} />
+                </Fab>
+            )}
+
             {filterOpen && (
                 <IngredientHistoryFilterSheet
                     onClose={() => setFilterOpen(false)}
@@ -656,7 +667,7 @@ export default function IngredientDetailPage() {
             )}
 
             {saving && (
-                <div className="fixed bottom-4 right-4 z-50 pointer-events-none">
+                <div className="fixed bottom-4 left-4 z-50 pointer-events-none">
                     <span className="text-text-secondary text-[11px] animate-pulse">Đang lưu...</span>
                 </div>
             )}

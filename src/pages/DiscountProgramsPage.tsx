@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Fab from '../components/common/Fab'
 import { useNavigate } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { useProducts } from '../contexts/ProductContext'
@@ -158,17 +159,9 @@ export default function DiscountProgramsPage() {
 
             {/* FAB tạo chương trình — cùng vị trí/kiểu FAB "Thêm chi phí" của Nhật ký. */}
             {canEdit && addressId && (
-                <div className="fixed bottom-0 left-0 right-0 max-w-lg lg:max-w-[1280px] mx-auto pointer-events-none z-50">
-                    <div className="flex justify-end px-4 lg:px-8 pb-[max(env(safe-area-inset-bottom),16px)] [@media(display-mode:standalone)]:pb-[max(env(safe-area-inset-bottom),28px)] pointer-events-auto">
-                        <button
-                            onClick={() => setShowCreate(true)}
-                            aria-label="Tạo chương trình mới"
-                            className="bg-primary rounded-[12px] px-4 py-2.5 flex items-center justify-center text-bg hover:bg-primary/90 active:scale-95 transition-all shadow-sm"
-                        >
-                            <Plus size={18} />
-                        </button>
-                    </div>
-                </div>
+                <Fab onClick={() => setShowCreate(true)} label="Tạo chương trình mới">
+                    <Plus size={18} />
+                </Fab>
             )}
         </div>
     )

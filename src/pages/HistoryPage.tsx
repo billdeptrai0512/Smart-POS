@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import Fab from '../components/common/Fab'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { calculateItemCost, parseVNDInput, formatVNDInput } from '../utils'
 import { aggregateOrderStats, buildExtraMaps, buildHourlyLineChart } from '../utils/reportStats'
@@ -442,17 +443,9 @@ export default function HistoryPage() {
             {/* FAB: Add expense — floating bottom-right, matching the /category & /inventory
                 FAB position (the date-picker footer is gone, so it sits flush to the bottom). */}
             {activeTab === 'expense' && !isReadOnly && (
-                <div className="fixed bottom-0 left-0 right-0 max-w-lg lg:max-w-[1280px] mx-auto pointer-events-none z-50">
-                    <div className="flex justify-end px-4 lg:px-8 pb-[max(env(safe-area-inset-bottom),16px)] [@media(display-mode:standalone)]:pb-[max(env(safe-area-inset-bottom),28px)] pointer-events-auto">
-                        <button
-                            onClick={() => { if (scope === 'day') setExpenseDate(dayInputValue); setShowAddModal(true) }}
-                            aria-label="Thêm chi phí"
-                            className="bg-danger rounded-[12px] px-4 py-2.5 flex items-center justify-center text-[13px] font-bold uppercase tracking-wider text-bg hover:bg-danger/90 active:scale-95 transition-all shadow-sm"
-                        >
-                            <Plus size={18} />
-                        </button>
-                    </div>
-                </div>
+                <Fab onClick={() => { if (scope === 'day') setExpenseDate(dayInputValue); setShowAddModal(true) }} label="Thêm chi phí" tone="danger">
+                    <Plus size={18} />
+                </Fab>
             )}
 
             {showAddModal && (

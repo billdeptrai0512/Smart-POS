@@ -1,4 +1,5 @@
 import { GripVertical, Plus } from 'lucide-react'
+import Fab from '../common/Fab'
 import { useRef, useState, type ReactNode } from 'react'
 import { DndContext, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -228,17 +229,9 @@ export default function ExtrasSection({
 
             {/* FAB thêm (phải) — cùng kiểu với /history (chi phí) & /discounts. */}
             {canEdit && !addingExtra && (
-                <div className="fixed bottom-0 left-0 right-0 max-w-lg lg:max-w-[1280px] mx-auto pointer-events-none z-50">
-                    <div className="flex items-center justify-end px-4 lg:px-8 pb-[max(env(safe-area-inset-bottom),16px)] [@media(display-mode:standalone)]:pb-[max(env(safe-area-inset-bottom),28px)]">
-                        <button
-                            onClick={() => setAddingExtra(true)}
-                            aria-label="Thêm tùy chọn"
-                            className="pointer-events-auto bg-primary rounded-[12px] px-4 py-2.5 flex items-center justify-center text-bg hover:bg-primary/90 active:scale-95 transition-all shadow-sm"
-                        >
-                            <Plus size={18} />
-                        </button>
-                    </div>
-                </div>
+                <Fab onClick={() => setAddingExtra(true)} label="Thêm tùy chọn">
+                    <Plus size={18} />
+                </Fab>
             )}
         </div>
     )

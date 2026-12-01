@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type MouseEvent } from 'react'
+import Fab from '../components/common/Fab'
 import { withCounterEstimate, recipesBelongTo } from '../services/counterEstimate'
 import { useCounterCalc } from '../hooks/useCounterCalc'
 import { useNavigate, useLocation } from 'react-router-dom'
@@ -501,17 +502,9 @@ export default function IngredientManagementPage() {
             </main>
 
             {canManageCatalog && (
-                <div className="fixed bottom-0 left-0 right-0 max-w-lg lg:max-w-[1280px] mx-auto pointer-events-none z-50">
-                    <div className="flex justify-end px-4 lg:px-8 pb-[max(env(safe-area-inset-bottom),16px)] [@media(display-mode:standalone)]:pb-[max(env(safe-area-inset-bottom),28px)]">
-                        <button
-                            onClick={() => setShowCreateModal(true)}
-                            aria-label="Tạo nguyên liệu"
-                            className="pointer-events-auto bg-primary rounded-[12px] px-4 py-2.5 flex items-center justify-center text-bg hover:bg-primary/90 active:scale-95 transition-all shadow-sm"
-                        >
-                            <Plus size={18} />
-                        </button>
-                    </div>
-                </div>
+                <Fab onClick={() => setShowCreateModal(true)} label="Tạo nguyên liệu">
+                    <Plus size={18} />
+                </Fab>
             )}
 
             {showCreateModal && (
