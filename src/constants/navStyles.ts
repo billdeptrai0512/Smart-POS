@@ -9,7 +9,6 @@ export const PILL_TONES: Record<string, string> = {
     danger: 'bg-danger/10 text-danger',
     info: 'bg-info/10 text-info',
     neutral: 'bg-text-secondary/15 text-text-secondary', // cấu hình / danh mục: trầm, không tranh chú ý
-    solid: 'bg-primary text-white [&_svg]:[stroke-width:2.5]', // hành động chính (Bán hàng): đặc, nổi nhất danh sách
 }
 
 // Pill cuối trang (In báo cáo · In kiểm kê).
