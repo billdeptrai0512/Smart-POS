@@ -59,13 +59,14 @@ function useBuyList(addressId: string, members = [{ id: addressId, name: '' }], 
         [addressId])
     useEffect(() => { loadBought() }, [loadBought])
     const items = prep.plan && bought ? buildHubBuyItems(prep, bought, minAsFloor) : []
-    return { prep, bought, loadBought, items, doneCount: items.filter(it => it.done).length }
+    return { prep, bought, loadBought, items }
 }
 
 // Chỉ để đếm cho huy hiệu chuông (khách dùng thử, bước cuối): mount khi cần, không vẽ gì — như PinBar của chuông ở /pos.
 export function RestockCount({ addressId, onCount }: { addressId: string; onCount: (n: number) => void }) {
-    const { items, doneCount } = useBuyList(addressId)
-    useEffect(() => { onCount(items.length - doneCount) }, [onCount, items.length, doneCount])
+    const { items } = useBuyList(addressId)
+    const need = items.filter(it => !it.done).length
+    useEffect(() => { onCount(need) }, [onCount, need])
     return null
 }
 
@@ -93,8 +94,7 @@ function Notice({ addressId, members, hub, cacheKey, onOpenIngredient, hint, onC
         if (ready) writeStockStat(cacheKey, { total: items.length, need: items.length - doneCount })
     }, [ready, cacheKey, items.length, doneCount])
     // Món đã mua đủ (done) vẫn nằm trong danh sách → đếm tiến độ "đã mua / tổng", mẫu số đứng yên suốt ngày.
-    const total = items.length
-    const progress = total > 0 ? `${doneCount}/${total} đã xong` : prep.error ? '!' : 0
+    const progress = items.length > 0 ? `${doneCount}/${items.length} đã xong` : prep.error ? '!' : 0
     const restockProgress = useOnboardingProgress('restockProgress', { isGuest, addressId })
     const navigate = useNavigate()
     // Guide bước cuối: nhập kho xong, bấm Đóng → đi thẳng tới Báo cáo xem Thực chi (không bắt khách lần theo ‹ từng trang).

@@ -11,14 +11,13 @@ interface Props {
     count?: number | string | null
     open: boolean
     onToggle: () => void
-    borderClass?: string
     flat?: boolean // nằm trong thẻ bọc ngoài: không khung riêng; tiêu đề là dải nền full-bleed, nội dung cùng lề với tiêu đề
     children: ReactNode
 }
 
-export default function CollapsibleCard({ icon, title, titleExtra, count, open, onToggle, borderClass = 'border-border/60', flat = false, children }: Props) {
+export default function CollapsibleCard({ icon, title, titleExtra, count, open, onToggle, flat = false, children }: Props) {
     return (
-        <div className={flat ? "border-b border-border/40 last:border-b-0 [&:first-child>button]:rounded-t-[19px] [&:last-child>button:last-child]:rounded-b-[19px]" : `bg-surface rounded-[20px] p-3 border ${borderClass} shadow-sm`}>
+        <div className={flat ? "border-b border-border/40 last:border-b-0 [&:first-child>button]:rounded-t-[19px] [&:last-child>button:last-child]:rounded-b-[19px]" : `bg-surface rounded-[20px] p-3 border border-border/60 shadow-sm`}>
             <button
                 type="button"
                 onClick={onToggle}
