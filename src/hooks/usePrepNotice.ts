@@ -172,6 +172,11 @@ export function usePrepNotice() {
     const pushRef = useRef<(() => Promise<void>) | null>(null)
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const tickRef = useRef(0) // tăng mỗi lần bấm Lấy — biết có lần bấm mới chen vào lúc đang lưu không
+    const failsRef = useRef(0)
+    const schedulePush = useCallback((delay = 450) => {
+        if (timerRef.current) clearTimeout(timerRef.current)
+        timerRef.current = setTimeout(() => pushRef.current?.(), delay)
+    }, [])
     pushRef.current = async () => {
         if (!inventory.isDirty) return
         const tick = tickRef.current
@@ -181,14 +186,14 @@ export function usePrepNotice() {
             // Lưu xong, server đã khớp → bỏ số tạm (số tạm chỉ sống trong lúc chờ lưu). Có lần bấm mới chen vào thì giữ,
             // lần lưu sau sẽ dọn. Lưu lỗi: giữ số tạm — khớp với viên "Đã lấy" vẫn chờ lưu lại, toast lỗi đã báo.
             if (row && tick === tickRef.current) setFrozenWh({})
+            // Bấm chen lúc đang lưu thì lượt đó bị bỏ qua (kể cả bấm rồi bỏ ngay) → soát lại 1 lượt; sạch thì không làm gì.
+            if (row) { failsRef.current = 0; schedulePush() }
         } catch (err) {
             showError(err, 'Lưu nhập thêm từ kho')
+            // ponytail: thử lại 3 lần cách 5s; mất mạng lâu hơn thì chờ lần bấm kế — cần chắc hơn thì đưa vào hàng đợi offline.
+            if (++failsRef.current <= 3) schedulePush(5000)
         }
     }
-    const schedulePush = useCallback(() => {
-        if (timerRef.current) clearTimeout(timerRef.current)
-        timerRef.current = setTimeout(() => pushRef.current?.(), 450)
-    }, [])
     // Rời trang trong lúc timer chờ → đẩy NGAY thay vì bỏ (nếu bỏ, lần xác nhận vừa bấm mất im lặng).
     useEffect(() => () => {
         if (timerRef.current) { clearTimeout(timerRef.current); pushRef.current?.() }
@@ -227,16 +232,19 @@ export function usePrepNotice() {
             if (wh != null) setFrozenWh(f => ({ ...f, [ingredient]: Math.max(0, r1(filled ? wh + Number(restockInputs[ingredient] || 0) : wh - fill)) }))
         }
         inventory.onRestockChange(ingredient, String(next))
-        if (next !== '' && skipped[ingredient]) inventory.onSkipToggle(ingredient, false) // nhập thêm ⇄ bỏ qua loại trừ nhau
+        if (skipped[ingredient]) inventory.onSkipToggle(ingredient, false) // lấy / bỏ tick là quyết định mới, đè lên "bỏ qua" cũ
         schedulePush()
     }, [items, restockInputs, skipped, inventory, schedulePush, showToast])
 
     const toggleSkip = useCallback((ingredient: string) => {
         const willSkip = !skipped[ingredient]
+        // Không đụng Nhập thêm: dòng sáng đã lấy thì không có ✕, còn ✕ ở "Cần lấy thêm" chỉ là không lấy THÊM.
         inventory.onSkipToggle(ingredient, willSkip)
-        if (willSkip && isPrepFilled(restockInputs[ingredient])) inventory.onRestockChange(ingredient, '')
+        // Giữ dòng "Cần lấy thêm" lại tới khi đóng modal để còn nút ↩ (qty 0 = chưa lấy gì).
+        const it = items.find(i => i.ingredient === ingredient && !i.locked)
+        if (willSkip && it?.kind === 'depleted') setConfirmed(c => ({ ...c, [ingredient]: { qty: 0, warehouse: it.warehouse ?? null } }))
         schedulePush()
-    }, [skipped, restockInputs, inventory, schedulePush])
+    }, [items, skipped, inventory, schedulePush])
 
     return { ...view, ready, confirmPrep, toggleSkip, settle, toast, reloadStocks: inventory.reloadStocks }
 }

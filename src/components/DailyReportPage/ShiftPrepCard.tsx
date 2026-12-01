@@ -114,10 +114,12 @@ export default function ShiftPrepCard({
                 <div className="flex flex-col">
                     {ordered.map((it, i) => {
                         if (!skipMode && it.done && !doneOpen && ordered[i - 1]?.done) return null
-                        const isDone = !!it.locked || !!checked[it.ingredient]
+                        // `checked` (= đã xử lý) gồm cả món bỏ qua, nên phải tách bỏ qua ra trước, không thì nó hiện "Đã lấy 0".
+                        // Dòng sáng đã lấy mà cờ bỏ qua bật (bỏ qua phần "Cần lấy thêm") thì vẫn là "đã lấy".
+                        const isSkipped = !it.locked && !!skipped[it.ingredient] && !(it.kind !== 'depleted' && it.restock > 0)
+                        const isDone = !!it.locked || (!!checked[it.ingredient] && !isSkipped)
                         const rowKey = `${it.kind ?? 'prep'}:${it.ingredient}` // món soạn sáng + dòng "Cần lấy thêm" cùng tên không được trùng key
                         const tareTail = it.tare > 0 && <> + ({it.tare} {it.unit})</> // bì hiện sau lượng thật
-                        const isSkipped = !isDone && !!skipped[it.ingredient]
                         const muted = isDone || isSkipped || !!it.done // đã xử lý (nhập, bỏ qua hoặc đã mua đủ) → mờ + gạch ngang
                         // Số lượng theo quy cách đóng gói ("2 hộp", "1 bịch + 350 g"), cùng kiểu với viên CTA; không có quy cách thì đơn vị gốc.
                         const fmt = (n: number) => formatPackedQty(n, it.packSize, it.packUnit, it.unit, { compact: true, pack2: it.pack2 })
@@ -201,7 +203,8 @@ export default function ShiftPrepCard({
                                                 <span
                                                     onClick={(e) => { e.stopPropagation(); onSkip(it.ingredient) }}
                                                     title={isSkipped ? 'Hoàn tác bỏ qua' : 'Bỏ qua — không cần lấy'}
-                                                    className={`shrink-0 w-6 h-6 flex items-center justify-center rounded-lg active:scale-95 transition ${isSkipped ? 'text-primary hover:bg-primary/10' : 'text-text-dim hover:text-text hover:bg-border/40'}`}
+                                                    // after:-inset-2.5: vùng chạm 44px, hình vẫn 24px — bấm trượt là trúng dòng = lấy hàng thật.
+                                                    className={`relative after:absolute after:-inset-2.5 shrink-0 w-6 h-6 flex items-center justify-center rounded-lg active:scale-95 transition ${isSkipped ? 'text-primary hover:bg-primary/10' : 'text-text-dim hover:text-text hover:bg-border/40'}`}
                                                 >
                                                     {isSkipped ? <RotateCcw size={13} /> : <X size={13} />}
                                                 </span>

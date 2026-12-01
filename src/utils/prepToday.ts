@@ -147,7 +147,7 @@ export function buildDepletedList({ ingredientsList, openingInputs, openingStock
         const sold = r1(lookupByLabel(ing.ingredient, usedMap))
         const produced = r1(lookupByLabel(ing.ingredient, producedMap))
         const used = r1(sold + produced)
-        if ((sold <= 0 && produced <= 0) || skipped[ing.ingredient]) continue
+        if ((sold <= 0 && produced <= 0) || (skipped[ing.ingredient] && !confirmed[ing.ingredient])) continue
         const oRaw = openingInputs[ing.ingredient]
         const { lyThuyet } = computeBalance({
             restockValue: restockInputs[ing.ingredient],
