@@ -5,8 +5,7 @@ import { useAddress } from '../../contexts/AddressContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { useHistory } from '../../contexts/HistoryContext'
 import { useStats } from '../../contexts/StatsContext'
-import { STOCK_CACHE_KEY, type StockStat } from '../../hooks/useRestockOverview'
-import { readJSON } from '../../utils/storage'
+import { readStockStats } from '../../hooks/useRestockOverview'
 import { useOnboardingProgress } from '../../hooks/useOnboardingProgress'
 import { onboardingHintClass } from '../../utils/onboardingHint'
 import { isInventoryProgressDone } from '../../utils/onboardingStorage'
@@ -67,8 +66,8 @@ export default function TopNav() {
     const [spotOpen, setSpotOpen] = useState(false)
     const restockSpot = isGuest && !onPos && (restockStep || (bellOpen && spotOpen))
     const [restockCount, setRestockCount] = useState(0)
-    // Ngoài /pos: số đã tính gần nhất (sheet này hoặc /addresses ghi cache) — không tải gì thêm.
-    const cached = canRestock && addressId ? readJSON<Record<string, StockStat>>(STOCK_CACHE_KEY, {})[restockCacheKey(warehouseRole === 'hub', addressId, selectedAddress?.warehouse_group_id)]?.need ?? 0 : 0
+    // Ngoài /pos: số đã tính gần nhất trong hôm nay (sheet này hoặc /addresses ghi cache) — không tải gì thêm.
+    const cached = canRestock && addressId ? readStockStats()[restockCacheKey(warehouseRole === 'hub', addressId, selectedAddress?.warehouse_group_id)]?.need ?? 0 : 0
     const n = onPos ? prepCount : restockSpot ? (restock.bought ? 0 : restockCount) : cached
     const prep = useOnboardingProgress('prepProgress', { isGuest, addressId })
     // spot: còn trong bước 1 (tới khi khách bấm ✓ chốt prep.done). Chuông nhấp nháy khi sheet đóng; lớp tối giữ nguyên cả lúc sheet mở.

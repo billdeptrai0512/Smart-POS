@@ -1,11 +1,9 @@
-import { useMemo, useState, useRef, useEffect, type ReactNode, type Ref } from 'react'
-import { createPortal } from 'react-dom'
+import { useMemo, useState, useRef, useEffect, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Clock } from 'lucide-react'
 import { formatVND, parseVNDInput, capFirst } from '../../utils'
 import FocusMask from '../common/FocusMask'
 import { dateStringVN, dayMonthVN, timeStringVN } from '../../utils/dateVN'
-import { OFFSCREEN_FRAME_CSS, captureOffscreen, printBillJob } from '../../lib/escposBitmap'
-import { Dialog } from '../common/ModalShell'
+import PrintPreview, { PrintRow, PrintRule } from '../common/PrintPreview'
 import { ReportPanel, PanelRow } from './ReportPanel'
 import { ingredientLabel, INGREDIENT_CATEGORIES, normalizeIngredientCategory } from '../../utils/ingredients'
 import { capitalizeWords } from '../../utils/text'
@@ -15,7 +13,6 @@ import { computeCashFlowTotals } from '../../utils/reportStats'
 import { useProducts } from '../../contexts/ProductContext'
 import { onboardingHintClass } from '../../utils/onboardingHint'
 import type { ExpenseCategory, Row } from '../../types/domain'
-import type { PrintBillHandle } from '../common/PrintBill'
 import { slowScrollTo } from '../../utils/slowScroll'
 
 const OTHER = 'Khác' // dòng Tồn kho không thuộc nhóm nguyên liệu nào
@@ -317,47 +314,11 @@ export default function CashFlowCard({
         inShiftRefillCash, inShiftOpsCash,
     } = computeCashFlowTotals({ liveCash, liveTransfer, payments, shiftExpenses, afterShiftExpenses: afterShiftOps })
 
-    // Cùng hợp đồng { print, captureImage } với PrintBill để dùng lại printBillJob (web: hộp
-    // in trình duyệt qua @media print #print-bill; native: chụp bitmap gửi máy in quầy).
-    // Bấm lại lúc đang in đã có khoá printBusy trong printBillJob chặn ("Máy in đang bận").
-    // ponytail: mượn id #print-bill của bill — trang Báo cáo không mount PrintBill nào nên
-    // không đụng id. Trang nào cần cả hai thì tách CSS in theo class.
-    const printElRef = useRef<HTMLDivElement>(null)
-    const printedAtRef = useRef<HTMLSpanElement>(null)
-    const confirmPrint = () => {
-        const stamp = () => { if (printedAtRef.current) printedAtRef.current.textContent = timeStringVN(new Date()) }
-        const target: PrintBillHandle = {
-            print() { stamp(); window.print() },
-            async captureImage() {
-                stamp()
-                const el = printElRef.current
-                if (!el) return null
-                el.className = ''
-                el.style.cssText = OFFSCREEN_FRAME_CSS // font/cỡ chữ do sheet() tự đặt
-                try {
-                    return await captureOffscreen(el)
-                } finally {
-                    el.className = 'hidden'
-                    el.removeAttribute('style')
-                }
-            },
-        }
-        printBillJob({ current: target }, printInfo?.printerIp).then(onPreviewClose, onPrintError)
-    }
     const money = (v: number) => (cashNotEntered ? '—' : formatVND(v))
 
-    // Nội dung tờ in — dựng 1 lần, dùng cho cả bản in ẩn (#print-bill) lẫn modal xem trước,
-    // để xem trước luôn khớp đúng thứ sẽ in ra. stampRef chỉ gắn ở bản in (giờ in cập nhật lúc in).
-    // Font Inter (font app, đã nạp đủ 400–800 + dấu tiếng Việt) thay Arial của #print-bill:
-    // Arial không có nét 800 nên trình duyệt tự làm đậm giả, dấu chữ hoa bị méo.
-    const sheet = (stampRef?: Ref<HTMLSpanElement>) => (
-        <div style={{ fontFamily: "'Inter', Arial, sans-serif", fontSize: 12, lineHeight: 1.35, fontVariantNumeric: 'tabular-nums' }}>
-            <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 14, textTransform: 'uppercase' }}>Báo cáo dòng tiền</div>
-            <div style={{ textAlign: 'center', fontSize: 11, marginTop: 2 }}>
-                {printInfo?.addressName && <div>{printInfo.addressName}</div>}
-                <div>{printInfo?.dateLabel} · In lúc <span ref={stampRef}>{timeStringVN(new Date())}</span></div>
-            </div>
-            <PrintRule />
+    // Nội dung tờ in (PrintPreview dựng cho cả xem trước lẫn bản in).
+    const sheet = (
+        <>
             <PrintRow label="DOANH THU" strong>{formatVND(printInfo?.revenue || 0)}</PrintRow>
             <PrintRow label="Số ly">{printInfo?.cups || 0}</PrintRow>
             <PrintRule />
@@ -389,7 +350,7 @@ export default function CashFlowCard({
             <PrintRow label="Thực nhận TM">{money(takeHomeCash)}</PrintRow>
             <PrintRow label="Thực nhận CK">{money(takeHomeTransfer)}</PrintRow>
             <PrintRow label="TỔNG THỰC NHẬN" strong>{money(takeHome)}</PrintRow>
-        </div>
+        </>
     )
 
     return (
@@ -509,35 +470,7 @@ export default function CashFlowCard({
 
             </ReportPanel>
 
-            {createPortal((
-                <div id="print-bill" ref={printElRef} className="hidden">{sheet(printedAtRef)}</div>
-            ), document.body)}
-
-            {/* Xem trước: tờ giấy trắng 300px (= khung chụp OFFSCREEN_FRAME_CSS của bản in native),
-                modal ôm sát tờ giấy thay vì rộng max-w-md như các modal khác. */}
-            {printPreview && (
-                <Dialog onClose={() => onPreviewClose?.()} panelClassName="w-[324px] max-w-[calc(100vw-32px)] max-h-[85dvh] flex flex-col bg-surface border border-border/60 rounded-[20px] shadow-2xl overflow-hidden">
-                    <div className="flex-1 overflow-y-auto p-3 pb-0">
-                        <div className="rounded-[10px] bg-white text-black px-3 py-2.5">
-                            {sheet()}
-                        </div>
-                    </div>
-                    <div className="shrink-0 flex gap-2 p-3">
-                        <button
-                            onClick={onPreviewClose}
-                            className="flex-1 py-2.5 rounded-[12px] bg-surface-light border border-border/60 text-[12px] font-black uppercase tracking-wider text-text hover:border-primary/40 transition-colors"
-                        >
-                            Huỷ
-                        </button>
-                        <button
-                            onClick={confirmPrint}
-                            className="flex-1 py-2.5 rounded-[12px] bg-primary text-bg text-[12px] font-black uppercase tracking-wider hover:bg-primary/90 transition-colors"
-                        >
-                            In
-                        </button>
-                    </div>
-                </Dialog>
-            )}
+            {printPreview && <PrintPreview title="Báo cáo dòng tiền" addressName={printInfo?.addressName} dateLabel={printInfo?.dateLabel} printerIp={printInfo?.printerIp} onClose={() => onPreviewClose?.()} onError={onPrintError}>{sheet}</PrintPreview>}
 
             {/* PANEL 4: THỰC NHẬN */}
             <ReportPanel
@@ -552,17 +485,6 @@ export default function CashFlowCard({
             </div>
             {footer}
             </div>
-        </div>
-    )
-}
-
-// Tờ in báo cáo: style inline (không Tailwind) vì html2canvas chụp ngoài @media print.
-const PrintRule = () => <div style={{ borderTop: '1px solid #000', margin: '8px 0' }} />
-function PrintRow({ label, strong, children }: { label: string; strong?: boolean; children: ReactNode }) {
-    return (
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontWeight: strong ? 700 : 400, whiteSpace: 'pre' }}>
-            <span>{label}</span>
-            <span>{children}</span>
         </div>
     )
 }
