@@ -3,7 +3,6 @@ import Fab from '../common/Fab'
 import { useRef, useState, type ReactNode } from 'react'
 import { DndContext, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import { CSS } from '@dnd-kit/utilities'
 import type { CartExtra } from '../../types/domain'
 import type { ExtraIngredients } from '../../utils/inventory'
@@ -113,7 +112,7 @@ export default function ExtrasSection({
                 </p>
             )}
 
-            <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={handleDragEnd}>
+            <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[({ transform }) => ({ ...transform, x: 0 })]} onDragEnd={handleDragEnd}>
                 <SortableContext items={shown.map(e => e.id)} strategy={verticalListSortingStrategy}>
                     <div className="space-y-2">
                         {shown.map(extra => (

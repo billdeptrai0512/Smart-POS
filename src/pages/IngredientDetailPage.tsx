@@ -10,7 +10,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useHistory } from '../contexts/HistoryContext'
 import {
     fetchIngredientRestockHistory, fetchIngredientStocks, fetchIngredientWithdrawals,
-    deleteIngredientCost, upsertIngredientCost, renameIngredient, setIngredientDisplayName,
+    deleteIngredientCost, upsertIngredientCost, syncIngredientKey, setIngredientDisplayName,
     adjustIngredientStock, setCounterStock, recordInvoicePayment, cancelRestock,
     saveRestockEdit, mergeShiftClosingInventory, fetchIngredientDailyContext,
     processIngredientRestock, setIngredientsGroup,
@@ -311,7 +311,7 @@ export default function IngredientDetailPage() {
         if (!newKey || (newKey === ingredientKey && displayName === ingredientLabel(ingredientKey))) return
         await withSaving('Đổi tên nguyên liệu', async () => {
             if (!addressId) throw new Error('Cần chọn một địa chỉ cụ thể (không áp dụng cho Mẫu mặc định)')
-            await renameIngredient(ingredientKey, newKey, addressId)
+            await syncIngredientKey(addressId, ingredientKey, newKey)
             await setIngredientDisplayName(newKey, addressId, displayName) // sau rename để theo key mới
             refreshProducts?.()
             // URL param drives every fetch on this page — repoint at the new key

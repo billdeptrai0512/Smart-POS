@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { fetchIngredientCostsWithUnits } from '../services/orderService'
+import { fetchIngredientCostsAndUnits } from '../services/orderService'
 import { sortIngredients } from '../utils/ingredients'
 import type { IngredientConfig, Row } from '../types/domain'
 
@@ -19,7 +19,7 @@ export function useIngredientCatalog(addressId: string | null, ingredientSortOrd
     const reloadIngredients = useCallback(() => {
         if (seeded) return Promise.resolve()
         setIsLoading(true)
-        return fetchIngredientCostsWithUnits(addressId).then(setFetched).catch(() => { /* đã log ở service; giữ danh sách cũ */ }).finally(() => setIsLoading(false))
+        return fetchIngredientCostsAndUnits(addressId).then(r => setFetched(r.rows)).catch(() => { /* đã log ở service; giữ danh sách cũ */ }).finally(() => setIsLoading(false))
     }, [addressId, seeded])
 
     // Loại nguyên liệu được tắt "kiểm kê hao hụt" (count_in_audit === false).

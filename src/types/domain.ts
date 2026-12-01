@@ -134,12 +134,6 @@ export interface OrderPayload {
     items: OrderItemPayload[]
 }
 
-/** Aggregated daily stats returned by the get_today_stats RPC. */
-export interface TodayStats {
-    revenue: number
-    cups: number
-}
-
 /** Map of cartItemId → snapshot unit COGS for an order. */
 export type CostPerItem = Record<string, number>
 

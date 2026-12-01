@@ -53,3 +53,6 @@ scratch/
 # còn chứa cả file không đuôi .exe nên chặn theo tên thư mục mới đủ.
 scoped_dir*/
 dist-apk/
+
+# Sinh ra khi chạy tsc
+*.tsbuildinfo

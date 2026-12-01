@@ -3,7 +3,7 @@ import * as localRepo from './localRepository'
 import { startOfDayVN } from '../utils/dateVN'
 import { fetchAllPages } from './fetchAllPages'
 import { reportCache, invalidateReportCache } from './cache'
-import type { UUID, Row, ExpenseCategory, SupabaseError } from '../types/domain'
+import type { UUID, Row, ExpenseCategory } from '../types/domain'
 
 // ---- Expenses CRUD ----
 
@@ -22,10 +22,7 @@ export async function fetchTodayExpenses(addressId: UUID | null) {
     const { data, error } = await query.order('created_at', { ascending: false })
 
     if (error) {
-        // Fallback if table doesn't exist yet (42P01)
-        if (error.code !== '42P01') {
-            console.error('fetchTodayExpenses error:', error)
-        }
+        console.error('fetchTodayExpenses error:', error)
         return []
     }
     return data
@@ -159,28 +156,15 @@ export async function fetchIngredientRestockHistory(addressIds: (UUID | null)[] 
     }
     if (!ids.length) return []
     // Nested select kéo luôn payments để FE tính owing & hiển thị badge mà không cần round-trip phụ.
-    // Có 3 cấp fallback nếu migration 20260528 chưa deploy: bỏ payments → bỏ discount/extra columns.
-    const trySelects = [
-        'id, address_id, name, amount, staff_name, metadata, created_at, discount_amount, extra_cost, payment_method, expense_payments(id, amount, payment_method, staff_name, paid_at)',
-        'id, address_id, name, amount, staff_name, metadata, created_at, discount_amount, extra_cost, payment_method',
-        'id, address_id, name, amount, staff_name, metadata, created_at, payment_method',
-    ]
-    let data: Row[] | null = null, error: SupabaseError = null
-    for (const sel of trySelects) {
-        const res = await supabase
-            .from('expenses')
-            .select<string, Row>(sel)
-            .in('address_id', ids)
-            .eq('is_refill', true)
-            .eq('metadata->>ingredient', ingredient)
-            .gte('created_at', fromDate)
-            .lte('created_at', toDate)
-            .order('created_at', { ascending: false })
-        if (!res.error) { data = res.data; error = null; break }
-        error = res.error
-        // 42P01 = relation missing, 42703 = column missing
-        if (error.code !== '42P01' && error.code !== '42703' && error.code !== 'PGRST200') break
-    }
+    const { data, error } = await supabase
+        .from('expenses')
+        .select<string, Row>('id, address_id, name, amount, staff_name, metadata, created_at, discount_amount, extra_cost, payment_method, expense_payments(id, amount, payment_method, staff_name, paid_at)')
+        .in('address_id', ids)
+        .eq('is_refill', true)
+        .eq('metadata->>ingredient', ingredient)
+        .gte('created_at', fromDate)
+        .lte('created_at', toDate)
+        .order('created_at', { ascending: false })
     if (error) {
         console.error('fetchIngredientRestockHistory error code:', error.code, 'msg:', error.message, 'details:', error.details)
         return []
@@ -206,7 +190,7 @@ export async function fetchExpenseCategories(addressId?: UUID | null): Promise<E
             .order('sort_order', { ascending: true })
             .order('created_at', { ascending: true })
         if (error) {
-            if (error.code !== '42P01') console.error('fetchExpenseCategories error:', error)
+            console.error('fetchExpenseCategories error:', error)
             return []
         }
         return (data || []) as ExpenseCategory[]
@@ -255,7 +239,7 @@ export async function fetchExpenseCategoryCounts(addressId?: UUID | null) {
         .select('category_id')
         .eq('address_id', addressId)
     if (error) {
-        if (error.code !== '42P01') console.error('fetchExpenseCategoryCounts error:', error)
+        console.error('fetchExpenseCategoryCounts error:', error)
         return {}
     }
     const counts: Record<string, number> = {}
@@ -292,7 +276,7 @@ export async function fetchExpensesByCategory(addressId?: UUID | null, categoryI
         .eq('category_id', categoryId)
         .order('created_at', { ascending: false })
     if (error) {
-        if (error.code !== '42P01') console.error('fetchExpensesByCategory error:', error)
+        console.error('fetchExpensesByCategory error:', error)
         return []
     }
     return data || []

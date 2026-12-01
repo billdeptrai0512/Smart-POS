@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabaseClient'
 import * as localRepo from './localRepository'
-import type { UUID, Row, SupabaseError } from '../types/domain'
+import type { UUID, Row } from '../types/domain'
 
 // Fetch ingredient costs + units in one query, return both shapes
 export async function fetchIngredientCostsAndUnits(addressId: UUID | null) {
@@ -103,12 +103,6 @@ export async function setIngredientDisplayName(ingredient: string, addressId: UU
     if (error) throw error
 }
 
-// Kept for backward-compat — delegates to fetchIngredientCostsAndUnits
-export async function fetchIngredientCostsWithUnits(addressId: UUID | null) {
-    const { rows } = await fetchIngredientCostsAndUnits(addressId)
-    return rows
-}
-
 // Upsert an ingredient cost
 export async function upsertIngredientCost(ingredient: string, unitCost: number, addressId: UUID | null = null, unit: string | null = null, opts: Row = {}) {
     // unit defaults to null when the caller only wants to touch unit_cost (e.g.
@@ -116,8 +110,6 @@ export async function upsertIngredientCost(ingredient: string, unitCost: number,
     // entirely (like the Supabase branch below already does via `if (unit) ...`), or
     // upsertLocalIngredientCost's merge will wipe the ingredient's already-stored unit.
     if (localRepo.isGuest()) return localRepo.upsertLocalIngredientCost({ ingredient, unit_cost: unitCost, address_id: addressId, ...(unit ? { unit } : {}), ...opts })
-    const sb = supabase
-
     const payload: Row = { ingredient, unit_cost: unitCost }
     if (unit) payload.unit = unit
     if (addressId) payload.address_id = addressId
@@ -135,24 +127,7 @@ export async function upsertIngredientCost(ingredient: string, unitCost: number,
     if (opts.tareWeight !== undefined) payload.tare_weight = opts.tareWeight ?? null
     if (opts.displayName !== undefined) payload.display_name = opts.displayName ?? null
 
-    const upsert = (body: Row) => sb
-        .from('ingredient_costs')
-        .upsert(body, { onConflict: 'ingredient,address_id' })
-    // PostgREST trả PGRST204 ("could not find column in schema cache") khi WRITE cột
-    // chưa migrate; Postgres trả 42703. Bắt cả hai + dò tên cột để degrade an toàn.
-    const missingCol = (error: SupabaseError, col: string) =>
-        !!error && (error.code === 'PGRST204' || error.code === '42703' || new RegExp(col).test(error.message || ''))
-
-    // Degrade dần nếu cột optional chưa migrate: bỏ từng cột (mới nhất trước) rồi thử lại.
-    let body: Row = payload
-    let { error } = await upsert(body)
-    for (const col of ['display_name', 'tare_weight', 'count_in_audit', 'category']) {
-        if (!error) break
-        if (!missingCol(error, col) || !(col in body)) continue
-        const { [col]: _drop, ...rest } = body
-        body = rest
-        ;({ error } = await upsert(body))
-    }
+    const { error } = await supabase.from('ingredient_costs').upsert(payload, { onConflict: 'ingredient,address_id' })
     if (error) throw error
 }
 
@@ -176,13 +151,6 @@ export async function syncIngredientKey(addressId: UUID, oldKey: string, newKey:
     })
     if (error) throw error
     return data
-}
-
-// Backwards-compat shim — old callers used `renameIngredient(oldKey, newKey)` without addressId.
-// The old `rename_ingredient` RPC was never deployed, so this path was broken.
-// Now delegates to syncIngredientKey. AddressId must be passed explicitly going forward.
-export async function renameIngredient(oldKey: string, newKey: string, addressId: UUID) {
-    return await syncIngredientKey(addressId, oldKey, newKey)
 }
 
 // Delete an ingredient cost entry — also cleans recipes + extra_ingredients for this address.

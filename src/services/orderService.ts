@@ -24,43 +24,9 @@ import { startOfDayVN, dateStringVN } from '../utils/dateVN'
 import { cartLineSubtotal, computeDiscount, NO_DISCOUNT } from '../utils'
 import { reportCache, invalidateReportCache } from './cache'
 import { fetchAllPages } from './fetchAllPages'
-import type { UUID, CartItem, CostPerItem, OrderPayload, TodayStats } from '../types/domain'
+import type { UUID, CartItem, CostPerItem, OrderPayload } from '../types/domain'
 
 // ---- Orders ----
-
-// Fetch today's revenue + cups (cups excludes products with count_as_cup=false).
-// Uses the get_today_stats RPC which aggregates in Postgres — payload is a
-// single row, no N+1 product join over the wire.
-export async function fetchTodayStats(addressId: UUID | null): Promise<TodayStats> {
-    if (localRepo.isGuest()) {
-        const orders = localRepo.fetchLocalOrders(addressId)
-        let revenue = 0, cups = 0
-        orders.forEach((o: any) => {
-            if (!o.deleted_at) revenue += Number(o.total || 0)
-            const items = o.order_items || o.items || []
-            items.forEach((i: any) => {
-                // In local mode, we don't have the products table join easily,
-                // so we assume everything is a cup unless specified in seeding.
-                // For demo, this is fine.
-                cups += Number(i.quantity || 0)
-            })
-        })
-        return { revenue, cups }
-    }
-    if (!addressId) return { revenue: 0, cups: 0 }
-
-    const { data, error } = await supabase.rpc('get_today_stats', { p_address_id: addressId })
-    if (!error && data) {
-        const row = Array.isArray(data) ? data[0] : data
-        return {
-            revenue: Number(row?.revenue || 0),
-            cups: Number(row?.cups || 0)
-        }
-    }
-
-    console.error('fetchTodayStats RPC error:', error)
-    return { revenue: 0, cups: 0 }
-}
 
 // Fetch all orders for today, newest first (optionally scoped by address)
 // Hình dạng một đơn cho /history + thẻ Nhật ký. Tách ra hằng vì fetchTodayOrders và

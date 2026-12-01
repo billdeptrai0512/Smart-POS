@@ -60,7 +60,7 @@ export const CHIP_ICON = `${CHIP_IDLE} shrink-0 w-[26px] flex items-center justi
 
 // Nút icon vuông 40px ở header trang (Trở về / Tiếp / Tải lại / Xoá...). BASE cho biến thể riêng
 // (primary), ICON_BTN(_MUTED) = nền xám, ICON_BTN_DANGER = viền đỏ.
-export const ICON_BTN_BASE = 'w-10 h-10 flex items-center justify-center rounded-[14px] shadow-sm focus:outline-none shrink-0'
+const ICON_BTN_BASE = 'w-10 h-10 flex items-center justify-center rounded-[14px] shadow-sm focus:outline-none shrink-0'
 const ICON_BTN_GHOST = `${ICON_BTN_BASE} bg-surface-light border border-border/60 hover:bg-border/40 active:bg-border/60 transition-colors`
 export const ICON_BTN = `${ICON_BTN_GHOST} text-text`
 export const ICON_BTN_MUTED = `${ICON_BTN_GHOST} text-text-secondary`

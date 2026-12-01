@@ -6,23 +6,6 @@ import type { UUID, Row, SupabaseError } from '../types/domain'
 
 // ---- Shift Closing CRUD ----
 
-// Self-heal khi cột cash_closed_at chưa được migrate: lưu phần còn lại thay vì làm vỡ
-// "Lưu thực thu". PostgREST trả PGRST204 ("could not find column ... in schema cache")
-// cho WRITE cột lạ; Postgres trả 42703 ("undefined_column"). Bắt cả hai + dò message.
-function isMissingCashClosedAt(error: SupabaseError) {
-    if (!error) return false
-    if (error.code === 'PGRST204' || error.code === '42703') return true
-    return /cash_closed_at|cash_saved_at/i.test(error.message || '')
-}
-// Cột nào thiếu thì chỉ bỏ cột đó: thiếu cash_saved_at (deploy trước migration 20261040) vẫn
-// phải giữ cash_closed_at — đó là mốc chia chi phí trước/sau chốt ca.
-function omitCashClosedAt(data: Row, error: SupabaseError) {
-    const rest = { ...data }
-    if (/cash_saved_at/i.test(error?.message || '')) delete rest.cash_saved_at
-    else delete rest.cash_closed_at
-    return rest
-}
-
 // Unique index uniq_shift_closings_address_vn_day (1 phiếu / address / ngày VN) chặn
 // insert trùng ở DB. PostgREST trả 23505 cho vi phạm unique.
 function isUniqueViolation(error: SupabaseError) {
@@ -100,9 +83,6 @@ export async function insertShiftClosing(data: Row) {
         .insert(data)
         .select()
         .single()
-    if (isMissingCashClosedAt(error) && 'cash_closed_at' in data) {
-        ;({ data: row, error } = await supabase.from('shift_closings').insert(omitCashClosedAt(data, error)).select().single())
-    }
     // Race/insert trùng cùng ngày → unique index chặn. Tự lành: cập nhật phiếu cùng ngày
     // (đúng phiếu report Ngày dùng) thay vì ném lỗi làm hỏng luồng lưu báo cáo/thực thu.
     if (isUniqueViolation(error)) {
@@ -125,9 +105,6 @@ export async function updateShiftClosing(id: UUID, data: Row) {
         .eq('id', id)
         .select()
         .single()
-    if (isMissingCashClosedAt(error) && 'cash_closed_at' in data) {
-        ;({ data: row, error } = await supabase.from('shift_closings').update(omitCashClosedAt(data, error)).eq('id', id).select().single())
-    }
     if (error) throw error
     return row
 }

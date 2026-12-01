@@ -26,20 +26,7 @@ export async function fetchUnpaidInvoices(addressIds: UUID[]): Promise<UnpaidInv
             .map((e: Row) => ({ ...e, payments: payments.filter((p: Row) => p.expense_id === e.id) })))
     }
     if (!addressIds.length) return []
-    try {
-        // DB lọc sẵn phiếu còn nợ (migration 20261203), trả tổng đã trả ở cột `paid`.
-        const rows = await fetchAllPages((from, to) => supabase.rpc('get_unpaid_restocks', { p_address_ids: addressIds }).range(from, to))
-        return unpaidInvoices(rows.map(r => ({ ...r, amount: Number(r.amount), payments: [{ amount: Number(r.paid) }] })))
-    } catch (err) {
-        // 42883 / PGRST202 = hàm chưa có (migration chưa apply) → tải mọi phiếu rồi lọc ở JS. Lỗi khác thì báo thật.
-        const code = (err as { code?: string }).code
-        if (code !== '42883' && code !== 'PGRST202') throw err
-    }
-    // Modal sửa phiếu cần đủ giảm giá / chi phí / hình thức — thiếu thì lưu sẽ ghi đè thành 0.
-    const expenses = await fetchAllPages((from, to) => supabase
-        .from('expenses')
-        .select<string, Row>('id, address_id, amount, created_at, metadata, discount_amount, extra_cost, payment_method, expense_payments(amount)')
-        .in('address_id', addressIds).eq('is_refill', true)
-        .order('created_at').order('id').range(from, to))
-    return unpaidInvoices(expenses.map(e => ({ ...e, payments: e.expense_payments })))
+    // DB lọc sẵn phiếu còn nợ (migration 20261203), trả tổng đã trả ở cột `paid`.
+    const rows = await fetchAllPages((from, to) => supabase.rpc('get_unpaid_restocks', { p_address_ids: addressIds }).range(from, to))
+    return unpaidInvoices(rows.map(r => ({ ...r, amount: Number(r.amount), payments: [{ amount: Number(r.paid) }] })))
 }
