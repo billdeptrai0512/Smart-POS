@@ -42,8 +42,10 @@ if (import.meta.env.PROD) {
       release: __APP_UPDATE_LOG__,
       // ponytail: chặn noise không phải lỗi app — script Zalo in-app browser tiêm vào trang,
       // và cơ chế tự phục hồi lock đa-tab của Supabase auth (không ảnh hưởng đăng nhập),
-      // và script iabjs:// của in-app browser Facebook/Instagram (postMessage sang Java)
+      // và script iabjs:// của in-app browser Facebook/Instagram (postMessage sang Java),
+      // và crossfade chuyển trang bị trình duyệt huỷ (trang vẫn đổi bình thường, chỉ mất hiệu ứng)
       ignoreErrors: [
+        'Transition was aborted because of invalid state',
         'isReCreate is not defined',
         'zaloJSV2 is not defined',
         'Lock was stolen by another request',
