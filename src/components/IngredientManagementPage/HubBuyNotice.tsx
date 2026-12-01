@@ -1,51 +1,15 @@
 import { useState, useMemo } from 'react'
-import { Package } from 'lucide-react'
-import { useAddress } from '../../contexts/AddressContext'
 import { useAuth } from '../../contexts/AuthContext'
-import { useProducts } from '../../contexts/ProductContext'
-import { useHistory } from '../../contexts/HistoryContext'
-import { useGroupPrep } from '../../hooks/useGroupPrep'
+import type { useGroupPrep } from '../../hooks/useGroupPrep'
 import { useCashClosedToday } from '../../hooks/useCashClosedToday'
 import { processIngredientRestock } from '../../services/orderService'
 import { buildHubBuyItems } from '../../utils/hubBuy'
 import { lookupByLabel } from '../../utils/ingredients'
 import { pack2Of, type UsageMap } from '../../utils/inventory'
-import NoticeBar from '../common/NoticeBar'
-import NoticeSheet, { SheetBody } from '../common/NoticeSheet'
+import { SheetBody } from '../common/NoticeSheet'
 import ShiftPrepCard from '../DailyReportPage/ShiftPrepCard'
 import RestockModal from './RestockModal'
 import type { Row } from '../../types/domain'
-
-// "Bổ sung tồn kho" của KHO TỔNG trong nhóm kho chung (thay cho bản tính riêng từng địa chỉ — vốn sai khi cả nhóm dùng chung 1 kho),
-// cùng giao diện card "Mua" như bản thường: cần mua = tồn tối thiểu + tổng dự báo rút ngày mai của MỌI địa chỉ trong nhóm − kho còn,
-// làm tròn LÊN theo đơn vị nhập lớn nhất. Tính khi mở (~5 request × số địa chỉ) chứ không tính sẵn lúc vào trang.
-export default function HubBuyNotice({ onRestocked, onClose }: { onRestocked?: () => unknown; onClose?: () => void }) {
-    const { selectedAddress, siblingsByAddress } = useAddress()
-    const [open, setOpen] = useState(!!onClose) // onClose = chế độ chỉ-sheet (chuông): không vẽ dải, mở sẵn
-    if (!selectedAddress?.id) return null
-    return (
-        <>
-            {!onClose && <NoticeBar icon={<Package size={15} className="text-primary shrink-0" />} label="Tồn kho cần bổ sung" onClick={() => setOpen(true)} />}
-            {open && (
-                <Sheet addressId={selectedAddress.id} addresses={[selectedAddress, ...(siblingsByAddress[selectedAddress.id] ?? [])]} onClose={() => { setOpen(false); onClose?.() }} onRestocked={onRestocked} />
-            )}
-        </>
-    )
-}
-
-// Bản trong trang Tồn kho: lấy số liệu + các hàm làm tươi từ context của địa chỉ đang chọn.
-function Sheet({ addressId, addresses: all, onClose, onRestocked }: { addressId: string; addresses: { id?: string | null; name: string }[]; onClose: () => void; onRestocked?: () => unknown }) {
-    const { refreshProducts } = useProducts()
-    const { refreshTodayExpenses } = useHistory()
-    const addresses = useMemo(() => all.map(a => ({ id: a.id!, name: a.name })), [all])
-    const prep = useGroupPrep(addresses)
-    const items = buildHubBuyItems(prep)
-    return (
-        <NoticeSheet icon={<Package size={18} className="text-primary shrink-0" />} title="Tồn kho cần bổ sung" count={prep.plan ? items.length : ''} onClose={onClose}>
-            <HubBuyBody addressId={addressId} prep={prep} onAfterRestock={() => Promise.all([refreshProducts?.(), refreshTodayExpenses?.(), onRestocked?.()])} />
-        </NoticeSheet>
-    )
-}
 
 export type Prep = ReturnType<typeof useGroupPrep>
 // Demo tự mua: số lượng (đơn vị gốc) × giá vốn, làm tròn nghìn.
