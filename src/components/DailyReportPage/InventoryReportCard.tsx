@@ -292,7 +292,7 @@ export default function InventoryReportCard({
         </div>
     )
 
-    // Tờ in: bảng Tên · Tồn quầy · Lệch (chưa đếm = "—", dòng hụt in đậm), theo đúng nhóm và thứ tự trên màn hình;
+    // Tờ in: bảng Tên · Cuối kỳ · Lệch (chưa đếm = "—", dòng hụt in đậm), theo đúng nhóm và thứ tự trên màn hình;
     // tiền hụt gom xuống cuối, nhiều nhất trước. Dùng flex + cột rộng cố định để html2canvas (in máy quầy) chụp đúng.
     const printRow = (ing: IngredientConfig) => {
         const v = inventoryInputs[ing.ingredient]
@@ -312,7 +312,7 @@ export default function InventoryReportCard({
                 <PrintPreview title="Phiếu kiểm kê tồn quầy" addressName={printInfo.addressName} dateLabel={printInfo.dateLabel} printerIp={printInfo.printerIp} onClose={() => setPrinting(false)} onError={printInfo.onError}>
                     {(sections ?? [{ id: 'all', name: 'Tên', items: sortedList }]).map(sec => (
                         <div key={sec.id} style={{ marginBottom: 10 }}>
-                            <PrintCols head name={sec.name} stock="Tồn quầy" diff="Lệch" />
+                            <PrintCols head name={sec.name} stock="Cuối kỳ" diff="Lệch" />
                             {sec.items.map(printRow)}
                         </div>
                     ))}
@@ -756,7 +756,7 @@ function TextCell({ label, text, tone = 'neutral', onClick, expanded = false, hi
     )
 }
 
-// 1 dòng bảng trên phiếu in: Tên (co giãn) · Tồn quầy · Lệch. head = dòng tiêu đề của nhóm.
+// 1 dòng bảng trên phiếu in: Tên (co giãn) · Cuối kỳ · Lệch. head = dòng tiêu đề của nhóm.
 function PrintCols({ name, stock, diff, head, strong }: { name: string; stock: string; diff: string; head?: boolean; strong?: boolean }) {
     const col = { flexShrink: 0, textAlign: 'right' as const, whiteSpace: 'nowrap' as const }
     return (
