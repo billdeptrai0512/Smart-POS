@@ -12,17 +12,17 @@ interface Props {
     open: boolean
     onToggle: () => void
     borderClass?: string
-    flat?: boolean // nằm trong thẻ bọc ngoài: không khung riêng, chỉ vạch ngăn với phần kế tiếp
+    flat?: boolean // nằm trong thẻ bọc ngoài: không khung riêng; tiêu đề là dải nền full-bleed, nội dung cùng lề với tiêu đề
     children: ReactNode
 }
 
 export default function CollapsibleCard({ icon, title, titleExtra, count, open, onToggle, borderClass = 'border-border/60', flat = false, children }: Props) {
     return (
-        <div className={flat ? "p-3 border-b border-border/40 last:border-b-0" : `bg-surface rounded-[20px] p-3 border ${borderClass} shadow-sm`}>
+        <div className={flat ? "border-b border-border/40 last:border-b-0 [&:first-child>button]:rounded-t-[19px] [&:last-child>button:last-child]:rounded-b-[19px]" : `bg-surface rounded-[20px] p-3 border ${borderClass} shadow-sm`}>
             <button
                 type="button"
                 onClick={onToggle}
-                className={`w-full flex items-center justify-between gap-2 ${open ? 'mb-3' : ''}`}
+                className={`w-full flex items-center justify-between gap-2 ${flat ? 'px-3 py-3 bg-surface-light' : open ? 'mb-3' : ''}`}
             >
                 <div className="flex items-center gap-1.5">
                     {icon}
@@ -36,7 +36,7 @@ export default function CollapsibleCard({ icon, title, titleExtra, count, open, 
                     <ChevronDown size={16} className={`text-text-dim transition-transform ${open ? 'rotate-180' : ''}`} />
                 </div>
             </button>
-            {open && children}
+            {open && (flat ? <div className="px-3">{children}</div> : children)}
         </div>
     )
 }

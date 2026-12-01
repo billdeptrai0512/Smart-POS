@@ -582,7 +582,7 @@ const IngredientRow = memo(function IngredientRow({
         </div>
     )
     const breakdownCard = showBreakdown && (
-        <div className="min-w-0 flex-1 px-2 py-2 bg-surface-light rounded-[10px] border border-border/40 flex flex-col justify-between gap-1.5">
+        <div className="min-w-0 flex-1 px-2 py-2 bg-surface-light rounded-[10px] border border-border/40 flex flex-col gap-2">
             {p && <span className="text-[10px] font-black uppercase text-text-secondary">Hôm nay · {todayUsed}</span>}
             {breakdownEntries.slice(0, MAX_SIDE_BREAKDOWN).map(entryRow)}
             {breakdownEntries.length > MAX_SIDE_BREAKDOWN && (
