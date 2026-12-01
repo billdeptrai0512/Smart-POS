@@ -5,7 +5,7 @@ import { norm } from '../../utils/fieldSync'
 import { useProducts } from '../../contexts/ProductContext'
 import { productionOnDay, mergeUsage, madeOf } from '../../utils/production'
 import { dateStringVN } from '../../utils/dateVN'
-import InventoryReportCard from './InventoryReportCard'
+import InventoryReportCard, { type InventoryPrintInfo } from './InventoryReportCard'
 import type { IngredientConfig, Row } from '../../types/domain'
 import type { RecipeRow, ExtraIngredients } from '../../utils/inventory'
 
@@ -33,6 +33,7 @@ interface Props {
     isSaving?: boolean
     onSave?: ((inventoryReport: Row[]) => Promise<boolean>) | null
     onDirtyChange?: (dirty: boolean, lines: string[]) => void
+    printInfo?: InventoryPrintInfo
 }
 
 export default function PastInventoryEditor({
@@ -49,6 +50,7 @@ export default function PastInventoryEditor({
     isSaving = false,
     onSave,                  // async (newInventoryReport) => boolean (true = đã lưu). null → read-only.
     onDirtyChange,           // (dirty, lines) => void — báo cha để guard rời trang khi sửa chưa lưu
+    printInfo,
 }: Props) {
     // Không có onSave (staff, hoặc ngày không có phiếu chốt để UPDATE) → xem-only.
     const readOnly = typeof onSave !== 'function'
@@ -185,6 +187,7 @@ export default function PastInventoryEditor({
                 onRestockChange={NOOP}
                 onInventoryChange={handleInventoryChange}
                 onFieldBlur={handleBlur}
+                printInfo={printInfo}
             />
         </div>
     )

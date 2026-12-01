@@ -7,7 +7,7 @@ import type { UsageMap } from '../utils/inventory'
 import type { Prep } from '../components/IngredientManagementPage/HubBuyNotice'
 import type { Address } from '../types/domain'
 
-export const STOCK_CACHE_KEY = 'notice_restock_stats_v3'
+const STOCK_CACHE_KEY = 'notice_restock_stats_v4' // { date, byUnit } — số của ngày cũ coi như chưa có
 const SKIP_KEY = 'notice_restock_skipped' // { date, byUnit: { [unitKey]: { [ingredient]: true } } } — "bỏ qua" chỉ có hiệu lực trong ngày
 const todayKey = () => new Date().toLocaleDateString('en-CA')
 
@@ -18,12 +18,20 @@ export type StockStat = { need: number; total: number }
 export type Loaded = { prep: Prep; bought: UsageMap; refreshBought: () => unknown }
 export type StockUnit = { key: string; name: string; target: Address; members: Address[]; hub: boolean }
 
+// Tiến độ từng kho đã tính hôm nay — /addresses và chuông trong địa chỉ dùng chung.
+export function readStockStats(): Record<string, StockStat> {
+    const saved = readJSON<{ date?: string; byUnit?: Record<string, StockStat> }>(STOCK_CACHE_KEY, {})
+    return saved.date === todayKey() ? saved.byUnit ?? {} : {}
+}
+export const writeStockStat = (key: string, stat: StockStat) =>
+    writeJSON(STOCK_CACHE_KEY, { date: todayKey(), byUnit: { ...readStockStats(), [key]: stat } })
+
 // Dữ liệu của "Việc cần làm" trên /addresses: danh sách kho, tiến độ từng kho (cache localStorage → có số cũ ngay),
 // "bỏ qua" đồng bộ server, thứ tự dòng. Việc tải số liệu từng kho do StockLoader (cần hook theo cụm địa chỉ) báo về qua onStock.
 export function useRestockOverview(reopenKey: string | null, sheetOpen: boolean) {
     const { addresses, warehouseGroups } = useAddress()
     const { cupsMap, revenueMap, statsLoading } = useAddressStats()
-    const [stats, setStats] = useState<Record<string, StockStat>>(() => readJSON(STOCK_CACHE_KEY, {}))
+    const [stats, setStats] = useState<Record<string, StockStat>>(readStockStats)
     const [skips, setSkips] = useState<Skips>(() => {
         const saved = readJSON<{ date?: string; byUnit?: Skips }>(SKIP_KEY, {})
         return saved.date === todayKey() ? saved.byUnit ?? {} : {}
@@ -45,9 +53,10 @@ export function useRestockOverview(reopenKey: string | null, sheetOpen: boolean)
         for (const g of warehouseGroups) {
             const hub = addresses.find(a => a.id === g.hub_address_id && a.warehouse_group_id === g.id)
             if (!hub) continue
-            const members = active.filter(a => a.warehouse_group_id === g.id)
-            addresses.forEach(a => { if (a.warehouse_group_id === g.id) grouped.add(a.id) })
-            if (members.length) out.push({ key: g.id, name: g.name, target: hub, members, hub: true })
+            // Cần mua của kho tổng cộng dự báo MỌI chi nhánh trong nhóm (như bảng trong địa chỉ) — lọc "đang hoạt động" chỉ quyết định có hiện dòng hay không.
+            const members = [hub, ...addresses.filter(a => a.warehouse_group_id === g.id && a.id !== hub.id)]
+            members.forEach(a => grouped.add(a.id))
+            if (active.some(a => a.warehouse_group_id === g.id)) out.push({ key: g.id, name: g.name, target: hub, members, hub: true })
         }
         for (const a of active) if (!grouped.has(a.id)) out.push({ key: a.id, name: a.name, target: a, members: [a], hub: false })
         return out
@@ -76,11 +85,8 @@ export function useRestockOverview(reopenKey: string | null, sheetOpen: boolean)
     function onStock(key: string, stat: StockStat | null, data: Loaded) {
         setLoaded(l => ({ ...l, [key]: data }))
         if (!stat) return
-        setStats(st => {
-            const next = { ...st, [key]: stat }
-            writeJSON(STOCK_CACHE_KEY, next)
-            return next
-        })
+        writeStockStat(key, stat)
+        setStats(st => ({ ...st, [key]: stat }))
     }
 
     // Thứ tự dòng: kho nhiều việc nhất lên đầu, nhưng mỗi kho chỉ được xếp 1 lần trong mỗi lần mở sheet — số về dần

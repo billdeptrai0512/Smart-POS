@@ -18,8 +18,7 @@ import NoticeSheet from '../common/NoticeSheet'
 import { useToast } from '../../hooks/useToast'
 import Toast from '../POSPage/Toast'
 import { fetchRestockSkips, setRestockSkip } from '../../services/restockSkipService'
-import { STOCK_CACHE_KEY, type StockStat } from '../../hooks/useRestockOverview'
-import { readJSON, writeJSON } from '../../utils/storage'
+import { writeStockStat } from '../../hooks/useRestockOverview'
 
 // Bảng "Việc cần làm" mở từ chuông trên TopNav: NVL/bao bì cần MUA thêm để đủ bán ngày mai. Chỉ chủ/quản lý; offline ẩn.
 // hint: bước cuối guide khách dùng thử (onboarding/steps.ts) — khách nhập kho mẫu 1 món, app nhập nốt phần còn lại, xong bước.
@@ -91,7 +90,7 @@ function Notice({ addressId, members, hub, cacheKey, onOpenIngredient, hint, onC
     const doneCount = items.filter(it => it.done || skipped[it.ingredient]).length
     const ready = !!(prep.plan && bought)
     useEffect(() => {
-        if (ready) writeJSON(STOCK_CACHE_KEY, { ...readJSON<Record<string, StockStat>>(STOCK_CACHE_KEY, {}), [cacheKey]: { total: items.length, need: items.length - doneCount } })
+        if (ready) writeStockStat(cacheKey, { total: items.length, need: items.length - doneCount })
     }, [ready, cacheKey, items.length, doneCount])
     // Món đã mua đủ (done) vẫn nằm trong danh sách → đếm tiến độ "đã mua / tổng", mẫu số đứng yên suốt ngày.
     const total = items.length

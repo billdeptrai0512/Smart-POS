@@ -13,7 +13,9 @@ import { useAddress } from '../../contexts/AddressContext'
 import type { OpeningPeriods, OpeningNotes } from '../../services/counterEstimate'
 import CollapsibleCard from './CollapsibleCard'
 import FocusMask from '../common/FocusMask'
+import { FOOT_BTN } from '../../constants/navStyles'
 import NoticeSheet from '../common/NoticeSheet'
+import PrintPreview, { PrintRow, PrintRule } from '../common/PrintPreview'
 
 // Status priority for sorting collapsed list. Lower = render earlier.
 // Chưa nhập first (needs action), then anomalies (Hụt/Dư), then Khớp (done).
@@ -67,7 +69,10 @@ interface Props {
     // Guide khách (chỉ layout chia nhóm): dải trên thẻ Tổng hao hụt; focusSummary = làm tối trang, chừa dải + thẻ.
     summaryBefore?: ReactNode
     focusSummary?: boolean
+    // Có = hiện nút "In kiểm kê" cuối bảng.
+    printInfo?: InventoryPrintInfo
 }
+export interface InventoryPrintInfo { addressName?: string | null; dateLabel: string; printerIp?: string | null; onError: (err: unknown) => void }
 export type HintStep = 'count'
 
 function computeRowStatus(args: Parameters<typeof computeHaoHut>[0]) {
@@ -116,8 +121,9 @@ export default function InventoryReportCard({
     // Nguyên liệu đang được onboarding phase 4 gợi ý bấm vào — xem DailyReportPage.tsx
     // (hintCoffeeIngredient) + onboarding/steps.ts.
     hintIngredient = null,
-    hintStep = null, hintFill, beforeTotal, guide, afterTotal, summaryBefore, focusSummary = false, statusTone = "primary",
+    hintStep = null, hintFill, beforeTotal, guide, afterTotal, summaryBefore, focusSummary = false, statusTone = "primary", printInfo,
 }: Props) {
+    const [printing, setPrinting] = useState(false)
     // Sort by status priority so staff sees "Chưa nhập" first, then anomalies,
     // then matched rows at the bottom. Tie-break by display name for stability.
     //
@@ -176,6 +182,13 @@ export default function InventoryReportCard({
     // countedCount (số NVL đã nhập Cuối kỳ) đi kèm luôn — cùng vòng lặp, cùng deps.
     // useMemo vì card này KHÔNG memo: mọi re-render của trang (gõ tiền mặt, tick chi phí…)
     // vốn chạy lại cả vòng lặp lookupByLabel này dù không có gì đổi.
+    const haoHutOf = useCallback((ingredient: string) => computeHaoHut({
+        inventoryValue: inventoryInputs[ingredient],
+        restockValue: restockInputs[ingredient],
+        openingValue: openingInputs[ingredient],
+        openingFallback: openingStock[ingredient],
+        used: lookupByLabel(ingredient, usedMap),
+    }), [inventoryInputs, restockInputs, openingInputs, openingStock, usedMap])
     const { totalLossValue, countedCount, losses, uncounted } = useMemo(() => {
         let loss = 0
         let counted = 0
@@ -185,13 +198,7 @@ export default function InventoryReportCard({
             const v = inventoryInputs[ing.ingredient]
             if (v !== undefined && v !== '') counted++
             else uncounted.push(ingredientLabel(ing.ingredient))
-            const haoHut = computeHaoHut({
-                inventoryValue: v,
-                restockValue: restockInputs[ing.ingredient],
-                openingValue: openingInputs[ing.ingredient],
-                openingFallback: openingStock[ing.ingredient],
-                used: lookupByLabel(ing.ingredient, usedMap),
-            })
+            const haoHut = haoHutOf(ing.ingredient)
             if (haoHut != null && haoHut < 0) {
                 const value = Math.abs(haoHut) * (Number(ing.unit_cost) || 0)
                 loss += value
@@ -199,7 +206,7 @@ export default function InventoryReportCard({
             }
         }
         return { totalLossValue: loss, countedCount: counted, uncounted, losses: losses.sort((a, b) => b.value - a.value) }
-    }, [sortedList, inventoryInputs, restockInputs, openingInputs, openingStock, usedMap, ingredientUnits])
+    }, [sortedList, inventoryInputs, haoHutOf, ingredientUnits])
 
     // Guide: lưu xong NVL đang gợi ý (hintIngredient về null) → dòng đó tự thu (InventoryRow), cuộn xuống Tổng hao hụt
     // + thẻ Nghi vấn bán thiếu ngay dưới — phần "kết luận" của bước Kiểm kê.
@@ -285,6 +292,44 @@ export default function InventoryReportCard({
         </div>
     )
 
+    // Tờ in: bảng Tên · Tồn quầy · Lệch (chưa đếm = "—", dòng hụt in đậm), theo đúng nhóm và thứ tự trên màn hình;
+    // tiền hụt gom xuống cuối, nhiều nhất trước. Dùng flex + cột rộng cố định để html2canvas (in máy quầy) chụp đúng.
+    const printRow = (ing: IngredientConfig) => {
+        const v = inventoryInputs[ing.ingredient]
+        const unit = getIngredientUnit(ing.ingredient, ing.unit, ingredientUnits)
+        const haoHut = haoHutOf(ing.ingredient)
+        return (
+            <PrintCols key={ing.ingredient} strong={haoHut != null && haoHut < 0}
+                name={ingredientLabel(ing.ingredient)}
+                stock={v === undefined || v === '' ? '—' : `${v} ${unit}`}
+                diff={haoHut == null ? '—' : `${haoHut > 0 ? '+' : ''}${haoHut} ${unit}`} />
+        )
+    }
+    const printButton = printInfo && (
+        <div className="flex justify-center p-3 lg:col-span-2">
+            <button type="button" onClick={() => setPrinting(true)} className={FOOT_BTN}>In kiểm kê</button>
+            {printing && (
+                <PrintPreview title="Phiếu kiểm kê tồn quầy" addressName={printInfo.addressName} dateLabel={printInfo.dateLabel} printerIp={printInfo.printerIp} onClose={() => setPrinting(false)} onError={printInfo.onError}>
+                    {(sections ?? [{ id: 'all', name: 'Tên', items: sortedList }]).map(sec => (
+                        <div key={sec.id} style={{ marginBottom: 10 }}>
+                            <PrintCols head name={sec.name} stock="Tồn quầy" diff="Lệch" />
+                            {sec.items.map(printRow)}
+                        </div>
+                    ))}
+                    <PrintRule />
+                    {losses.length > 0 && (
+                        <>
+                            <div style={{ fontWeight: 700 }}>CHI TIẾT HỤT</div>
+                            {losses.map(l => <PrintRow key={l.key} label={`${l.name} (${l.qty})`}>{l.value > 0 ? `-${formatVND(Math.round(l.value))}` : '—'}</PrintRow>)}
+                            <PrintRule />
+                        </>
+                    )}
+                    <PrintRow label="TỔNG HAO HỤT" strong>{totalLossValue > 0 ? '-' : ''}{formatVND(Math.round(totalLossValue))}</PrintRow>
+                </PrintPreview>
+            )}
+        </div>
+    )
+
     // Có nhóm → mỗi nhóm là 1 card riêng (không còn card bọc "Nguyên liệu đã sử dụng"); open/onToggleOpen của cha bỏ qua.
     if (sections) {
         return (
@@ -322,6 +367,7 @@ export default function InventoryReportCard({
                         </div>
                     </div>
                 )}
+                {printButton}
             </div>
         )
     }
@@ -340,6 +386,7 @@ export default function InventoryReportCard({
             {totalRow && <div className="pt-3 mt-1 border-t border-border/40">{totalRow}</div>}
         </CollapsibleCard>
         <div className="bg-surface rounded-[20px] border border-border/60 shadow-sm empty:hidden">{afterTotal}</div>
+        {printButton}
         </>
     )
 }
@@ -709,3 +756,14 @@ function TextCell({ label, text, tone = 'neutral', onClick, expanded = false, hi
     )
 }
 
+// 1 dòng bảng trên phiếu in: Tên (co giãn) · Tồn quầy · Lệch. head = dòng tiêu đề của nhóm.
+function PrintCols({ name, stock, diff, head, strong }: { name: string; stock: string; diff: string; head?: boolean; strong?: boolean }) {
+    const col = { flexShrink: 0, textAlign: 'right' as const, whiteSpace: 'nowrap' as const }
+    return (
+        <div style={{ display: 'flex', gap: 6, padding: '2px 0', borderBottom: head ? '1px solid #000' : '1px dotted #999', fontWeight: head || strong ? 700 : 400, fontSize: head ? 11 : 12, textTransform: head ? 'uppercase' : 'none' }}>
+            <span style={{ flex: 1, minWidth: 0 }}>{name}</span>
+            <span style={{ ...col, width: 76 }}>{stock}</span>
+            <span style={{ ...col, width: 76 }}>{diff}</span>
+        </div>
+    )
+}

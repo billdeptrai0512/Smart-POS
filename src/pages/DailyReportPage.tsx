@@ -36,7 +36,6 @@ import FocusMask from '../components/common/FocusMask'
 import ExpenseEditorModal from '../components/DailyReportPage/ExpenseEditorModal'
 import FinanceCards from '../components/DailyReportPage/FinanceCards'
 import { fetchExpenseCategories } from '../services/expenseService'
-import SupportModal from '../components/common/SupportModal'
 import ReportViewFilter, { VIEW_ALL, VIEW_PROFIT, VIEW_CASHFLOW } from '../components/DailyReportPage/ReportViewFilter'
 import { useAddress } from '../contexts/AddressContext'
 import { useAuth } from '../contexts/AuthContext'
@@ -47,10 +46,8 @@ import { useConfirm } from '../contexts/ConfirmContext'
 import { cashClosedKey } from '../constants/storageKeys'
 import { useShiftFinalized } from '../hooks/useShiftFinalized'
 import RestockModal, { type RestockPayload } from '../components/IngredientManagementPage/RestockModal'
+import { FOOT_BTN } from '../constants/navStyles'
 import type { ExpenseCategory, Row, UUID } from '../types/domain'
-
-// Pill cuối trang (Hỗ trợ / góp ý · In báo cáo).
-const FOOT_BTN = 'px-5 py-2.5 rounded-full bg-surface-light border border-border/50 hover:border-primary/40 hover:bg-primary/5 transition-all duration-300 cursor-pointer text-[10px] font-black uppercase tracking-[0.15em] whitespace-nowrap text-primary'
 
 // Tiền mặt / chuyển khoản dự kiến từ đơn khi chưa có phiếu chốt ca: payment_method khác 'cash' tính là chuyển khoản.
 const splitByMethod = (orders: Row[]) => {
@@ -114,7 +111,6 @@ export default function DailyReportPage() {
     // Mỗi view là 1 "trang" riêng → đổi view thì cuộn lại đầu (cùng 1 <main> nên scroll bị dính).
     const mainRef = useRef<HTMLElement>(null)
     useEffect(() => { mainRef.current?.scrollTo(0, 0) }, [view])
-    const [showSupportModal, setShowSupportModal] = useState(false)
     const { addressId, selectedAddress } = useAddress()
     const initialDate = location.state?.initialDate || null
 
@@ -663,7 +659,7 @@ export default function DailyReportPage() {
 
     // Cuối trang; tab Dòng tiền đặt trong CashFlowCard (cột phải, dưới Thực nhận).
     // Guide: CTA cuối của demo nằm cuối trang — khách cuộn qua Thực chi/Thực nhận là gặp (dải trên đỉnh ẩn ở
-    // trang này, OnboardingGuide). Chỉ hiện sau khi xem xong Thực chi (viewedNet) — hiện sớm là chen trước dải "Xem tổng thực chi"; thế chỗ 2 nút cuối trang.
+    // trang này, OnboardingGuide). Chỉ hiện sau khi xem xong Thực chi (viewedNet) — hiện sớm là chen trước dải "Xem tổng thực chi"; thế chỗ nút In cuối trang.
     const footer = scrollToCta ? (
         // div đệm: lỗ của FocusMask ôm cả viền nhấp nháy của nút. Tối chỉ chừa nút Đăng ký; chạm vùng tối là tắt hẳn.
         <div ref={ctaRef} className="m-1 p-2">
@@ -678,11 +674,10 @@ export default function DailyReportPage() {
             </span>
         </Link>
         </div>
-    ) : (
-        <div className="flex items-center justify-center gap-2 p-3">
-            <button onClick={() => setShowSupportModal(true)} className={FOOT_BTN}>Hỗ trợ / góp ý</button>
+    ) : view === VIEW_CASHFLOW && (
+        <div className="flex justify-center p-3">
             {/* In báo cáo dòng tiền cuối ca — tờ in dựng trong CashFlowCard nên chỉ có khi tab đang hiện Dòng tiền. */}
-            {view === VIEW_CASHFLOW && <button onClick={() => setPrintPreview(true)} className={FOOT_BTN}>In báo cáo</button>}
+            <button onClick={() => setPrintPreview(true)} className={FOOT_BTN}>In báo cáo</button>
         </div>
     )
 
@@ -818,11 +813,6 @@ export default function DailyReportPage() {
                 />
             )}
 
-            {/* Support Modal */}
-            <SupportModal
-                open={showSupportModal}
-                onClose={() => setShowSupportModal(false)}
-            />
         </div>
     )
 }

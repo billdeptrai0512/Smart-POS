@@ -25,7 +25,8 @@ import { inShiftCashTotal } from '../../utils/reportStats'
 import { getGuestUnbilled } from '../../services/localRepository'
 import OnboardingGuide from '../common/onboarding/OnboardingGuide'
 import { isInventoryProgressDone, isCashFlowProgressDone } from '../../utils/onboardingStorage'
-import { dateStringVN, isSameDayVN, timeStringVN } from '../../utils/dateVN'
+import { dateStringVN, dateFullVN, isSameDayVN, timeStringVN } from '../../utils/dateVN'
+import { calcRangeWithPrev } from '../../utils/rangeCalc'
 import { productionOnDay, mergeUsage, madeOf, madeInPeriods } from '../../utils/production'
 import TodayProduction from './TodayProduction'
 import InventoryReportCard, { type HintStep } from '../DailyReportPage/InventoryReportCard'
@@ -347,6 +348,8 @@ export default function InventoryAuditTab({ dateScope, inventoryProgress, setInv
     // Hôm nay: chờ cả tồn kho/quầy (stocksLoaded) — không thì thẻ hiện sớm với map rỗng, Tổng hao hụt nháy 0đ rồi mới nhảy số thật.
     const isReady = !isLoadingHistory && isAsyncReady && (!isTodayScope || inventory.stocksLoaded)
 
+    const printInfo = { addressName: selectedAddress?.name, dateLabel: dateFullVN(calcRangeWithPrev(scope, offset, customRange).start), printerIp: selectedAddress?.counter_printer_ip, onError: (e: unknown) => showError(e, 'In kiểm kê') }
+
     return (
         <div className={`flex flex-col gap-3 lg:mx-auto ${isTodayScope ? '' : 'lg:max-w-4xl'}`}>
             {!isReady ? (
@@ -387,6 +390,7 @@ export default function InventoryAuditTab({ dateScope, inventoryProgress, setInv
                         onRestockChange={inventory.onRestockChange}
                         onInventoryChange={inventory.onInventoryChange}
                         onFieldBlur={onFieldBlur}
+                        printInfo={printInfo}
                         open={openAudit}
                         onToggleOpen={() => setOpenAudit(o => !o)}
                         hintIngredient={hintInventoryIngredient}
@@ -443,6 +447,7 @@ export default function InventoryAuditTab({ dateScope, inventoryProgress, setInv
                     isSaving={isSaving}
                     onSave={!isStaff && shiftClosing?.id ? handleSavePastInventory : null}
                     onDirtyChange={handlePastInvDirty}
+                    printInfo={printInfo}
                 />
             ) : (
                 <RangeLossCard
