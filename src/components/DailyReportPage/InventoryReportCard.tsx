@@ -309,7 +309,8 @@ export default function InventoryReportCard({
         <div className="flex justify-center p-3 lg:col-span-2">
             <button type="button" onClick={() => setPrinting(true)} className={FOOT_BTN}>In kiểm kê</button>
             {printing && (
-                <PrintPreview title="Phiếu kiểm kê tồn quầy" addressName={printInfo.addressName} dateLabel={printInfo.dateLabel} printerIp={printInfo.printerIp} onClose={() => setPrinting(false)} onError={printInfo.onError}>
+                <PrintPreview title="Phiếu kiểm kê tồn quầy" addressName={printInfo.addressName} dateLabel={printInfo.dateLabel} printerIp={printInfo.printerIp} onClose={() => setPrinting(false)} onError={printInfo.onError}
+                    shareName={`kiem-ke ${printInfo.addressName || ''} ${printInfo.dateLabel || ''}`}>
                     {(sections ?? [{ id: 'all', name: 'Tên', items: sortedList }]).map(sec => (
                         <div key={sec.id} style={{ marginBottom: 10 }}>
                             <PrintCols head name={sec.name} stock="Cuối kỳ" diff="Lệch" />
