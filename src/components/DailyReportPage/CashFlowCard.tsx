@@ -4,6 +4,7 @@ import { formatVND, parseVNDInput, capFirst } from '../../utils'
 import FocusMask from '../common/FocusMask'
 import { dateStringVN, dayMonthVN, timeStringVN } from '../../utils/dateVN'
 import PrintPreview, { PrintRow, PrintRule } from '../common/PrintPreview'
+import ShareReportModal from './ShareReportModal'
 import { ReportPanel, PanelRow } from './ReportPanel'
 import { ingredientLabel, INGREDIENT_CATEGORIES, normalizeIngredientCategory } from '../../utils/ingredients'
 import { capitalizeWords } from '../../utils/text'
@@ -62,8 +63,11 @@ interface Props {
     hintDiff?: boolean // guide: đã nhập đủ thực thu → cuộn tới thẻ Đối chiếu
     onEditExpense?: (expense: Row) => void
     onEditRestockPayment?: (payment: Row) => void
-    printInfo?: { addressName?: string | null; dateLabel?: string; revenue?: number; cups?: number; printerIp?: string | null }
+    printInfo?: { addressName?: string | null; dateLabel?: string; revenue?: number; cups?: number; printerIp?: string | null; topItems?: { name: string; qty: number }[] }
     printPreview?: boolean
+    sharePreview?: boolean // ảnh báo cáo gửi Zalo (ShareReportModal) — dùng chung printInfo + số Thực thu/chi/nhận
+    onShareClose?: () => void
+    onShareError?: (err: unknown) => void
     onPreviewClose?: () => void
     onPrintError?: (err: unknown) => void
 }
@@ -122,6 +126,9 @@ export default function CashFlowCard({
     printPreview = false,
     onPreviewClose,
     onPrintError,
+    sharePreview = false,
+    onShareClose,
+    onShareError,
 }: Props) {
     // Guide: còn ô Thực thu cần nhập → cuộn Thực thu vào giữa; bước cuối (nhập kho xong) → cuộn tới đầu Thực chi.
     // Chỉ chạy khi đích đổi (tiền mặt → chuyển khoản vẫn là 'cash' nên không cuộn lại); trễ chút cho trang dựng xong.
@@ -470,6 +477,19 @@ export default function CashFlowCard({
 
             </ReportPanel>
 
+            {sharePreview && (
+                <ShareReportModal
+                    data={{
+                        addressName: printInfo?.addressName, dateLabel: printInfo?.dateLabel,
+                        revenue: printInfo?.revenue || 0, cups: printInfo?.cups || 0,
+                        cash: liveCash, transfer: liveTransfer, totalExpenses,
+                        takeHome: cashNotEntered ? null : takeHome,
+                        topItems: printInfo?.topItems || [],
+                    }}
+                    onClose={() => onShareClose?.()}
+                    onError={onShareError}
+                />
+            )}
             {printPreview && <PrintPreview title="Báo cáo dòng tiền" addressName={printInfo?.addressName} dateLabel={printInfo?.dateLabel} printerIp={printInfo?.printerIp} onClose={() => onPreviewClose?.()} onError={onPrintError}>{sheet}</PrintPreview>}
 
             {/* PANEL 4: THỰC NHẬN */}

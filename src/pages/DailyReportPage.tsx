@@ -49,6 +49,7 @@ import { cashClosedKey } from '../constants/storageKeys'
 import { useShiftFinalized } from '../hooks/useShiftFinalized'
 import RestockModal, { type RestockPayload } from '../components/IngredientManagementPage/RestockModal'
 import { FOOT_BTN } from '../constants/navStyles'
+import { canShareImage } from '../lib/shareImage'
 import type { ExpenseCategory, Row, UUID } from '../types/domain'
 
 // Tiền mặt / chuyển khoản dự kiến từ đơn khi chưa có phiếu chốt ca: payment_method khác 'cash' tính là chuyển khoản.
@@ -271,6 +272,7 @@ export default function DailyReportPage() {
     }, [scrollToCta])
 
     const [printPreview, setPrintPreview] = useState(false)
+    const [sharePreview, setSharePreview] = useState(false)
 
     // Chi phí đang mở modal sửa (bấm 1 dòng trong panel Thực chi) — null = đóng.
     const [editingExpense, setEditingExpense] = useState<Row | null>(null)
@@ -365,6 +367,16 @@ export default function DailyReportPage() {
     const totalCups = useMemo(
         () => Object.entries(productStats).reduce(
             (n, [pid, st]) => productMap.get(pid)?.count_as_cup === false ? n : n + st.qty, 0),
+        [productStats, productMap],
+    )
+
+    // Top 5 món theo số lượng — cho ảnh chia sẻ báo cáo (ShareReportModal).
+    const topItems = useMemo(
+        () => Object.entries(productStats)
+            .map(([pid, st]) => ({ name: productMap.get(pid)?.name || '', qty: st.qty }))
+            .filter(it => it.name && it.qty > 0)
+            .sort((a, b) => b.qty - a.qty)
+            .slice(0, 5),
         [productStats, productMap],
     )
 
@@ -666,9 +678,10 @@ export default function DailyReportPage() {
         </Link>
         </div>
     ) : view === VIEW_CASHFLOW && (
-        <div className="flex justify-center p-3">
-            {/* In báo cáo dòng tiền cuối ca — tờ in dựng trong CashFlowCard nên chỉ có khi tab đang hiện Dòng tiền. */}
+        <div className="flex justify-center gap-2 p-3">
+            {/* In / chia sẻ (ảnh gửi Zalo) báo cáo dòng tiền — tờ in + ảnh dựng trong CashFlowCard nên chỉ có khi tab đang hiện Dòng tiền. */}
             <button onClick={() => setPrintPreview(true)} className={FOOT_BTN}>In báo cáo</button>
+            {canShareImage() && <button onClick={() => setSharePreview(true)} className={FOOT_BTN}>Chia sẻ</button>}
         </div>
     )
 
@@ -760,10 +773,13 @@ export default function DailyReportPage() {
                                 hintDiff={hintGoToInventory}
                                 onEditExpense={setEditingExpense}
                                 onEditRestockPayment={handleEditRestockPayment}
-                                printInfo={{ addressName: selectedAddress?.name, dateLabel: rangeLabel, revenue: totalRevenue, cups: totalCups, printerIp: selectedAddress?.counter_printer_ip }}
+                                printInfo={{ addressName: selectedAddress?.name, dateLabel: rangeLabel, revenue: totalRevenue, cups: totalCups, printerIp: selectedAddress?.counter_printer_ip, topItems }}
                                 printPreview={printPreview}
                                 onPreviewClose={() => setPrintPreview(false)}
                                 onPrintError={e => showError(e, 'In báo cáo')}
+                                sharePreview={sharePreview}
+                                onShareClose={() => setSharePreview(false)}
+                                onShareError={e => showError(e, 'Chia sẻ báo cáo')}
                                 footer={footer}
                             />
                         )}
