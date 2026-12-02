@@ -27,6 +27,8 @@ interface Props {
     /** Có cặp này = cha điều khiển bảng thêm nguyên liệu và tự đặt nút "Thu gọn" (ExtraCard thay vào chỗ nút Xóa tùy chọn). */
     addOpen?: boolean
     onAddOpenChange?: (open: boolean) => void
+    /** Nút / bảng thêm nguyên liệu nằm TRÊN danh sách (trang chi tiết món) thay vì dưới. */
+    addFirst?: boolean
 }
 
 const CATS = [
@@ -42,7 +44,7 @@ export default function FastIngredientFill({
     entries, dbIngredients, getUnit, categoryOf = () => 'main', groups, groupIdOf,
     ingredientCosts, canEdit, showCost = false, allowNegative = false,
     baseAmounts, onSetAmount, onRemove, onAddCustom,
-    addOpen: addOpenProp, onAddOpenChange,
+    addOpen: addOpenProp, onAddOpenChange, addFirst = false,
 }: Props) {
     const [revealed, setRevealed] = useState<Set<string>>(() => new Set()) // chip-tapped, not yet saved
     const [creatingCat, setCreatingCat] = useState<string | null>(null) // 'main' | 'packaging' while typing a new name
@@ -172,7 +174,7 @@ export default function FastIngredientFill({
 
     return (
         <div className="space-y-2">
-            {rowsEl}{addEl}
+            {addFirst ? <>{addEl}{rowsEl}</> : <>{rowsEl}{addEl}</>}
         </div>
     )
 }

@@ -22,7 +22,7 @@ import {
     deleteRecipeRow,
     updateProductBatchYield,
 } from '../services/orderService'
-import { sortIngredients, getIngredientUnit, makeCategoryOf, registerNewIngredients, normalizeIngredientKey, ingredientLabel } from '../utils/ingredients'
+import { sortIngredients, getIngredientUnit, makeCategoryOf, registerNewIngredients, normalizeIngredientKey } from '../utils/ingredients'
 import { useToast } from '../hooks/useToast'
 import { useSavingAction } from '../hooks/useSavingAction'
 import { useToppingDetail } from '../hooks/useToppingDetail'
@@ -30,7 +30,7 @@ import MenuTabsBar from '../components/common/MenuTabsBar'
 import ToppingSourceSection from '../components/RecipeIngredientPage/ToppingSourceSection'
 import ProductLinksSection from '../components/common/ProductLinksSection'
 import { ICON_BTN_DANGER } from '../components/common/ModalShell'
-import { capitalizeWords, formatVND } from '../utils'
+import { capitalizeWords } from '../utils'
 import { useConfirm } from '../contexts/ConfirmContext'
 import Toast from '../components/POSPage/Toast'
 import EditableEntityHeader from '../components/common/EditableEntityHeader'
@@ -41,7 +41,8 @@ import type { CartExtra } from '../types/domain'
 import type { RecipeRow } from '../utils/inventory'
 import { recipeBackUrl } from '../utils/recipeBackUrl'
 import { suggestExtras } from '../utils/suggestExtras'
-import { marginOf, ingredientsMissingCost, COST_WARN_PCT } from '../utils/margin'
+import { ingredientsMissingCost } from '../utils/margin'
+import PriceMarginCard from '../components/RecipeIngredientPage/PriceMarginCard'
 
 export default function RecipeIngredientPage() {
     const navigate = useNavigate()
@@ -371,7 +372,6 @@ export default function RecipeIngredientPage() {
     const countAsCup = cupOptimistic ?? product.count_as_cup !== false
     const onDetail = isBatch || productTab === 'detail'
     const cost = prodRecipes.reduce((sum, r) => sum + r.amount * (ingredientCosts[r.ingredient] || 0), 0)
-    const margin = marginOf(product.price, cost)
     const missingCost = ingredientsMissingCost(prodRecipes, ingredientCosts)
     const deleteBtn = canEdit ? (
         <button onClick={handleDeleteFromMenu} className={ICON_BTN_DANGER} aria-label={isBatch ? 'Xóa thành phẩm' : 'Xóa món'} title={isBatch ? 'Xóa thành phẩm' : 'Xóa món'}>
@@ -418,44 +418,6 @@ export default function RecipeIngredientPage() {
             </EditableEntityHeader>}
 
             <main className="flex-1 overflow-y-auto px-4 max-[329px]:px-2 py-4 space-y-3 bg-bg">
-                {!isBatch && onDetail && (
-                    <div className="bg-surface border border-border/60 rounded-[14px] px-3 py-2 grid grid-cols-2 items-center">
-                        <div className="flex items-baseline gap-1.5 pr-2">
-                            <span className="text-[11px] font-black uppercase tracking-wide text-text-secondary whitespace-nowrap">Giá bán</span>
-                            <InlineEditor
-                                value={product.price}
-                                canEdit={canEdit}
-                                onSave={saveProductPrice}
-                                type="number"
-                                renderDisplay={(v: number) => <span className="text-[15px] font-black tabular-nums text-success">{formatVND(v)}</span>}
-                                inputWidthClassName="w-[96px]"
-                            />
-                        </div>
-                        <div className="flex items-baseline justify-end gap-1.5 pl-3 border-l border-border/60">
-                            <span className="text-[11px] font-black uppercase tracking-wide text-text-secondary whitespace-nowrap">Giá vốn</span>
-                            <span className="text-[15px] font-black tabular-nums text-primary">{formatVND(cost)}</span>
-                        </div>
-                        {prodRecipes.length > 0 && (
-                            <div className="col-span-2 mt-2 pt-2 border-t border-border/60 flex items-baseline justify-between gap-2 flex-wrap">
-                                <span className="flex items-baseline gap-1.5">
-                                    <span className="text-[11px] font-black uppercase tracking-wide text-text-secondary whitespace-nowrap">Lãi mỗi ly</span>
-                                    <span className={`text-[15px] font-black tabular-nums ${margin.profit < 0 ? 'text-danger' : 'text-text'}`}>{formatVND(margin.profit)}</span>
-                                </span>
-                                {margin.costPct !== null && (
-                                    <span className={`text-[12px] tabular-nums ${margin.costPct > COST_WARN_PCT ? 'text-warning font-bold' : 'text-text-secondary'}`}>
-                                        Giá vốn = {margin.costPct}% giá bán{margin.costPct > COST_WARN_PCT ? ` (trên ${COST_WARN_PCT}%)` : ''}
-                                    </span>
-                                )}
-                                {missingCost.length > 0 && (
-                                    <span className="basis-full text-[12px] font-bold text-warning">
-                                        Chưa có giá nhập: {missingCost.map(k => ingredientLabel(k)).join(', ')}. Lãi đang cao hơn thật, hãy Nhập kho để có giá vốn.
-                                    </span>
-                                )}
-                            </div>
-                        )}
-                    </div>
-                )}
-
                 {onDetail && <FastIngredientFill
                     entries={prodRecipes}
                     dbIngredients={dbIngredients}
@@ -466,6 +428,7 @@ export default function RecipeIngredientPage() {
                     ingredientCosts={ingredientCosts}
                     canEdit={canEdit}
                     showCost
+                    addFirst
                     onSetAmount={setBaseAmount}
                     onRemove={removeBaseIngredient}
                     onAddCustom={handleAddBaseIngredients}
@@ -486,8 +449,19 @@ export default function RecipeIngredientPage() {
                     suggestions={suggestions}
                 />}
 
-                {!isBatch && canEdit && onDetail && (<>
+                {!isBatch && onDetail && (<>
                     <hr className="border-border/40" />
+                    <PriceMarginCard
+                        price={product.price}
+                        cost={cost}
+                        canEdit={canEdit}
+                        onSavePrice={saveProductPrice}
+                        hasRecipe={prodRecipes.length > 0}
+                        missingCost={missingCost}
+                    />
+                </>)}
+
+                {!isBatch && canEdit && onDetail && (<>
                     <div className="bg-surface border border-border/60 rounded-[14px] p-3 flex items-center gap-3">
                         <p className="flex-1 min-w-0 text-[13px] font-black text-text">{countAsCup ? 'Món này cộng vào số ly bán' : 'Món này không cộng vào số ly bán'}</p>
                         <button
