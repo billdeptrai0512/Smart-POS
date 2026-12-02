@@ -146,8 +146,8 @@ export default function ExtraCard({
                                 <span className={`font-bold ${extraProfit < 0 ? 'text-danger' : 'text-text'}`}>{signed(extraProfit)}</span>
                             </span>
                             {cup && (
-                                <span className="inline-flex items-baseline gap-1 px-2 py-1 rounded-lg bg-surface-light">
-                                    <span className="text-text-secondary">Cả ly</span>
+                                <span title="Khách mua 1 ly có chọn tùy chọn này thì quán lời bao nhiêu (giá ly + giá tùy chọn − toàn bộ vốn)" className="inline-flex items-baseline gap-1 px-2 py-1 rounded-lg bg-surface-light">
+                                    <span className="text-text-secondary">Lãi cả ly</span>
                                     <span className={`font-bold ${cup.profit < 0 ? 'text-danger' : 'text-success'}`}>{formatVND(cup.profit)}</span>
                                     {cup.costPct !== null && <span className={cup.costPct > COST_WARN_PCT ? 'text-warning font-bold' : 'text-text-dim'}>· vốn {cup.costPct}%</span>}
                                 </span>
