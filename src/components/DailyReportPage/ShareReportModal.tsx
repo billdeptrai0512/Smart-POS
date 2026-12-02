@@ -14,6 +14,10 @@ export interface ShareReportData {
     transfer: number
     totalExpenses: number
     takeHome: number | null // null = chưa nhập thực thu → "—"
+    // Thực thu như panel Thực thu: TM + CK + chi tiền mặt trong ca (dựng lại doanh thu tiền mặt) = Tổng thực thu.
+    inShiftOpsCash: number
+    inShiftRefillCash: number
+    actualTotal: number | null
     takeHomeCash: number | null // tách Thực nhận như panel Thực nhận; null cùng lúc với takeHome
     takeHomeTransfer: number | null
     // Thực chi chia theo mục như panel Thực chi (Vận hành / Quản lý & khác / Tồn kho / Ngoài KD), mỗi nhãn 1 dòng.
@@ -69,12 +73,13 @@ function ReportImage({ data, createdAt }: { data: ShareReportData; createdAt: st
                         <div style={{ fontSize: 22, fontWeight: 800, marginTop: 2 }}>{data.cups}</div>
                     </div>
                 </div>
-                {section('Dòng tiền', <>
+                {section('Thực thu', <>
                     {row('Tiền mặt', formatVND(data.cash))}
                     {row('Chuyển khoản', formatVND(data.transfer))}
-                    {row('Thực chi', totalExpenses)}
+                    {data.inShiftOpsCash > 0 && row('Chi phí trong ca', formatVND(data.inShiftOpsCash))}
+                    {data.inShiftRefillCash > 0 && row('Mua NVL trong ca', formatVND(data.inShiftRefillCash))}
                     <div style={{ borderTop: `1px solid ${LINE}`, margin: '4px 0' }} />
-                    {row('Thực nhận', vnd(data.takeHome), true)}
+                    {row('Tổng thực thu', vnd(data.actualTotal), true)}
                 </>)}
                 {data.expenseSections.length > 0 && section('Thực chi', <>
                     {data.expenseSections.map((sec, i) => (
