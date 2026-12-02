@@ -8,6 +8,7 @@ import InlineEditor from './InlineEditor'
 import { SignedBox, SIGNED_INPUT_CLASS } from './SignedMoneyInput'
 import FastIngredientFill, { type CustomIngredient } from './FastIngredientFill'
 import { useAuth } from '../../contexts/AuthContext'
+import { marginOf, COST_WARN_PCT } from '../../utils/margin'
 
 interface Props {
     extra: CartExtra
@@ -27,13 +28,16 @@ interface Props {
     handle?: ReactNode
     /** Giá vốn / đơn vị NVL — để hiện vốn và lãi cộng thêm. Thiếu thì không hiện. */
     ingredientCosts?: Record<string, number>
+    /** Giá bán + giá vốn ly gốc: có thì hiện thêm lãi cả ly khi khách chọn tùy chọn này. */
+    basePrice?: number
+    baseCost?: number
 }
 
 export default function ExtraCard({
     extra, extraIngs, ingredientUnits, dbIngredients, canEdit,
     onSaveName, onSavePrice, onDelete,
     onSaveExtraAmount, onDeleteExtraIngredient, onAddExtraIngredients,
-    categoryOf, baseAmounts, handle, ingredientCosts,
+    categoryOf, baseAmounts, handle, ingredientCosts, basePrice, baseCost,
 }: Props) {
     const [addingIngredient, setAddingIngredient] = useState(false)
     const [collapsed, setCollapsed] = useState(true) // vào tab Tùy chọn thêm: mặc định thu gọn hết
@@ -47,6 +51,9 @@ export default function ExtraCard({
     const showMargin = !isStaff && !!ingredientCosts && (extraIngs.length > 0 || extra.price !== 0)
     // Miễn phí (hoặc trừ tiền) mà vẫn tốn thêm vốn → rò lãi mỗi lần khách chọn.
     const leaks = showMargin && extra.price <= 0 && extraCost > 0
+    const extraProfit = extra.price - extraCost
+    // Cả ly khi chọn tùy chọn này (chỉ tùy chọn này, không cộng tùy chọn khác).
+    const cup = showMargin && basePrice != null && baseCost != null ? marginOf(basePrice + extra.price, baseCost + extraCost) : null
 
     const unitByKey = useMemo(() => {
         const m: Record<string, string | null | undefined> = {}
@@ -133,12 +140,26 @@ export default function ExtraCard({
                 <div className="mt-2 border-t border-border/40 pt-2">
                     <PriceRow key={extra.price} price={extra.price} canEdit={canEdit} onSave={onSavePrice} />
                     {showMargin && (
-                        <p className="px-3 max-[329px]:px-2 pt-1.5 text-[12px] text-text-secondary tabular-nums">
-                            Vốn cộng thêm {extraCost < 0 ? '−' : '+'}{formatVND(Math.abs(extraCost))} · Lãi cộng thêm{' '}
-                            <span className={`font-bold ${extra.price - extraCost < 0 ? 'text-danger' : 'text-text'}`}>
-                                {extra.price - extraCost < 0 ? '−' : '+'}{formatVND(Math.abs(extra.price - extraCost))}
+                        <div className="mt-2 flex flex-wrap gap-1.5 text-[12px] tabular-nums">
+                            <span title={`Vốn cộng thêm ${signed(extraCost)}`} className={`${CHIP} bg-surface-light`}>
+                                <span className="text-text-secondary">Lãi thêm</span>
+                                <span className={`font-bold ${extraProfit < 0 ? 'text-danger' : 'text-text'}`}>{signed(extraProfit)}</span>
                             </span>
-                        </p>
+                            {cup && (
+                                <span title="Khách mua 1 ly có chọn tùy chọn này thì quán lời bao nhiêu (giá ly + giá tùy chọn − toàn bộ vốn)" className={`${CHIP} bg-surface-light`}>
+                                    <span className="text-text-secondary">Lãi cả ly</span>
+                                    <span className={`font-bold ${cup.profit < 0 ? 'text-danger' : 'text-success'}`}>{formatVND(cup.profit)}</span>
+                                </span>
+                            )}
+                            {cup && cup.costPct !== null && (
+                                <span
+                                    title={`Vốn chiếm ${cup.costPct}% giá bán cả ly${cup.costPct > COST_WARN_PCT ? ` (trên ${COST_WARN_PCT}%)` : ''}`}
+                                    className={`${CHIP} ${cup.costPct > COST_WARN_PCT ? 'bg-warning/10 text-warning font-bold' : 'bg-surface-light text-text-secondary'}`}
+                                >
+                                    Vốn {cup.costPct}%
+                                </span>
+                            )}
+                        </div>
                     )}
                 </div>
             </Collapse>
@@ -158,6 +179,11 @@ export default function ExtraCard({
         </div>
     )
 }
+
+const CHIP = 'inline-flex items-baseline gap-1 px-2 py-1 rounded-lg'
+
+// "+2.988đ" / "−900đ" — số cộng/trừ vào ly gốc.
+const signed = (n: number) => `${n < 0 ? '−' : '+'}${formatVND(Math.abs(Math.round(n)))}`
 
 // Hàng giá bán: số cộng/trừ vào giá món (như ô nguyên liệu: ± + số). Chọn nhiều tùy chọn thì các số này cộng dồn,
 // nên không nhập "giá cuối". Ghi khi blur / Enter / bấm dấu.

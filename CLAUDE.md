@@ -1,7 +1,8 @@
 # Smart POS — Claude Rules
 
 ## Branching
-- Luôn làm việc trực tiếp trên branch `main`. Không tạo worktree hay branch mới trừ khi được yêu cầu rõ ràng.
+- Không push thẳng lên `main`. Mỗi việc làm trên branch riêng, push để Vercel build link preview của branch (mỗi lần push tự cập nhật cùng link).
+- Gửi Bill link preview; Bill duyệt xong mới merge vào `main` (commit mới nhất trên `main` hiện cho người dùng làm nhật ký cập nhật).
 
 ## Migrations (Supabase) — chống regression Security Advisor
 Khi `CREATE OR REPLACE FUNCTION` (hoặc DROP + CREATE) một hàm đã có, PostgreSQL làm RƠI
