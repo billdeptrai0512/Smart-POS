@@ -8,8 +8,7 @@ import InlineEditor from './InlineEditor'
 import { SignedBox, SIGNED_INPUT_CLASS } from './SignedMoneyInput'
 import FastIngredientFill, { type CustomIngredient } from './FastIngredientFill'
 import { useAuth } from '../../contexts/AuthContext'
-import { marginOf } from '../../utils/margin'
-import { CostBar } from './PriceMarginCard'
+import { marginOf, COST_WARN_PCT } from '../../utils/margin'
 
 interface Props {
     extra: CartExtra
@@ -141,23 +140,22 @@ export default function ExtraCard({
                 <div className="mt-2 border-t border-border/40 pt-2">
                     <PriceRow key={extra.price} price={extra.price} canEdit={canEdit} onSave={onSavePrice} />
                     {showMargin && (
-                        <div className="mt-2 rounded-[12px] bg-surface-light px-3 max-[329px]:px-2 py-2 space-y-2">
-                            <div className="grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-1 items-baseline text-[12px] tabular-nums">
-                                <span />
-                                <span className="text-[11px] font-bold uppercase text-text-secondary text-right">Vốn</span>
-                                <span className="text-[11px] font-bold uppercase text-text-secondary text-right">Lãi</span>
+                        <div className="px-3 max-[329px]:px-2 pt-2 grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-0.5 items-baseline text-[12px] tabular-nums">
+                            <span />
+                            <span className="text-[10.5px] uppercase text-text-dim text-right">Vốn</span>
+                            <span className="text-[10.5px] uppercase text-text-dim text-right">Lãi</span>
 
-                                <span className="text-text-secondary">Cộng thêm</span>
-                                <span className="text-right text-text">{signed(extraCost)}</span>
-                                <span className={`text-right font-bold ${extraProfit < 0 ? 'text-danger' : 'text-text'}`}>{signed(extraProfit)}</span>
+                            <span className="text-text-secondary">Cộng thêm</span>
+                            <span className="text-right text-text-secondary">{signed(extraCost)}</span>
+                            <span className={`text-right font-bold ${extraProfit < 0 ? 'text-danger' : 'text-text'}`}>{signed(extraProfit)}</span>
 
-                                {cup && (<>
-                                    <span className="text-text-secondary">Cả ly khi chọn</span>
-                                    <span className="text-right text-text">{formatVND(Math.round(baseCost! + extraCost))}</span>
-                                    <span className={`text-right font-bold ${cup.profit < 0 ? 'text-danger' : 'text-success'}`}>{formatVND(cup.profit)}</span>
-                                </>)}
-                            </div>
-                            {cup && cup.costPct !== null && <CostBar costPct={cup.costPct} />}
+                            {cup && (<>
+                                <span className="text-text-secondary">
+                                    Cả ly{cup.costPct !== null && <span className={cup.costPct > COST_WARN_PCT ? 'text-warning font-bold' : 'text-text-dim'}> · vốn {cup.costPct}%</span>}
+                                </span>
+                                <span className="text-right text-text-secondary">{formatVND(Math.round(baseCost! + extraCost))}</span>
+                                <span className={`text-right font-bold ${cup.profit < 0 ? 'text-danger' : 'text-success'}`}>{formatVND(cup.profit)}</span>
+                            </>)}
                         </div>
                     )}
                 </div>
