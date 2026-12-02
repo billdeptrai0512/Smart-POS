@@ -33,6 +33,7 @@ import Toast from '../components/POSPage/Toast'
 import { useToast } from '../hooks/useToast'
 import { useSavingAction } from '../hooks/useSavingAction'
 import { useCashClosedToday } from '../hooks/useCashClosedToday'
+import { useOnRestock } from '../hooks/useOnRestock'
 import { restockInitialFrom } from '../utils/restockInitial'
 import { useConfirm } from '../contexts/ConfirmContext'
 import { dateStringVN } from '../utils/dateVN'
@@ -203,6 +204,9 @@ export default function IngredientDetailPage() {
         if (!hasAddress) return
         setHistory(await loadHistory())
     }, [hasAddress, loadHistory])
+
+    useOnRestock(() => Promise.all([reloadStock(), reloadHistory(),
+        hasAddress && fetchIngredientDailyContext(addressId).then(map => setDailyContext(map[ingredientKey] || null))]))
 
     useEffect(() => {
         if (!hasAddress || !ingredientKey) return

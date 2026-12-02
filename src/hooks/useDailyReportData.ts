@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { fetchDailyReportContext, fetchReportByDate, fetchReportByRange } from '../services/orderService'
+import { useOnRestock } from './useOnRestock'
 import { dateStringVN } from '../utils/dateVN'
 import { calcRangeWithPrev } from '../utils/rangeCalc'
 import { dedupeShiftClosingsByDay } from '../utils/reportStats'
@@ -84,8 +85,9 @@ export function useDailyReportData({ addressId, scope, offset, customRange, onEr
     // `refetch` là hàm fetch THẬT (không phải bump 1 tick cho effect tự chạy lại) — trả về
     // promise chỉ resolve SAU KHI state đã cập nhật, để caller (vd handleSaveRestockEdit) await
     // xong mới báo toast/đóng modal, tránh báo "đã lưu" trước khi báo cáo thật sự làm mới.
-    const refetch = useCallback(() => {
-        setIsAsyncReady(false)
+    // silent: tải lại nền, không bật skeleton (vd nhập kho từ sheet phủ trên báo cáo).
+    const refetch = useCallback((silent = false) => {
+        if (!silent) setIsAsyncReady(false)
         const t0 = performance.now()
         let promise
         if (isTodayScope) {
@@ -139,6 +141,8 @@ export function useDailyReportData({ addressId, scope, offset, customRange, onEr
     useEffect(() => {
         refetch()
     }, [refetch, todayISO])
+
+    useOnRestock(() => refetch(true))
 
     return {
         todayISO,
