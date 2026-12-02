@@ -14,36 +14,52 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 
 ## Trạng thái tính năng hiện tại
 
-### Bán hàng
-- [x] Bấm đơn nhanh, hỗ trợ Extra options
-- [x] Offline-first — đồng bộ tự động khi có mạng
-- [x] Realtime sync giữa các thiết bị
+### Bán hàng (`/pos`)
+- [x] Bấm đơn nhanh, Extra options, topping (mua sẵn hoặc tự nấu từ nguyên liệu), ghi chú từng món
+- [x] Offline-first, đồng bộ tự động khi có mạng; realtime giữa các thiết bị
+- [x] Bàn ngồi + mang đi chung một màn: lưới bàn kéo-thả, đổi tên bàn, tách Ra món / Tính tiền / Dọn bàn, layout tablet chia đôi
+- [x] Giảm giá: từng món / cả đơn, chương trình giảm giá tự động theo lịch và theo loại bàn
+- [x] In phiếu bếp + bill có QR VietQR (máy in LAN và USB trên Android qua Capacitor)
+- [x] Thanh điều hướng chung, chuông Thông báo (Cần chuẩn bị / Cần bổ sung / Việc cần làm), giữ màn hình sáng
 
 ### Kiểm soát tài chính (2 lớp độc lập)
-- [x] **Lớp 1 — Đối soát tiền mặt**: Cuối ca nhập tiền mặt + chuyển khoản thực nhận. Hệ thống so sánh với doanh thu app và hiển thị chênh lệch (Khớp / Thiếu / Dư) trên báo cáo ngày.
-- [x] **Lớp 2 — Đối soát nguyên liệu**: Cuối ca kiểm kê tồn kho thực tế. Hệ thống tính tồn kho lý thuyết (đầu kỳ + nhập − tiêu CT) và hiển thị lệch theo từng nguyên liệu, breakdown theo sản phẩm.
+- [x] **Lớp 1 — Đối soát tiền mặt**: Thực thu tiền mặt + chuyển khoản tự lưu khi rời ô, so với doanh thu app (Khớp / Thiếu / Dư); quản lý sửa được ngày quá khứ
+- [x] **Lớp 2 — Đối soát nguyên liệu**: kiểm kê tồn quầy cuối ca, tồn lý thuyết = đầu kỳ + nhập − tiêu hao theo công thức; trừ cả đơn bán sau giờ đếm; tiêu hao từng ngày lưu đóng băng (`daily_ingredient_usage`)
+- [x] Thẻ "Khả năng bấm thiếu": phân rã hao hụt theo công thức, kết hợp két dư/thiếu
 
-### Báo cáo ngày
-- [x] P&L tự động: Doanh thu / Giá vốn / Chi phí phát sinh / Chi phí cố định / Lợi nhuận ròng
-- [x] So sánh lợi nhuận hôm nay vs hôm qua
-- [x] Biểu đồ doanh thu tích lũy theo giờ
+### Nhật ký & Báo cáo (`/history`, `/report`)
+- [x] Nhật ký bán hàng + Thu chi, biểu đồ cột theo thứ cho tuần/tháng, phân trang >1000 đơn
+- [x] Báo cáo dòng tiền / doanh thu theo ngày hoặc khoảng ngày; tồn kho chia theo nhóm nguyên liệu; so sánh Thực thu/Doanh thu
+- [x] In báo cáo dòng tiền cuối ca (xem trước rồi in)
 - [ ] Nút chia sẻ báo cáo nhanh (screenshot → Zalo)
-
-### Báo cáo tuần / tháng
-- [x] Tổng hợp doanh thu, giá vốn, chi phí, lợi nhuận theo kỳ
-- [x] Biểu đồ hiệu suất từng ngày trong kỳ (DayPerformanceChart)
 - [ ] Phân tích menu: Star / Plow / Puzzle / Dog (Menu Engineering)
 
-### Gợi ý đi chợ
-- [x] Tính lượng mua dựa trên tiêu hao trung bình 7 ngày thực tế
-- [x] Điều chỉnh hệ số hao hụt (0–30%)
+### Tồn kho (`/inventory`)
+- [x] Trang Kiểm kê và Nguyên liệu tách riêng; in phiếu kiểm kê tồn quầy
+- [x] Quy cách đóng gói 2 cấp (thùng/hộp), bao bì, tồn tối thiểu cho kho và quầy, nhãn Hết / Sắp hết
+- [x] Kho tổng dùng chung nhiều chi nhánh: Soạn cho ngày mai, Chia hàng, Bổ sung tồn kho, cho phép kho âm
+- [x] Bán thành phẩm: sản xuất mẻ, huỷ mẻ, Nhật ký thành phẩm + nguyên liệu gốc
+- [x] Nhật ký nguyên liệu có lọc (địa chỉ, loại thẻ, người ghi nhận, công nợ); công nợ nhà cung cấp, tab Công nợ
+- [x] Tổng hợp nhập kho (`/inventory/summary`), giá vốn bình quân gia quyền (WAC)
+- [x] Gợi ý đi chợ / dự báo chạy hết theo tiêu hao thực tế
 
-### Quản lý địa điểm
-- [x] Multi-address: menu, giá, nhân viên, báo cáo riêng từng xe
-- [x] Backup & restore dữ liệu
-- [ ] Màn hình /address cải thiện: hiển thị KPI nhanh hơn, trực quan hơn
+### Danh mục (`/category`)
+- [x] Một danh sách Thực đơn gộp Món chính / Bán thành phẩm / Topping; sắp xếp bằng giữ + kéo
+- [x] Trang chi tiết món: Định lượng | Tùy chọn thêm (giá ±, gợi ý học từ các món khác)
+- [x] Nhập / xuất Excel toàn bộ (món, nguyên liệu, công thức, topping, giảm giá, quy cách)
+
+### Quản lý địa điểm (`/addresses`)
+- [x] Multi-address: menu, giá, nhân viên, báo cáo riêng từng xe; nhân bản chi nhánh chép đủ cấu hình
+- [x] Thẻ tổng theo Hôm nay / 7 / 30 ngày / khoảng ngày; thẻ địa chỉ hiện KPI, gói và ngày hết hạn
+- [x] Việc cần làm theo địa chỉ, tab Nhân sự, soft-delete địa chỉ, backup & restore
+
+### Onboarding & gói cước
+- [x] Khách dùng thử không cần đăng ký: demo "một ngày của quán" có dải guide + chuông dẫn từng bước, kết thúc bằng Tạo quán
+- [x] Đăng ký hỏi tên quán; gói 88.888đ/tháng/địa chỉ, dùng thử 3 ngày, thanh toán chuyển khoản tự xác nhận (SePay webhook), hoàn tiền 7 ngày đầu
+- [x] PWA (cập nhật có tiến độ tải) + app Android/iOS qua Capacitor; SEO cơ bản (robots, sitemap, JSON-LD)
 
 ### Admin (nội bộ, chỉ role admin)
+- [x] Phễu khách mới (8 nhóm, theo có/chưa kiểm kê, ngưng trước/sau trả phí), cấp dùng thử 3 ngày
 - [x] Admin Dashboard (`/admin/dashboard`): tổng quan billing + customer health toàn hệ thống — MRR-equivalent, số địa chỉ active/trial, delta so tháng trước, feed hoạt động (payment/địa chỉ mới/referral/review)
 - [x] Đối soát thanh toán (`/admin/reconciliation`): danh sách "Cần chú ý" (lệch tiền, thanh toán treo, sắp hết hạn, không hoạt động, đã rời bỏ...), resolve thủ công có audit log
 - [x] Mock/Reset gói cước cho địa chỉ (test flow không cần chuyển khoản thật)
@@ -53,7 +69,7 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 - [x] DB indexes cho orders, order_items, shift_closings, expenses
 - [x] RPC aggregate thay thế 2 query riêng (revenue + cups)
 - [x] Không còn select('*') — tất cả query dùng column list cụ thể
-- [x] Fetch cache trong RangeReportPage (navigation lần 2 instant)
+- [x] Fetch cache báo cáo (`services/cache.ts`, navigation lần 2 instant)
 - [x] useMemo / O(1) Map lookup — không re-render thừa
 - [x] Error tracking: Sentry (`@sentry/react`), gắn context addressId/role, alert lỗi mới
 - [x] CI: GitHub Actions chạy lint/typecheck/test + check search_path trên mọi PR
@@ -65,25 +81,28 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 
 ## Roadmap ưu tiên
 
+> Các mục dưới đây còn mở trong code nhưng chưa được Bill xác nhận lại thứ tự ưu tiên (2026-12-02).
+
 ### Ngắn hạn
-- [x] **Cải thiện /address**: KPI realtime (doanh thu hôm nay, số ly) hiển thị trực tiếp trên card địa điểm
-- [ ] **Share báo cáo**: Nút share trên /daily-report → screenshot đẹp gửi Zalo
+- [ ] **Share báo cáo**: Nút share trên /report → screenshot đẹp gửi Zalo
 
 ### Trung hạn
 - [ ] **Daily target + KPI**: Chủ đặt mục tiêu ly / doanh thu ngày. Hiển thị tiến độ trên POS. Đồng bộ với 2 lớp kiểm soát (tiền khớp + nguyên liệu khớp) để tính KPI ca thực tế.
 - [ ] **Push notification**: Cảnh báo tồn kho thấp, doanh thu đạt mục tiêu
+- [ ] **Menu Engineering**: phân loại món Star / Plow / Puzzle / Dog
 
-### Dài hạn (khi có traction)
-- [x] Cổng thanh toán (888.888đ/6 tháng/địa chỉ)
-- [x] Admin dashboard tổng hợp toàn bộ địa điểm (billing + customer health + đối soát thanh toán)
-- [ ] Onboarding tự động
+### Đã xong từ roadmap cũ
+- [x] Cải thiện /addresses: KPI trên card địa điểm
+- [x] Cổng thanh toán tự động + Admin dashboard
+- [x] Onboarding tự động (demo có hướng dẫn)
 
 ---
 
 ## Monetization
-- **Free**: Tạo đơn, menu, nguyên liệu — không giới hạn
-- **Trả phí**: 888.888đ/6 tháng/địa chỉ — mở khoá trọn bộ báo cáo (dòng tiền, lợi nhuận, tồn kho)
+Chi tiết: `docs/MONETIZATION.md`.
+- **Free**: Bán hàng, chốt ca, kho, công thức, menu — không giới hạn
+- **Trả phí**: 88.888đ/tháng/địa chỉ (dùng thử 3 ngày) — mở khoá trọn bộ báo cáo (dòng tiền, lợi nhuận, tồn kho)
 
 ---
 
-*Cập nhật lần cuối: 2026-07-14*
+*Cập nhật lần cuối: 2026-12-02*
