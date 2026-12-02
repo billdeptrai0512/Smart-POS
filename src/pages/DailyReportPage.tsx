@@ -49,7 +49,6 @@ import { cashClosedKey } from '../constants/storageKeys'
 import { useShiftFinalized } from '../hooks/useShiftFinalized'
 import RestockModal, { type RestockPayload } from '../components/IngredientManagementPage/RestockModal'
 import { FOOT_BTN } from '../constants/navStyles'
-import { canShareImage } from '../lib/shareImage'
 import type { ExpenseCategory, Row, UUID } from '../types/domain'
 
 // Tiền mặt / chuyển khoản dự kiến từ đơn khi chưa có phiếu chốt ca: payment_method khác 'cash' tính là chuyển khoản.
@@ -681,7 +680,7 @@ export default function DailyReportPage() {
         <div className="flex justify-center gap-2 p-3">
             {/* In / chia sẻ (ảnh gửi Zalo) báo cáo dòng tiền — tờ in + ảnh dựng trong CashFlowCard nên chỉ có khi tab đang hiện Dòng tiền. */}
             <button onClick={() => setPrintPreview(true)} className={FOOT_BTN}>In báo cáo</button>
-            {canShareImage() && <button onClick={() => setSharePreview(true)} className={FOOT_BTN}>Chia sẻ</button>}
+            <button onClick={() => setSharePreview(true)} className={FOOT_BTN}>Chia sẻ</button>
         </div>
     )
 
