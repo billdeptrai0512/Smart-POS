@@ -31,7 +31,7 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 - [x] Nhật ký bán hàng + Thu chi, biểu đồ cột theo thứ cho tuần/tháng, phân trang >1000 đơn
 - [x] Báo cáo dòng tiền / doanh thu theo ngày hoặc khoảng ngày; tồn kho chia theo nhóm nguyên liệu; so sánh Thực thu/Doanh thu
 - [x] In báo cáo dòng tiền cuối ca (xem trước rồi in)
-- [x] Chia sẻ báo cáo: nút "Chia sẻ" cuối tab Dòng tiền → ảnh PNG 1080px (doanh thu, số ly, tiền mặt/CK, thực chi, thực nhận, top 5 món; không có lợi nhuận) → bảng chia sẻ của máy để gửi Zalo (`ShareReportModal`, `lib/shareImage.ts`). App native dùng `@capacitor/share` + `@capacitor/filesystem` (ghi ảnh vào cache rồi mở bảng chia sẻ); web/PWA dùng Web Share API, không hỗ trợ thì tải ảnh về
+- [x] Chia sẻ báo cáo: nút "Chia sẻ" cuối tab Dòng tiền → ảnh PNG 1080px (doanh thu, số ly, tiền mặt/CK, thực nhận, chi tiết thực chi theo mục; không có lợi nhuận) → bảng chia sẻ của máy để gửi Zalo (`ShareReportModal`, `lib/shareImage.ts`). App native dùng `@capacitor/share` + `@capacitor/filesystem` (ghi ảnh vào cache rồi mở bảng chia sẻ); web/PWA dùng Web Share API, không hỗ trợ thì tải ảnh về
 - [ ] Nút chia sẻ báo cáo nhanh (screenshot → Zalo)
 - [ ] Phân tích menu: Star / Plow / Puzzle / Dog (Menu Engineering) — đợt 1 (lãi ở chi tiết món / tùy chọn / topping) xong, đợt 2–3 chưa làm (xem Roadmap)
 

@@ -14,7 +14,8 @@ export interface ShareReportData {
     transfer: number
     totalExpenses: number
     takeHome: number | null // null = chưa nhập thực thu → "—"
-    topItems: { name: string; qty: number }[]
+    // Thực chi chia theo mục như panel Thực chi (Vận hành / Quản lý & khác / Tồn kho / Ngoài KD), mỗi nhãn 1 dòng.
+    expenseSections: { title: string; lines: { label: string; amount: number }[] }[]
 }
 
 interface Props {
@@ -72,13 +73,21 @@ function ReportImage({ data, createdAt }: { data: ShareReportData; createdAt: st
                     <div style={{ borderTop: `1px solid ${LINE}`, margin: '4px 0' }} />
                     {row('Thực nhận', data.takeHome == null ? '—' : formatVND(data.takeHome), true)}
                 </>)}
-                {data.topItems.length > 0 && section('Bán chạy', data.topItems.map((it, i) => (
-                    <div key={it.name} style={{ display: 'flex', gap: 10, padding: '4px 0', fontSize: 14 }}>
-                        <span style={{ width: 18, fontWeight: 800, color: i === 0 ? ORANGE : MUTED }}>{i + 1}</span>
-                        <span style={{ flex: 1, minWidth: 0, fontWeight: 600 }}>{it.name}</span>
-                        <span style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>×{it.qty}</span>
-                    </div>
-                )))}
+                {data.expenseSections.length > 0 && section('Thực chi', <>
+                    {data.expenseSections.map((sec, i) => (
+                        <div key={sec.title} style={{ marginTop: i ? 8 : 0 }}>
+                            <div style={{ fontSize: 13, fontWeight: 700, color: INK, padding: '2px 0' }}>{sec.title}</div>
+                            {sec.lines.map(l => (
+                                <div key={l.label} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0 3px 12px', fontSize: 13, color: '#334155' }}>
+                                    <span style={{ minWidth: 0 }}>{l.label}</span>
+                                    <span style={{ whiteSpace: 'nowrap' }}>-{formatVND(l.amount)}</span>
+                                </div>
+                            ))}
+                        </div>
+                    ))}
+                    <div style={{ borderTop: `1px solid ${LINE}`, margin: '6px 0 2px' }} />
+                    {row('Tổng thực chi', `${data.totalExpenses ? '-' : ''}${formatVND(data.totalExpenses)}`, true)}
+                </>)}
                 <div style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between', fontSize: 11, color: MUTED }}>
                     <span style={{ fontWeight: 800, color: ORANGE, letterSpacing: 1 }}>KOPOS</span>
                     <span>Tạo lúc {createdAt}</span>

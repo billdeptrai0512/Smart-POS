@@ -63,7 +63,7 @@ interface Props {
     hintDiff?: boolean // guide: đã nhập đủ thực thu → cuộn tới thẻ Đối chiếu
     onEditExpense?: (expense: Row) => void
     onEditRestockPayment?: (payment: Row) => void
-    printInfo?: { addressName?: string | null; dateLabel?: string; revenue?: number; cups?: number; printerIp?: string | null; topItems?: { name: string; qty: number }[] }
+    printInfo?: { addressName?: string | null; dateLabel?: string; revenue?: number; cups?: number; printerIp?: string | null }
     printPreview?: boolean
     sharePreview?: boolean // ảnh báo cáo gửi Zalo (ShareReportModal) — dùng chung printInfo + số Thực thu/chi/nhận
     onShareClose?: () => void
@@ -484,7 +484,9 @@ export default function CashFlowCard({
                         revenue: printInfo?.revenue || 0, cups: printInfo?.cups || 0,
                         cash: liveCash, transfer: liveTransfer, totalExpenses,
                         takeHome: cashNotEntered ? null : takeHome,
-                        topItems: printInfo?.topItems || [],
+                        expenseSections: ([['Vận hành', operating.groups], ['Quản lý & khác', overhead.groups], ['Tồn kho', inventoryBlocks], ['Ngoài kinh doanh', nonOp.groups]] as [string, Block[]][])
+                            .map(([title, groups]) => ({ title, lines: groups.filter(g => g.total).map(g => ({ label: g.label, amount: g.total })) }))
+                            .filter(sec => sec.lines.length > 0),
                     }}
                     onClose={() => onShareClose?.()}
                     onError={onShareError}

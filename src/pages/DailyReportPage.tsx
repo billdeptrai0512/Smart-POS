@@ -369,16 +369,6 @@ export default function DailyReportPage() {
         [productStats, productMap],
     )
 
-    // Top 5 món theo số lượng — cho ảnh chia sẻ báo cáo (ShareReportModal).
-    const topItems = useMemo(
-        () => Object.entries(productStats)
-            .map(([pid, st]) => ({ name: productMap.get(pid)?.name || '', qty: st.qty }))
-            .filter(it => it.name && it.qty > 0)
-            .sort((a, b) => b.qty - a.qty)
-            .slice(0, 5),
-        [productStats, productMap],
-    )
-
     const { dailyExpense, refillFreeForm } = useMemo(
         () => splitExpenses(displayExpenses),
         [displayExpenses]
@@ -772,7 +762,7 @@ export default function DailyReportPage() {
                                 hintDiff={hintGoToInventory}
                                 onEditExpense={setEditingExpense}
                                 onEditRestockPayment={handleEditRestockPayment}
-                                printInfo={{ addressName: selectedAddress?.name, dateLabel: rangeLabel, revenue: totalRevenue, cups: totalCups, printerIp: selectedAddress?.counter_printer_ip, topItems }}
+                                printInfo={{ addressName: selectedAddress?.name, dateLabel: rangeLabel, revenue: totalRevenue, cups: totalCups, printerIp: selectedAddress?.counter_printer_ip }}
                                 printPreview={printPreview}
                                 onPreviewClose={() => setPrintPreview(false)}
                                 onPrintError={e => showError(e, 'In báo cáo')}
