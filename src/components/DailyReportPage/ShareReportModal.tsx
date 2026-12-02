@@ -44,7 +44,7 @@ function ReportImage({ data, createdAt }: { data: ShareReportData; createdAt: st
     )
     const section = (title: string, children: ReactNode) => (
         <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 14, border: `1px solid ${LINE}` }}>
-            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.2, textTransform: 'uppercase', color: MUTED, marginBottom: 4 }}>{title}</div>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.2, textTransform: 'uppercase', color: MUTED, paddingBottom: 6, marginBottom: 6, borderBottom: `1px solid ${LINE}` }}>{title}</div>
             {children}
         </div>
     )
