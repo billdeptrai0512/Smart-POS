@@ -8,7 +8,8 @@ import InlineEditor from './InlineEditor'
 import { SignedBox, SIGNED_INPUT_CLASS } from './SignedMoneyInput'
 import FastIngredientFill, { type CustomIngredient } from './FastIngredientFill'
 import { useAuth } from '../../contexts/AuthContext'
-import { marginOf, COST_WARN_PCT } from '../../utils/margin'
+import { marginOf } from '../../utils/margin'
+import { CostBar } from './PriceMarginCard'
 
 interface Props {
     extra: CartExtra
@@ -51,6 +52,7 @@ export default function ExtraCard({
     const showMargin = !isStaff && !!ingredientCosts && (extraIngs.length > 0 || extra.price !== 0)
     // Miễn phí (hoặc trừ tiền) mà vẫn tốn thêm vốn → rò lãi mỗi lần khách chọn.
     const leaks = showMargin && extra.price <= 0 && extraCost > 0
+    const extraProfit = extra.price - extraCost
     // Cả ly khi chọn tùy chọn này (chỉ tùy chọn này, không cộng tùy chọn khác).
     const cup = showMargin && basePrice != null && baseCost != null ? marginOf(basePrice + extra.price, baseCost + extraCost) : null
 
@@ -139,18 +141,24 @@ export default function ExtraCard({
                 <div className="mt-2 border-t border-border/40 pt-2">
                     <PriceRow key={extra.price} price={extra.price} canEdit={canEdit} onSave={onSavePrice} />
                     {showMargin && (
-                        <p className="px-3 max-[329px]:px-2 pt-1.5 text-[12px] text-text-secondary tabular-nums">
-                            Vốn cộng thêm {extraCost < 0 ? '−' : '+'}{formatVND(Math.abs(extraCost))} · Lãi cộng thêm{' '}
-                            <span className={`font-bold ${extra.price - extraCost < 0 ? 'text-danger' : 'text-text'}`}>
-                                {extra.price - extraCost < 0 ? '−' : '+'}{formatVND(Math.abs(extra.price - extraCost))}
-                            </span>
-                        </p>
-                    )}
-                    {cup && (
-                        <p className="px-3 max-[329px]:px-2 pt-0.5 text-[12px] text-text-secondary tabular-nums">
-                            Cả ly khi chọn: lãi <span className={`font-bold ${cup.profit < 0 ? 'text-danger' : 'text-text'}`}>{formatVND(cup.profit)}</span>
-                            {cup.costPct !== null && <span className={cup.costPct > COST_WARN_PCT ? 'text-warning font-bold' : ''}> · vốn {cup.costPct}%</span>}
-                        </p>
+                        <div className="mt-2 rounded-[12px] bg-surface-light px-3 max-[329px]:px-2 py-2 space-y-2">
+                            <div className="grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-1 items-baseline text-[12px] tabular-nums">
+                                <span />
+                                <span className="text-[11px] font-bold uppercase text-text-secondary text-right">Vốn</span>
+                                <span className="text-[11px] font-bold uppercase text-text-secondary text-right">Lãi</span>
+
+                                <span className="text-text-secondary">Cộng thêm</span>
+                                <span className="text-right text-text">{signed(extraCost)}</span>
+                                <span className={`text-right font-bold ${extraProfit < 0 ? 'text-danger' : 'text-text'}`}>{signed(extraProfit)}</span>
+
+                                {cup && (<>
+                                    <span className="text-text-secondary">Cả ly khi chọn</span>
+                                    <span className="text-right text-text">{formatVND(Math.round(baseCost! + extraCost))}</span>
+                                    <span className={`text-right font-bold ${cup.profit < 0 ? 'text-danger' : 'text-success'}`}>{formatVND(cup.profit)}</span>
+                                </>)}
+                            </div>
+                            {cup && cup.costPct !== null && <CostBar costPct={cup.costPct} />}
+                        </div>
                     )}
                 </div>
             </Collapse>
@@ -170,6 +178,9 @@ export default function ExtraCard({
         </div>
     )
 }
+
+// "+2.988đ" / "−900đ" — số cộng/trừ vào ly gốc.
+const signed = (n: number) => `${n < 0 ? '−' : '+'}${formatVND(Math.abs(Math.round(n)))}`
 
 // Hàng giá bán: số cộng/trừ vào giá món (như ô nguyên liệu: ± + số). Chọn nhiều tùy chọn thì các số này cộng dồn,
 // nên không nhập "giá cuối". Ghi khi blur / Enter / bấm dấu.

@@ -30,7 +30,6 @@ export default function PriceMarginCard({
 }: Props) {
     const { profit, costPct } = marginOf(price, cost)
     const high = costPct !== null && costPct > COST_WARN_PCT
-    const barPct = costPct === null ? 0 : Math.min(Math.max(costPct, 0), 100)
 
     return (
         <section className="bg-surface border border-border/60 rounded-[14px] p-3 space-y-3">
@@ -56,17 +55,7 @@ export default function PriceMarginCard({
                 </div>
             </div>
 
-            {hasRecipe && costPct !== null && (
-                <div className="space-y-1">
-                    <div className="h-2 rounded-full bg-success/25 overflow-hidden" role="img" aria-label={`Giá vốn chiếm ${costPct}% giá bán`}>
-                        <div className={`h-full rounded-full ${high ? 'bg-warning' : 'bg-primary'}`} style={{ width: `${barPct}%` }} />
-                    </div>
-                    <div className="flex justify-between text-[11px] tabular-nums">
-                        <span className={high ? 'text-warning font-bold' : 'text-text-secondary'}>Vốn {costPct}%</span>
-                        <span className="text-text-secondary">Lãi {100 - costPct}%</span>
-                    </div>
-                </div>
-            )}
+            {hasRecipe && costPct !== null && <CostBar costPct={costPct} />}
 
             {hasRecipe && high && (
                 <p className="text-[12px] text-warning">Vốn trên {COST_WARN_PCT}% giá bán. Cân nhắc tăng giá hoặc giảm định lượng.</p>
@@ -78,5 +67,22 @@ export default function PriceMarginCard({
                 </p>
             )}
         </section>
+    )
+}
+
+/** Thanh vốn | lãi trên giá bán: phần đậm là vốn (vàng khi > COST_WARN_PCT), phần nhạt còn lại là lãi. */
+export function CostBar({ costPct }: { costPct: number }) {
+    const high = costPct > COST_WARN_PCT
+    const w = Math.min(Math.max(costPct, 0), 100)
+    return (
+        <div className="space-y-1">
+            <div className="h-2 rounded-full bg-success/25 overflow-hidden" role="img" aria-label={`Giá vốn chiếm ${costPct}% giá bán`}>
+                <div className={`h-full rounded-full ${high ? 'bg-warning' : 'bg-primary'}`} style={{ width: `${w}%` }} />
+            </div>
+            <div className="flex justify-between text-[11px] tabular-nums">
+                <span className={high ? 'text-warning font-bold' : 'text-text-secondary'}>Vốn {costPct}%</span>
+                <span className="text-text-secondary">Lãi {100 - costPct}%</span>
+            </div>
+        </div>
     )
 }
