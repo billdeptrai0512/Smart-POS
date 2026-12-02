@@ -16,13 +16,15 @@ interface Props {
     onError?: (err: unknown) => void
     /** Có → thêm nút "Chia sẻ": gửi đúng tờ đang xem trước thành ảnh PNG (vd. gửi Zalo). Giá trị = tên file. */
     shareName?: string
+    /** false → bỏ vạch kẻ giữa tiêu đề (ngày) và nội dung — nội dung tự mở đầu bằng bảng có vạch đầu cột. */
+    headerRule?: boolean
 }
 
 // Xem trước + in 1 tờ báo cáo (Dòng tiền, Kiểm kê). Cùng hợp đồng { print, captureImage } với PrintBill để dùng lại
 // printBillJob (web: hộp in trình duyệt qua @media print #print-bill; native: chụp bitmap gửi máy in quầy).
 // Bấm lại lúc đang in đã có khoá printBusy trong printBillJob chặn ("Máy in đang bận").
 // ponytail: mượn id #print-bill của bill — trang dùng component này không mount PrintBill. Cần cả hai thì tách CSS in theo class.
-export default function PrintPreview({ title, addressName, dateLabel, children, printerIp, onClose, onError, shareName }: Props) {
+export default function PrintPreview({ title, addressName, dateLabel, children, printerIp, onClose, onError, shareName, headerRule = true }: Props) {
     const printElRef = useRef<HTMLDivElement>(null)
     // Chia sẻ: chụp sẵn tờ xem trước (đang hiện trên màn hình) ngay khi mở, để lúc bấm "Chia sẻ"
     // gọi navigator.share tức thì — Web Share cần user activation còn hiệu lực (xem lib/shareImage).
@@ -93,7 +95,7 @@ export default function PrintPreview({ title, addressName, dateLabel, children, 
                 {addressName && <div>{addressName}</div>}
                 <div>{dateLabel} · In lúc <span ref={stampRef}>{timeStringVN(new Date())}</span></div>
             </div>
-            <PrintRule />
+            {headerRule ? <PrintRule /> : <div style={{ height: 8 }} />}
             {children}
         </div>
     )

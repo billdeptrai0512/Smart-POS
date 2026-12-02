@@ -293,13 +293,14 @@ export default function InventoryReportCard({
     )
 
     // Tờ in: bảng Tên · Cuối kỳ · Lệch (chưa đếm = "—", dòng hụt in đậm), theo đúng nhóm và thứ tự trên màn hình;
+    // Chi tiết hụt cùng kiểu bảng (Tên · Hụt · Tiền). Dòng cuối mỗi bảng không kẻ vạch.
     // tiền hụt gom xuống cuối, nhiều nhất trước. Dùng flex + cột rộng cố định để html2canvas (in máy quầy) chụp đúng.
-    const printRow = (ing: IngredientConfig) => {
+    const printRow = (ing: IngredientConfig, i: number, items: IngredientConfig[]) => {
         const v = inventoryInputs[ing.ingredient]
         const unit = getIngredientUnit(ing.ingredient, ing.unit, ingredientUnits)
         const haoHut = haoHutOf(ing.ingredient)
         return (
-            <PrintCols key={ing.ingredient} strong={haoHut != null && haoHut < 0}
+            <PrintCols key={ing.ingredient} last={i === items.length - 1} strong={haoHut != null && haoHut < 0}
                 name={ingredientLabel(ing.ingredient)}
                 stock={v === undefined || v === '' ? '—' : `${v} ${unit}`}
                 diff={haoHut == null ? '—' : `${haoHut > 0 ? '+' : ''}${haoHut} ${unit}`} />
@@ -310,21 +311,23 @@ export default function InventoryReportCard({
             <button type="button" onClick={() => setPrinting(true)} className={FOOT_BTN}>In kiểm kê</button>
             {printing && (
                 <PrintPreview title="Phiếu kiểm kê tồn quầy" addressName={printInfo.addressName} dateLabel={printInfo.dateLabel} printerIp={printInfo.printerIp} onClose={() => setPrinting(false)} onError={printInfo.onError}
-                    shareName={`kiem-ke ${printInfo.addressName || ''} ${printInfo.dateLabel || ''}`}>
+                    shareName={`kiem-ke ${printInfo.addressName || ''} ${printInfo.dateLabel || ''}`} headerRule={false}>
                     {(sections ?? [{ id: 'all', name: 'Tên', items: sortedList }]).map(sec => (
                         <div key={sec.id} style={{ marginBottom: 10 }}>
                             <PrintCols head name={sec.name} stock="Cuối kỳ" diff="Lệch" />
                             {sec.items.map(printRow)}
                         </div>
                     ))}
-                    <PrintRule />
                     {losses.length > 0 && (
-                        <>
-                            <div style={{ fontWeight: 700 }}>CHI TIẾT HỤT</div>
-                            {losses.map(l => <PrintRow key={l.key} label={`${l.name} (${l.qty})`}>{l.value > 0 ? `-${formatVND(Math.round(l.value))}` : '—'}</PrintRow>)}
-                            <PrintRule />
-                        </>
+                        <div style={{ marginBottom: 10 }}>
+                            <PrintCols head name="Chi tiết hụt" stock="Hụt" diff="Tiền" />
+                            {losses.map((l, i) => (
+                                <PrintCols key={l.key} last={i === losses.length - 1} name={l.name} stock={l.qty}
+                                    diff={l.value > 0 ? `-${formatVND(Math.round(l.value))}` : '—'} />
+                            ))}
+                        </div>
                     )}
+                    <PrintRule />
                     <PrintRow label="TỔNG HAO HỤT" strong>{totalLossValue > 0 ? '-' : ''}{formatVND(Math.round(totalLossValue))}</PrintRow>
                 </PrintPreview>
             )}
@@ -758,10 +761,10 @@ function TextCell({ label, text, tone = 'neutral', onClick, expanded = false, hi
 }
 
 // 1 dòng bảng trên phiếu in: Tên (co giãn) · Cuối kỳ · Lệch. head = dòng tiêu đề của nhóm.
-function PrintCols({ name, stock, diff, head, strong }: { name: string; stock: string; diff: string; head?: boolean; strong?: boolean }) {
+function PrintCols({ name, stock, diff, head, strong, last }: { name: string; stock: string; diff: string; head?: boolean; strong?: boolean; last?: boolean }) {
     const col = { flexShrink: 0, textAlign: 'right' as const, whiteSpace: 'nowrap' as const }
     return (
-        <div style={{ display: 'flex', gap: 6, padding: '2px 0', borderBottom: head ? '1px solid #000' : '1px dotted #999', fontWeight: head || strong ? 700 : 400, fontSize: head ? 11 : 12, textTransform: head ? 'uppercase' : 'none' }}>
+        <div style={{ display: 'flex', gap: 6, padding: '2px 0', borderBottom: head ? '1px solid #000' : last ? 'none' : '1px dotted #999', fontWeight: head || strong ? 700 : 400, fontSize: head ? 11 : 12, textTransform: head ? 'uppercase' : 'none' }}>
             <span style={{ flex: 1, minWidth: 0 }}>{name}</span>
             <span style={{ ...col, width: 76 }}>{stock}</span>
             <span style={{ ...col, width: 76 }}>{diff}</span>
