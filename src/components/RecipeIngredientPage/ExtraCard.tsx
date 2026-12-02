@@ -140,22 +140,18 @@ export default function ExtraCard({
                 <div className="mt-2 border-t border-border/40 pt-2">
                     <PriceRow key={extra.price} price={extra.price} canEdit={canEdit} onSave={onSavePrice} />
                     {showMargin && (
-                        <div className="px-3 max-[329px]:px-2 pt-2 grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-0.5 items-baseline text-[12px] tabular-nums">
-                            <span />
-                            <span className="text-[10.5px] uppercase text-text-dim text-right">Vốn</span>
-                            <span className="text-[10.5px] uppercase text-text-dim text-right">Lãi</span>
-
-                            <span className="text-text-secondary">Cộng thêm</span>
-                            <span className="text-right text-text-secondary">{signed(extraCost)}</span>
-                            <span className={`text-right font-bold ${extraProfit < 0 ? 'text-danger' : 'text-text'}`}>{signed(extraProfit)}</span>
-
-                            {cup && (<>
-                                <span className="text-text-secondary">
-                                    Cả ly{cup.costPct !== null && <span className={cup.costPct > COST_WARN_PCT ? 'text-warning font-bold' : 'text-text-dim'}> · vốn {cup.costPct}%</span>}
+                        <div className="mt-2 flex flex-wrap gap-1.5 text-[12px] tabular-nums">
+                            <span title={`Vốn cộng thêm ${signed(extraCost)}`} className="inline-flex items-baseline gap-1 px-2 py-1 rounded-lg bg-surface-light">
+                                <span className="text-text-secondary">Lãi thêm</span>
+                                <span className={`font-bold ${extraProfit < 0 ? 'text-danger' : 'text-text'}`}>{signed(extraProfit)}</span>
+                            </span>
+                            {cup && (
+                                <span className="inline-flex items-baseline gap-1 px-2 py-1 rounded-lg bg-surface-light">
+                                    <span className="text-text-secondary">Cả ly</span>
+                                    <span className={`font-bold ${cup.profit < 0 ? 'text-danger' : 'text-success'}`}>{formatVND(cup.profit)}</span>
+                                    {cup.costPct !== null && <span className={cup.costPct > COST_WARN_PCT ? 'text-warning font-bold' : 'text-text-dim'}>· vốn {cup.costPct}%</span>}
                                 </span>
-                                <span className="text-right text-text-secondary">{formatVND(Math.round(baseCost! + extraCost))}</span>
-                                <span className={`text-right font-bold ${cup.profit < 0 ? 'text-danger' : 'text-success'}`}>{formatVND(cup.profit)}</span>
-                            </>)}
+                            )}
                         </div>
                     )}
                 </div>
