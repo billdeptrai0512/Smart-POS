@@ -33,7 +33,7 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 - [x] In báo cáo dòng tiền cuối ca (xem trước rồi in)
 - [x] Chia sẻ báo cáo: nút "Chia sẻ" cuối tab Dòng tiền → ảnh PNG 1080px (doanh thu, số ly, tiền mặt/CK, thực chi, thực nhận, top 5 món; không có lợi nhuận) → bảng chia sẻ của máy để gửi Zalo (`ShareReportModal`, `lib/shareImage.ts`). Web/PWA + iOS dùng Web Share API, không hỗ trợ thì tải ảnh về; app Android chưa có (ẩn nút, chờ plugin `@capacitor/share`)
 - [ ] Nút chia sẻ báo cáo nhanh (screenshot → Zalo)
-- [ ] Phân tích menu: Star / Plow / Puzzle / Dog (Menu Engineering) — đợt 1 (lãi/ly ở chi tiết món) xong, thẻ phân tích ở `/report` chưa làm
+- [ ] Phân tích menu: Star / Plow / Puzzle / Dog (Menu Engineering) — đợt 1 (lãi ở chi tiết món / tùy chọn / topping) xong, đợt 2–3 chưa làm (xem Roadmap)
 
 ### Tồn kho (`/inventory`)
 - [x] Trang Kiểm kê và Nguyên liệu tách riêng; in phiếu kiểm kê tồn quầy
@@ -91,7 +91,15 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 ### Trung hạn
 - [ ] **Daily target + KPI**: Chủ đặt mục tiêu ly / doanh thu ngày. Hiển thị tiến độ trên POS. Đồng bộ với 2 lớp kiểm soát (tiền khớp + nguyên liệu khớp) để tính KPI ca thực tế.
 - [ ] **Push notification**: Cảnh báo tồn kho thấp, doanh thu đạt mục tiêu
-- [ ] **Menu Engineering**: phân loại món Star / Plow / Puzzle / Dog. Đợt 1 (lãi/ly ở `/category`) đã xong; đợt 2 = thẻ "Hiệu quả thực đơn" ở `/report` (tính trên client, không đổi schema)
+- [ ] **Menu Engineering**: phân loại món Star / Plow / Puzzle / Dog. Phân tích đầy đủ: [Claude Doc](https://claude.ai/artifact/EaK7gs33sBdkwCPZ9CXeYp).
+  - [x] Đợt 1 (2026-12-02) — lãi ở `/category`, chỉ hiển thị, không đổi cách tính giá vốn (`src/utils/margin.ts`, `COST_WARN_PCT = 40`):
+    - Chi tiết món: nút "+ Thêm nguyên liệu" lên đầu; thẻ Giá bán · Giá vốn · Lãi mỗi ly + thanh tỉ lệ vốn/lãi, cảnh báo vốn > 40%, NVL chưa có giá nhập
+    - Tùy chọn thêm: 3 chip Lãi thêm · Lãi cả ly · Vốn % (vàng khi > 40%); nhãn "Tốn vốn" khi miễn phí mà tốn NVL
+    - Topping: thẻ Giá cộng thêm · Giá vốn · Lãi mỗi phần (từ nguồn tồn kho)
+    - Thẻ món ở danh sách giữ gọn như menu bán hàng (không hiện lãi)
+  - [ ] Đợt 2 — thẻ "Hiệu quả thực đơn": xếp 4 nhóm Món chủ lực / Bán chạy lãi mỏng / Lãi cao ít bán / Nên bỏ theo số ly bán 7–30 ngày, chia theo nhóm menu (divider). Tính trên client, **không đổi schema** (Bill chốt: hiếm đổi giá → chia `orders.total` theo tỉ lệ giá hiện tại). Sửa luôn `productStats` thiếu tiền topping + chưa trừ giảm giá. *Chưa chốt: đặt ở `/report` hay `/category` (đề xuất `/report`).*
+  - [ ] Đợt 3 — bảng tùy chọn thêm theo tỉ lệ khách chọn × lãi mỗi lần; góc nguyên liệu (NVL chiếm nhiều vốn nhất, tăng giá 10% thì món nào rớt, NVL chỉ phục vụ món Nên bỏ)
+  - [ ] Tuỳ chọn — lưu `order_items.unit_price` nếu sau này hay đổi giá
 
 ### Đã xong từ roadmap cũ
 - [x] Cải thiện /addresses: KPI trên card địa điểm
