@@ -7,7 +7,8 @@ interface Props {
     price: number
     cost: number
     canEdit?: boolean
-    onSavePrice: (v: number) => void
+    /** Không truyền = giá chỉ xem (topping sửa giá ở header). */
+    onSavePrice?: (v: number) => void
     /** Món đã có công thức chưa — chưa có thì giá vốn/lãi vô nghĩa, chỉ hiện giá bán. */
     hasRecipe: boolean
     /** Khoá NVL có lượng dương mà giá vốn 0 (chưa Nhập kho). */
@@ -38,8 +39,8 @@ export default function PriceMarginCard({
                     <span className={LABEL}>{priceLabel}</span>
                     <InlineEditor
                         value={price}
-                        canEdit={canEdit}
-                        onSave={onSavePrice}
+                        canEdit={canEdit && !!onSavePrice}
+                        onSave={v => onSavePrice?.(v)}
                         type="number"
                         renderDisplay={(v: number) => <span className={`${VALUE} text-success`}>{formatVND(v)}</span>}
                         inputWidthClassName="w-[88px]"
@@ -71,7 +72,7 @@ export default function PriceMarginCard({
 }
 
 /** Thanh vốn | lãi trên giá bán: phần đậm là vốn (vàng khi > COST_WARN_PCT), phần nhạt còn lại là lãi. */
-export function CostBar({ costPct }: { costPct: number }) {
+function CostBar({ costPct }: { costPct: number }) {
     const high = costPct > COST_WARN_PCT
     const w = Math.min(Math.max(costPct, 0), 100)
     return (

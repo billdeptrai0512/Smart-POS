@@ -320,6 +320,7 @@ export default function RecipeIngredientPage() {
 
     if (td.topping) {
         const topping = td.topping
+        const srcCost = td.source ? td.source.amount * (ingredientCosts[td.source.ingredient] || 0) : 0
         return (
             <div className="flex flex-col h-full max-w-lg lg:max-w-4xl mx-auto bg-bg relative">
                 <Toast toast={toast} />
@@ -347,22 +348,15 @@ export default function RecipeIngredientPage() {
                         canEdit={canEdit}
                         onSave={td.saveSource}
                     />}
-                    {toppingTab === 'detail' && !isGuest && (() => {
-                        const src = td.source
-                        const srcCost = src ? src.amount * (ingredientCosts[src.ingredient] || 0) : 0
-                        return (
-                            <PriceMarginCard
-                                price={topping.price}
-                                cost={srcCost}
-                                onSavePrice={td.savePrice}
-                                hasRecipe={!!src}
-                                missingCost={src ? ingredientsMissingCost([src], ingredientCosts) : []}
-                                priceLabel="Giá cộng thêm"
-                                profitLabel="Lãi mỗi phần"
-                                emptyHint="Chọn nguồn tồn kho ở trên để tính giá vốn và lãi mỗi phần."
-                            />
-                        )
-                    })()}
+                    {toppingTab === 'detail' && !isGuest && <PriceMarginCard
+                        price={topping.price}
+                        cost={srcCost}
+                        hasRecipe={!!td.source}
+                        missingCost={td.source ? ingredientsMissingCost([td.source], ingredientCosts) : []}
+                        priceLabel="Giá cộng thêm"
+                        profitLabel="Lãi mỗi phần"
+                        emptyHint="Chọn nguồn tồn kho ở trên để tính giá vốn và lãi mỗi phần."
+                    />}
                     {toppingTab === 'links' && <ProductLinksSection links={td.links} products={products} canEdit={canEdit} saving={saving} onSave={td.saveLinks} />}
                 </main>
                 {saving && (

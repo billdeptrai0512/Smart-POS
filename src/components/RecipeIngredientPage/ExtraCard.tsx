@@ -141,12 +141,12 @@ export default function ExtraCard({
                     <PriceRow key={extra.price} price={extra.price} canEdit={canEdit} onSave={onSavePrice} />
                     {showMargin && (
                         <div className="mt-2 flex flex-wrap gap-1.5 text-[12px] tabular-nums">
-                            <span title={`Vốn cộng thêm ${signed(extraCost)}`} className="inline-flex items-baseline gap-1 px-2 py-1 rounded-lg bg-surface-light">
+                            <span title={`Vốn cộng thêm ${signed(extraCost)}`} className={`${CHIP} bg-surface-light`}>
                                 <span className="text-text-secondary">Lãi thêm</span>
                                 <span className={`font-bold ${extraProfit < 0 ? 'text-danger' : 'text-text'}`}>{signed(extraProfit)}</span>
                             </span>
                             {cup && (
-                                <span title="Khách mua 1 ly có chọn tùy chọn này thì quán lời bao nhiêu (giá ly + giá tùy chọn − toàn bộ vốn)" className="inline-flex items-baseline gap-1 px-2 py-1 rounded-lg bg-surface-light">
+                                <span title="Khách mua 1 ly có chọn tùy chọn này thì quán lời bao nhiêu (giá ly + giá tùy chọn − toàn bộ vốn)" className={`${CHIP} bg-surface-light`}>
                                     <span className="text-text-secondary">Lãi cả ly</span>
                                     <span className={`font-bold ${cup.profit < 0 ? 'text-danger' : 'text-success'}`}>{formatVND(cup.profit)}</span>
                                 </span>
@@ -154,7 +154,7 @@ export default function ExtraCard({
                             {cup && cup.costPct !== null && (
                                 <span
                                     title={`Vốn chiếm ${cup.costPct}% giá bán cả ly${cup.costPct > COST_WARN_PCT ? ` (trên ${COST_WARN_PCT}%)` : ''}`}
-                                    className={`inline-flex items-baseline gap-1 px-2 py-1 rounded-lg ${cup.costPct > COST_WARN_PCT ? 'bg-warning/10 text-warning font-bold' : 'bg-surface-light text-text-secondary'}`}
+                                    className={`${CHIP} ${cup.costPct > COST_WARN_PCT ? 'bg-warning/10 text-warning font-bold' : 'bg-surface-light text-text-secondary'}`}
                                 >
                                     Vốn {cup.costPct}%
                                 </span>
@@ -179,6 +179,8 @@ export default function ExtraCard({
         </div>
     )
 }
+
+const CHIP = 'inline-flex items-baseline gap-1 px-2 py-1 rounded-lg'
 
 // "+2.988đ" / "−900đ" — số cộng/trừ vào ly gốc.
 const signed = (n: number) => `${n < 0 ? '−' : '+'}${formatVND(Math.abs(Math.round(n)))}`
