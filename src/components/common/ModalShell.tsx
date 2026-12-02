@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { X, Loader, type LucideIcon } from 'lucide-react'
+import { X, Loader, ChevronLeft, type LucideIcon } from 'lucide-react'
 import { useVisualViewportBox } from '../../hooks/useVisualViewportBox'
 
 // Shared overlay shell behind every bottom-sheet / centered-dialog modal in the
@@ -49,6 +49,9 @@ export function Dialog({ onClose, zIndexClass = 'z-50', className = '', panelCla
 // tách 1 lần thay vì mỗi modal tự khai lại chuỗi class.
 // panelClassName chuẩn của BottomSheet kiểu form (tạo/sửa nhanh). Cần thêm max-h/overflow thì nối chuỗi.
 export const SHEET_PANEL = 'w-full max-w-lg bg-surface rounded-t-[24px] border-t border-border/60 shadow-2xl p-5 pb-8 flex flex-col gap-4 animate-slide-up'
+// Khung chung của menu ⋮ địa chỉ và mọi trang con của nó (đổi tên, máy in…) — cùng 1 khung để
+// chuyển qua lại trông như 1 modal, không nhảy kích thước.
+export const ACTION_PANEL = 'w-full max-w-sm mx-4 my-4 bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden max-h-[calc(100dvh-2rem)] flex flex-col'
 export const MODAL_PANEL = 'w-full max-w-md mx-4 max-h-[85dvh] flex flex-col bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden'
 
 // Khuôn nút chip tròn (trạng thái ra món, nút hành động nhỏ trên mỗi đợt/đơn) — dùng ở
@@ -84,13 +87,19 @@ interface ModalHeaderProps {
     subtitleClassName?: string
     onClose?: () => void // bỏ qua được khi hideClose
     hideClose?: boolean
+    onBack?: () => void // có → nút ‹ bên trái (trang con quay về menu cha); ẩn cùng hideClose
     className?: string
 }
 
-export function ModalHeader({ icon: Icon, iconColorClass = 'text-primary', iconBgClass = 'bg-primary/10', title, subtitle, subtitleClassName = '', onClose, hideClose = false, className = '' }: ModalHeaderProps) {
+export function ModalHeader({ icon: Icon, iconColorClass = 'text-primary', iconBgClass = 'bg-primary/10', title, subtitle, subtitleClassName = '', onClose, hideClose = false, onBack, className = '' }: ModalHeaderProps) {
     return (
         <div className={`flex items-center justify-between px-5 pt-5 pb-4 border-b border-border/40 ${className}`}>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+                {onBack && !hideClose && (
+                    <button type="button" onClick={onBack} aria-label="Quay lại" className="-ml-2 p-1.5 text-text-secondary hover:text-text transition-colors rounded-lg hover:bg-surface-light shrink-0">
+                        <ChevronLeft size={18} />
+                    </button>
+                )}
                 {Icon && (
                     <div className={`w-8 h-8 rounded-[10px] ${iconBgClass} flex items-center justify-center`}>
                         <Icon size={15} className={iconColorClass} />

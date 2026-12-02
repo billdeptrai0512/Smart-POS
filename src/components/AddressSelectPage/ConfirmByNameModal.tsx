@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { Dialog, ModalHeader, ModalActions } from '../common/ModalShell'
+import { Dialog, ModalHeader, ModalActions, ACTION_PANEL } from '../common/ModalShell'
 import { errorMessage } from '../../utils/errorMessage'
 import FloatingLabelInput from '../common/FloatingLabelInput'
 
@@ -46,10 +46,10 @@ export default function ConfirmByNameModal({
     return (
         <Dialog
             onClose={() => { if (!busy) onClose() }}
-            panelClassName="w-full max-w-sm mx-4 bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden"
+            panelClassName={ACTION_PANEL}
         >
-            <ModalHeader icon={icon} iconColorClass="text-danger" iconBgClass="bg-danger/10" title={title} onClose={onClose} hideClose={busy} />
-            <div className="p-5 flex flex-col gap-4">
+            <ModalHeader icon={icon} iconColorClass="text-danger" iconBgClass="bg-danger/10" title={title} onBack={onCancel} onClose={onClose} hideClose={busy} />
+            <div className="p-5 flex flex-col gap-4 overflow-y-auto">
                 {description}
                 {warning}
                 <div>

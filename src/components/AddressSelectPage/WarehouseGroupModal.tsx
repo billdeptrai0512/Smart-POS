@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Warehouse, X, Pencil, Trash2, Loader } from 'lucide-react'
-import { Dialog, ModalHeader } from '../common/ModalShell'
+import { Dialog, ModalHeader, ACTION_PANEL } from '../common/ModalShell'
 import type { Address, UUID, WarehouseGroup } from '../../types/domain'
 import { errorMessage } from '../../utils/errorMessage'
 
@@ -14,6 +14,7 @@ interface Props {
     onSetAddressGroup: (addressId: UUID, groupId: UUID | null) => Promise<unknown>
     onSetGroupHub: (groupId: UUID, addressId: UUID | null) => Promise<unknown>
     onClose: () => void
+    onBack: () => void
 }
 
 // Modal kho tổng chung — chọn/tạo nhóm để dùng chung kho tổng với địa chỉ khác.
@@ -22,7 +23,7 @@ interface Props {
 export default function WarehouseGroupModal({
     addr, addresses, warehouseGroups,
     onCreateWarehouseGroup, onRenameWarehouseGroup, onRemoveWarehouseGroup, onSetAddressGroup, onSetGroupHub,
-    onClose,
+    onClose, onBack,
 }: Props) {
     const [busy, setBusy] = useState(false)
     const [groupError, setGroupError] = useState('')
@@ -71,9 +72,9 @@ export default function WarehouseGroupModal({
     return (
         <Dialog
             onClose={() => { if (!busy) onClose() }}
-            panelClassName="w-full max-w-sm mx-4 my-4 bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden max-h-[calc(100dvh-2rem)] flex flex-col"
+            panelClassName={ACTION_PANEL}
         >
-            <ModalHeader icon={Warehouse} iconColorClass="text-warning" iconBgClass="bg-warning/10" title="Kho tổng chung" onClose={onClose} className="shrink-0" />
+            <ModalHeader icon={Warehouse} iconColorClass="text-warning" iconBgClass="bg-warning/10" title="Kho tổng chung" onBack={onBack} onClose={onClose} hideClose={busy} className="shrink-0" />
             <div className="p-5 flex flex-col gap-2.5 overflow-y-auto">
                 <p className="text-text-secondary text-xs leading-relaxed mb-1">
                     Gộp <span className="font-bold text-text">{addr.name}</span> vào 1 nhóm để dùng chung kho tổng —

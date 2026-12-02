@@ -198,7 +198,6 @@ export default function AddressSelectPage() {
     }
 
     const handleSelect = (addr: Address, rowsOverride?: Row[]) => enter(addr, '/pos', undefined, rowsOverride)
-    const handleNavigate = (addr: Address, path: string) => enter(addr, path, { from: '/addresses' })
 
     async function handleCreate() {
         if (!newAddressName.trim()) return
@@ -296,7 +295,6 @@ export default function AddressSelectPage() {
                         error={error}
                         setError={setError}
                         onSelect={handleSelect}
-                        onNavigate={handleNavigate}
                         onRename={renameAddress}
                         onSetPrinters={setPrinters}
                         onRemove={removeAddress}

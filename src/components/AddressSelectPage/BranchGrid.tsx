@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
-    Pencil, Trash2, ClipboardCopy, MoreVertical, X,
+    Pencil, Trash2, ClipboardCopy, MoreVertical,
     Coffee, FileText, ChevronRight, Eraser,
     Warehouse, Printer, Plus, Search,
 } from 'lucide-react'
@@ -11,19 +11,33 @@ import Delta from '../common/Delta'
 import { deltaPct } from '../../utils/deltaPct'
 import { normalizeSearchText } from '../../utils/ingredients'
 import { wipeAddressSalesData } from '../../services/adminService'
-import ActionPill from '../common/ActionPill'
+import { PILL_TONES } from '../../constants/navStyles'
 import SubscriptionBadge from './SubscriptionBadge'
 import BackupModal from './BackupModal'
 import RenameAddressModal from './RenameAddressModal'
 import PrinterIpModal from './PrinterIpModal'
 import WarehouseGroupModal from './WarehouseGroupModal'
 import ConfirmByNameModal from './ConfirmByNameModal'
-import { Dialog } from '../common/ModalShell'
-import { NAV_SECTIONS } from '../../constants/navSections'
+import { Dialog, ModalHeader, ACTION_PANEL } from '../common/ModalShell'
 import type { Address, Row, UUID, WarehouseGroup } from '../../types/domain'
 
 const isManagerRole = (role?: string) => (role === 'manager' || role === 'co-manager') ? 1 : 0
 
+
+// Một dòng trong modal thao tác: icon tròn (giữ màu tone như pill cũ) + nhãn + gợi ý phụ + ›.
+function ActionRow({ icon, label, tone = 'primary', hint, onClick }: { icon: ReactNode; label: string; tone?: string; hint?: string; onClick: () => void }) {
+    return (
+        <button
+            onClick={onClick}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-[12px] hover:bg-surface-light active:bg-border/30 transition-colors text-left"
+        >
+            <span className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${PILL_TONES[tone]}`}>{icon}</span>
+            <span className={`flex-1 min-w-0 truncate text-sm font-semibold ${tone === 'danger' ? 'text-danger' : 'text-text'}`}>{label}</span>
+            {hint && <span className="text-xs text-text-secondary shrink-0">{hint}</span>}
+            <ChevronRight size={16} className="text-text-dim shrink-0" />
+        </button>
+    )
+}
 
 type SubModal = { type: 'rename' | 'printers' | 'delete' | 'backup' | 'wipe' | 'group'; addressId: UUID }
 
@@ -45,7 +59,6 @@ interface Props {
     error?: string
     setError: (message: string) => void
     onSelect: (addr: Address) => void
-    onNavigate: (addr: Address, path: string) => void
     onRename: (addressId: UUID, name: string) => Promise<unknown>
     onRemove: (addressId: UUID) => Promise<unknown>
     onDefaultTemplate?: () => void
@@ -62,7 +75,7 @@ interface Props {
 export default function BranchGrid({
     addresses, fetchError, cupsMap, revenueMap, prevCupsMap = {}, prevRevenueMap = {}, actualTotals = { today: {}, prev: {} }, sessionsMap, subscriptionRowsMap = {}, subscriptionLoading, statsLoading,
     isStaff, isAdmin, error, setError,
-    onSelect, onNavigate,
+    onSelect,
     onRename, onRemove, onDefaultTemplate, onCreate, onSetPrinters,
     warehouseGroups = [], onCreateWarehouseGroup, onRenameWarehouseGroup, onRemoveWarehouseGroup, onSetAddressGroup, onSetGroupHub,
 }: Props) {
@@ -77,12 +90,6 @@ export default function BranchGrid({
     const [subModal, setSubModal] = useState<SubModal | null>(null)
     const closeSubModal = () => setSubModal(null)
     const [expandedActionsId, setExpandedActionsId] = useState<UUID | null>(null) // which card has the 3-action menu open
-    const [actionsScrollFade, setActionsScrollFade] = useState(false) // còn nội dung bên dưới trong modal thao tác?
-
-    function checkActionsScrollFade(el: HTMLElement | null) {
-        if (!el) return
-        setActionsScrollFade(el.scrollHeight - el.scrollTop - el.clientHeight > 4)
-    }
 
     // Đóng chỉ sub-modal, quay lại modal thao tác phía sau (nút "Hủy" trong form).
     const cancelSubModal = () => { closeSubModal(); setError('') }
@@ -100,16 +107,16 @@ export default function BranchGrid({
                         value={search}
                         onChange={e => setSearch(e.target.value)}
                         aria-label="Tìm địa chỉ"
-                        className={`w-full h-11 pl-9 rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 ${onCreate ? 'pr-12' : 'pr-3'}`}
+                        className={`w-full h-11 pl-9 rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 ${onCreate ? 'pr-14' : 'pr-3'}`}
                     />
                     {onCreate && (
                         <button
                             type="button"
                             onClick={onCreate}
                             aria-label="Tạo địa chỉ"
-                            className="absolute right-1 top-1 bottom-1 w-9 flex items-center justify-center rounded-[8px] bg-primary text-bg active:scale-95 transition-all"
+                            className="absolute right-0.5 top-0.5 bottom-0.5 w-11 flex items-center justify-center rounded-[8px] bg-primary text-bg active:scale-95 transition-all"
                         >
-                            <Plus size={18} />
+                            <Plus size={22} />
                         </button>
                     )}
                 </div>
@@ -138,6 +145,8 @@ export default function BranchGrid({
                     // Once cupsMap has any value (incl. 0), keep rendering it
                     // during background refreshes (visibilitychange refetch).
                     const hasStats = cupsMap[addr.id] !== undefined
+                    const hasPrinter = !!(addr.counter_printer_ip || addr.kitchen_printer_ip)
+                    const openSub = (type: SubModal['type']) => { setSubModal({ type, addressId: addr.id }); setError('') }
 
                     return (
                         <div
@@ -226,98 +235,24 @@ export default function BranchGrid({
                                 />
                             </div>
 
-                            {/* Modal thao tác — Lối tắt (pill grid, điều hướng) tách riêng khỏi Quản lý (list, sửa/xoá địa chỉ). */}
-                            {expandedActionsId === addr.id && (
-                                <Dialog
-                                    onClose={() => setExpandedActionsId(null)}
-                                    panelClassName="w-full max-w-sm mx-4 my-4 bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden max-h-[calc(100dvh-2rem)] flex flex-col"
-                                >
-                                    <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-border/40 shrink-0">
-                                        <p className="text-text font-black text-sm leading-none truncate pr-2">{addr.name}</p>
-                                        <button
-                                            onClick={() => setExpandedActionsId(null)}
-                                            aria-label="Đóng"
-                                            className="w-8 h-8 flex items-center justify-center rounded-full bg-surface-light border border-border/60 text-text-secondary hover:text-text transition-all shrink-0"
-                                        >
-                                            <X size={16} />
-                                        </button>
+                            {/* Menu quản lý. Mở 1 mục → menu ẩn, mục con thay chỗ trong cùng khung (ACTION_PANEL),
+                                nút ‹ ở header mục con quay về đây. */}
+                            {expandedActionsId === addr.id && !subModal && (
+                                <Dialog onClose={() => setExpandedActionsId(null)} panelClassName={ACTION_PANEL}>
+                                    <ModalHeader title={addr.name} onClose={() => setExpandedActionsId(null)} className="shrink-0" />
+                                    {/* Danh sách dọc; thao tác nguy hiểm tách xuống cuối sau vạch ngăn, tránh bấm nhầm. */}
+                                    <div className="overflow-y-auto p-2">
+                                        <ActionRow icon={<Pencil size={16} />} label="Đổi tên" onClick={() => openSub('rename')} />
+                                        <ActionRow icon={<Warehouse size={16} />} label="Kho chung" tone="warning" onClick={() => openSub('group')} />
+                                        <ActionRow icon={<ClipboardCopy size={16} />} label="Nhân bản" onClick={() => openSub('backup')} />
+                                        {/* Chỉ dùng cho app native (Capacitor) — máy in ESC/POS qua mạng, xem
+                                            escposBitmap.ts. Web bỏ qua, vẫn window.print() như cũ. */}
+                                        <ActionRow icon={<Printer size={16} />} label="Máy in" tone={hasPrinter ? 'success' : 'primary'}
+                                            hint={hasPrinter ? 'Đã cài' : undefined} onClick={() => openSub('printers')} />
+                                        <div className="my-2 mx-3 border-t border-border/40" />
+                                        {isAdmin && <ActionRow icon={<Eraser size={16} />} label="Reset dữ liệu" tone="danger" onClick={() => openSub('wipe')} />}
+                                        <ActionRow icon={<Trash2 size={16} />} label="Xóa địa chỉ" tone="danger" onClick={() => openSub('delete')} />
                                     </div>
-                                    <div
-                                        className="overflow-y-auto px-3 pt-3 pb-5 flex flex-col gap-4"
-                                        ref={checkActionsScrollFade}
-                                        onScroll={(e) => checkActionsScrollFade(e.currentTarget)}
-                                    >
-                                        {/* Lối tắt = cùng danh sách trang với menu "Điều hướng" (NAV_SECTIONS), bỏ mục không gắn với 1 địa chỉ (Địa chỉ, Nhân viên). */}
-                                        {NAV_SECTIONS.map(sec => {
-                                            const items = sec.items.filter(i => i.route !== '/addresses')
-                                            return items.length > 0 && (
-                                                <div key={sec.title}>
-                                                    {sec.title && <p className="px-1 pb-2 text-[10px] font-black uppercase tracking-wider text-text-secondary">{sec.title}</p>}
-                                                    <div className="grid grid-cols-2 gap-2">
-                                                        {items.map(i => (
-                                                            <ActionPill
-                                                                key={i.label}
-                                                                icon={<i.icon size={16} />}
-                                                                label={i.label}
-                                                                tone={i.tone}
-                                                                wide={i.wide || items.length === 1} // mục lẻ (Tạo đơn khi bỏ Địa chỉ) giãn hết hàng, khỏi chừa ô trống
-                                                                onClick={() => { onNavigate(addr, i.route); setExpandedActionsId(null) }}
-                                                            />
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            )
-                                        })}
-
-                                        <div>
-                                            <p className="px-1 pb-2 text-[10px] font-black uppercase tracking-wider text-text-secondary">Quản lý</p>
-                                            <div className="grid grid-cols-2 gap-2">
-                                                <ActionPill
-                                                    icon={<Warehouse size={16} />}
-                                                    label="Kho chung"
-                                                    tone="warning"
-                                                    onClick={() => setSubModal({ type: 'group', addressId: addr.id })}
-                                                />
-                                                <ActionPill
-                                                    icon={<ClipboardCopy size={16} />}
-                                                    label="Nhân bản"
-                                                    tone="primary"
-                                                    onClick={() => setSubModal({ type: 'backup', addressId: addr.id })}
-                                                />
-                                                <ActionPill
-                                                    icon={<Pencil size={16} />}
-                                                    label="Đổi tên"
-                                                    tone="primary"
-                                                    onClick={() => { setSubModal({ type: 'rename', addressId: addr.id }); setError('') }}
-                                                />
-                                                {/* Chỉ dùng cho app native (Capacitor) — máy in ESC/POS qua mạng, xem
-                                                    escposBitmap.ts. Web bỏ qua, vẫn window.print() như cũ. */}
-                                                <ActionPill
-                                                    icon={<Printer size={16} />}
-                                                    label="Máy in"
-                                                    tone={addr.counter_printer_ip || addr.kitchen_printer_ip ? 'success' : 'primary'}
-                                                    onClick={() => { setSubModal({ type: 'printers', addressId: addr.id }); setError('') }}
-                                                />
-                                                {isAdmin && (
-                                                    <ActionPill
-                                                        icon={<Eraser size={16} />}
-                                                        label="Reset dữ liệu"
-                                                        tone="danger"
-                                                        onClick={() => { setSubModal({ type: 'wipe', addressId: addr.id }); setError('') }}
-                                                    />
-                                                )}
-                                                <ActionPill
-                                                    icon={<Trash2 size={16} />}
-                                                    label="Xóa địa chỉ"
-                                                    tone="danger"
-                                                    onClick={() => { setSubModal({ type: 'delete', addressId: addr.id }); setError('') }}
-                                                />
-                                            </div>
-                                        </div>
-                                    </div>
-                                    {actionsScrollFade && (
-                                        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-t from-surface to-transparent" />
-                                    )}
                                 </Dialog>
                             )}
 
@@ -354,6 +289,7 @@ export default function BranchGrid({
                                     onSetAddressGroup={onSetAddressGroup}
                                     onSetGroupHub={onSetGroupHub}
                                     onClose={closeAll}
+                                    onBack={cancelSubModal}
                                 />
                             )}
 
@@ -362,7 +298,7 @@ export default function BranchGrid({
                                 <BackupModal
                                     sourceAddress={addr}
                                     onClose={closeAll}
-                                    onBack={closeSubModal}
+                                    onBack={cancelSubModal}
                                 />
                             )}
 

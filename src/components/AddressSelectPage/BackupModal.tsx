@@ -2,7 +2,7 @@ import { useState, useRef } from 'react'
 import { ClipboardCopy, Check, ChevronRight, Loader, Share2, Copy } from 'lucide-react'
 import { cloneAddressConfig, createAddressShareCode } from '../../services/backupService'
 import { useAddress } from '../../contexts/AddressContext'
-import { Dialog, ModalHeader } from '../common/ModalShell'
+import { Dialog, ModalHeader, ACTION_PANEL } from '../common/ModalShell'
 import SegmentedControl from '../common/SegmentedControl'
 import { copyText } from '../../utils/clipboard'
 import type { Address } from '../../types/domain'
@@ -125,12 +125,13 @@ export default function BackupModal({ sourceAddress, onClose, onBack }: { source
     return (
         <Dialog
             onClose={!loading ? onClose : undefined}
-            panelClassName="w-full max-w-lg mx-4 mb-4 bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden"
+            panelClassName={ACTION_PANEL}
         >
                 <ModalHeader
                     icon={ClipboardCopy}
                     title="Nhân bản cấu hình"
                     subtitle={<>Nguồn: <span className="text-primary font-bold">{sourceAddress.name}</span></>}
+                    onBack={done ? undefined : onBack}
                     onClose={onClose}
                     hideClose={loading}
                 />
@@ -153,7 +154,7 @@ export default function BackupModal({ sourceAddress, onClose, onBack }: { source
                         </button>
                     </div>
                 ) : (
-                    <div className="px-5 py-4 space-y-4">
+                    <div className="px-5 py-4 space-y-4 overflow-y-auto">
                         {/* ── Tabs (ẩn khi đang chạy) ── */}
                         {!loading && (
                             <SegmentedControl

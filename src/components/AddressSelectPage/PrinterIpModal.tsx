@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Printer } from 'lucide-react'
-import { Dialog, ModalHeader, ModalActions } from '../common/ModalShell'
+import { Dialog, ModalHeader, ModalActions, ACTION_PANEL } from '../common/ModalShell'
 import type { Address, UUID } from '../../types/domain'
 import { errorMessage } from '../../utils/errorMessage'
 
@@ -49,11 +49,11 @@ export default function PrinterIpModal({ addr, onSetPrinters, onCancel, onClose,
     return (
         <Dialog
             onClose={() => { if (!savingPrinters) onClose() }}
-            panelClassName="w-full max-w-sm mx-4 bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden"
+            panelClassName={ACTION_PANEL}
         >
-            <form onSubmit={handleSubmit}>
-                <ModalHeader icon={Printer} title="Máy in (app native)" onClose={onClose} hideClose={savingPrinters} />
-                <div className="p-5 flex flex-col gap-4">
+            <form onSubmit={handleSubmit} className="flex flex-col min-h-0">
+                <ModalHeader icon={Printer} title="Máy in (app native)" onBack={onCancel} onClose={onClose} hideClose={savingPrinters} />
+                <div className="p-5 flex flex-col gap-4 overflow-y-auto">
                     <p className="text-text-secondary text-xs font-medium -mt-1">
                         Nhập IP máy in mạng, hoặc bấm USB nếu máy in cắm dây thẳng vào tablet. Để trống nếu chưa có máy in — app sẽ dùng hộp in của trình duyệt như bình thường.
                     </p>

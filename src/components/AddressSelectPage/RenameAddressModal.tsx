@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Pencil } from 'lucide-react'
-import { Dialog, ModalHeader, ModalActions } from '../common/ModalShell'
+import { Dialog, ModalHeader, ModalActions, ACTION_PANEL } from '../common/ModalShell'
 import type { Address, UUID } from '../../types/domain'
 import { errorMessage } from '../../utils/errorMessage'
 
@@ -41,10 +41,10 @@ export default function RenameAddressModal({ addr, onRename, onCancel, onClose, 
     return (
         <Dialog
             onClose={() => { if (!renaming) onClose() }}
-            panelClassName="w-full max-w-sm mx-4 bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden"
+            panelClassName={ACTION_PANEL}
         >
-            <form onSubmit={handleSubmit}>
-                <ModalHeader icon={Pencil} title="Đổi tên địa chỉ" onClose={onClose} hideClose={renaming} />
+            <form onSubmit={handleSubmit} className="flex flex-col min-h-0">
+                <ModalHeader icon={Pencil} title="Đổi tên địa chỉ" onBack={onCancel} onClose={onClose} hideClose={renaming} />
                 <div className="p-5 flex flex-col gap-4">
                     <input
                         type="text"
