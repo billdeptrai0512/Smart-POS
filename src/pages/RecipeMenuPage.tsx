@@ -30,6 +30,7 @@ import { goToMenuStep } from '../utils/menuSequence'
 import { idsWithProductIn } from '../utils/categoryOrder'
 import type { Row } from '../types/domain'
 import { groupRecipesByProduct } from '../utils/inventory'
+import { ingredientsMissingCost } from '../utils/margin'
 
 // ponytail: kéo theo xlsx (~430 kB) — chỉ tải khi bấm "Nhập Excel", không phải lúc mở /category.
 const ExcelImportModal = lazy(() => import('../components/RecipeMenuPage/ExcelImportModal'))
@@ -268,6 +269,7 @@ export default function RecipeMenuPage() {
         product: p,
         prodRecipes: recipesByProduct.get(p.id) || [],
         cost: costByProduct.get(p.id) || 0,
+        missingCost: ingredientsMissingCost(recipesByProduct.get(p.id) || [], ingredientCosts).length,
         ingredientUnits,
     })
 
@@ -431,6 +433,7 @@ export default function RecipeMenuPage() {
                                 product={t}
                                 prodRecipes={toppingRows(t) as never}
                                 cost={toppingRows(t).reduce((sum, r) => sum + r.amount * (ingredientCosts[r.ingredient] || 0), 0)}
+                                missingCost={ingredientsMissingCost(toppingRows(t) as never, ingredientCosts).length}
                                 ingredientUnits={ingredientUnits}
                                 priceLabel="Giá cộng thêm"
                                 onClick={() => { rememberList(); navigate(`/category/recipes/${t.id}`, { state: location.state }) }}

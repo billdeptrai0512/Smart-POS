@@ -7,6 +7,7 @@ import { getIngredientUnit } from '../../utils/ingredients'
 import InlineEditor from './InlineEditor'
 import { SignedBox, SIGNED_INPUT_CLASS } from './SignedMoneyInput'
 import FastIngredientFill, { type CustomIngredient } from './FastIngredientFill'
+import { useAuth } from '../../contexts/AuthContext'
 
 interface Props {
     extra: CartExtra
@@ -24,16 +25,28 @@ interface Props {
     baseAmounts?: Record<string, number>
     /** Tay nắm kéo-thả sắp xếp, đặt bên trái tiêu đề. */
     handle?: ReactNode
+    /** Giá vốn / đơn vị NVL — để hiện vốn và lãi cộng thêm. Thiếu thì không hiện. */
+    ingredientCosts?: Record<string, number>
 }
 
 export default function ExtraCard({
     extra, extraIngs, ingredientUnits, dbIngredients, canEdit,
     onSaveName, onSavePrice, onDelete,
     onSaveExtraAmount, onDeleteExtraIngredient, onAddExtraIngredients,
-    categoryOf, baseAmounts, handle,
+    categoryOf, baseAmounts, handle, ingredientCosts,
 }: Props) {
     const [addingIngredient, setAddingIngredient] = useState(false)
     const [collapsed, setCollapsed] = useState(true) // vào tab Tùy chọn thêm: mặc định thu gọn hết
+
+    const { isStaff } = useAuth()
+    // Vốn cộng thêm có thể âm (Lớn = +1 ly lớn −1 ly nhỏ); lãi cộng thêm = giá cộng thêm − vốn cộng thêm.
+    const extraCost = useMemo(
+        () => ingredientCosts ? Math.round(extraIngs.reduce((s, ei) => s + Number(ei.amount) * (ingredientCosts[ei.ingredient] || 0), 0)) : 0,
+        [extraIngs, ingredientCosts],
+    )
+    const showMargin = !isStaff && !!ingredientCosts && (extraIngs.length > 0 || extra.price !== 0)
+    // Miễn phí (hoặc trừ tiền) mà vẫn tốn thêm vốn → rò lãi mỗi lần khách chọn.
+    const leaks = showMargin && extra.price <= 0 && extraCost > 0
 
     const unitByKey = useMemo(() => {
         const m: Record<string, string | null | undefined> = {}
@@ -80,6 +93,15 @@ export default function ExtraCard({
                     </span>
                 )}
 
+                {leaks && (
+                    <span
+                        title={`Khách chọn không mất thêm tiền nhưng quán tốn thêm ${formatVND(extraCost)} vốn`}
+                        className="shrink-0 h-8 flex items-center rounded-lg px-2 bg-warning/10 border border-warning/40 text-[11px] font-bold text-warning group-has-[input:focus]/hdr:hidden"
+                    >
+                        Tốn vốn
+                    </span>
+                )}
+
                 <button
                     className="shrink-0 w-8 h-8 flex items-center justify-center rounded-[12px] bg-bg border border-border/60 text-text-secondary active:bg-border/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                     title={collapsed ? 'Mở rộng' : 'Thu nhỏ'}
@@ -110,6 +132,14 @@ export default function ExtraCard({
             <Collapse open={!collapsed}>
                 <div className="mt-2 border-t border-border/40 pt-2">
                     <PriceRow key={extra.price} price={extra.price} canEdit={canEdit} onSave={onSavePrice} />
+                    {showMargin && (
+                        <p className="px-3 max-[329px]:px-2 pt-1.5 text-[12px] text-text-secondary tabular-nums">
+                            Vốn cộng thêm {extraCost < 0 ? '−' : '+'}{formatVND(Math.abs(extraCost))} · Lãi cộng thêm{' '}
+                            <span className={`font-bold ${extra.price - extraCost < 0 ? 'text-danger' : 'text-text'}`}>
+                                {extra.price - extraCost < 0 ? '−' : '+'}{formatVND(Math.abs(extra.price - extraCost))}
+                            </span>
+                        </p>
+                    )}
                 </div>
             </Collapse>
 

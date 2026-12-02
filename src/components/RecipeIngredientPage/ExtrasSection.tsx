@@ -36,6 +36,8 @@ interface Props {
     extraHandlers: ExtraHandlers
     categoryOf: (ingredient: string) => string | null | undefined
     baseAmounts?: Record<string, number>
+    /** Giá vốn / đơn vị NVL — để hiện lãi cộng thêm của từng tùy chọn. */
+    ingredientCosts?: Record<string, number>
     /** Tùy chọn quán đã dùng ở món khác, đã quy sẵn lượng cho món này — bấm chip là tạo luôn. */
     suggestions?: ExtraSuggestion[]
 }
@@ -45,7 +47,7 @@ const LABEL = 'text-[11px] font-black uppercase tracking-widest text-text-second
 export default function ExtrasSection({
     extras, extraIngs, ingredientUnits, dbIngredients, canEdit,
     onAddExtra, onSaveSortOrder,
-    extraHandlers, categoryOf, baseAmounts, suggestions = [],
+    extraHandlers, categoryOf, baseAmounts, ingredientCosts, suggestions = [],
 }: Props) {
     const [addingExtra, setAddingExtra] = useState(false)
     const [newExtraName, setNewExtraName] = useState('')
@@ -133,6 +135,7 @@ export default function ExtrasSection({
                                         onAddExtraIngredients={(ingredient) => extraHandlers.addExtraIngredients(extra.id, ingredient)}
                                         categoryOf={categoryOf}
                                         baseAmounts={baseAmounts}
+                                        ingredientCosts={ingredientCosts}
                                     />
                                 )}
                             </SortableRow>

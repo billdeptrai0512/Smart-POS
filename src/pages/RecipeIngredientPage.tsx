@@ -22,7 +22,7 @@ import {
     deleteRecipeRow,
     updateProductBatchYield,
 } from '../services/orderService'
-import { sortIngredients, getIngredientUnit, makeCategoryOf, registerNewIngredients, normalizeIngredientKey } from '../utils/ingredients'
+import { sortIngredients, getIngredientUnit, makeCategoryOf, registerNewIngredients, normalizeIngredientKey, ingredientLabel } from '../utils/ingredients'
 import { useToast } from '../hooks/useToast'
 import { useSavingAction } from '../hooks/useSavingAction'
 import { useToppingDetail } from '../hooks/useToppingDetail'
@@ -41,6 +41,7 @@ import type { CartExtra } from '../types/domain'
 import type { RecipeRow } from '../utils/inventory'
 import { recipeBackUrl } from '../utils/recipeBackUrl'
 import { suggestExtras } from '../utils/suggestExtras'
+import { marginOf, ingredientsMissingCost, COST_WARN_PCT } from '../utils/margin'
 
 export default function RecipeIngredientPage() {
     const navigate = useNavigate()
@@ -370,6 +371,8 @@ export default function RecipeIngredientPage() {
     const countAsCup = cupOptimistic ?? product.count_as_cup !== false
     const onDetail = isBatch || productTab === 'detail'
     const cost = prodRecipes.reduce((sum, r) => sum + r.amount * (ingredientCosts[r.ingredient] || 0), 0)
+    const margin = marginOf(product.price, cost)
+    const missingCost = ingredientsMissingCost(prodRecipes, ingredientCosts)
     const deleteBtn = canEdit ? (
         <button onClick={handleDeleteFromMenu} className={ICON_BTN_DANGER} aria-label={isBatch ? 'Xóa thành phẩm' : 'Xóa món'} title={isBatch ? 'Xóa thành phẩm' : 'Xóa món'}>
             <Trash2 size={18} />
@@ -432,6 +435,24 @@ export default function RecipeIngredientPage() {
                             <span className="text-[11px] font-black uppercase tracking-wide text-text-secondary whitespace-nowrap">Giá vốn</span>
                             <span className="text-[15px] font-black tabular-nums text-primary">{formatVND(cost)}</span>
                         </div>
+                        {prodRecipes.length > 0 && (
+                            <div className="col-span-2 mt-2 pt-2 border-t border-border/60 flex items-baseline justify-between gap-2 flex-wrap">
+                                <span className="flex items-baseline gap-1.5">
+                                    <span className="text-[11px] font-black uppercase tracking-wide text-text-secondary whitespace-nowrap">Lãi mỗi ly</span>
+                                    <span className={`text-[15px] font-black tabular-nums ${margin.profit < 0 ? 'text-danger' : 'text-text'}`}>{formatVND(margin.profit)}</span>
+                                </span>
+                                {margin.costPct !== null && (
+                                    <span className={`text-[12px] tabular-nums ${margin.costPct > COST_WARN_PCT ? 'text-warning font-bold' : 'text-text-secondary'}`}>
+                                        Giá vốn = {margin.costPct}% giá bán{margin.costPct > COST_WARN_PCT ? ` (trên ${COST_WARN_PCT}%)` : ''}
+                                    </span>
+                                )}
+                                {missingCost.length > 0 && (
+                                    <span className="basis-full text-[12px] font-bold text-warning">
+                                        Chưa có giá nhập: {missingCost.map(k => ingredientLabel(k)).join(', ')}. Lãi đang cao hơn thật, hãy Nhập kho để có giá vốn.
+                                    </span>
+                                )}
+                            </div>
+                        )}
                     </div>
                 )}
 
@@ -461,6 +482,7 @@ export default function RecipeIngredientPage() {
                     extraHandlers={extraHandlers}
                     categoryOf={categoryOf}
                     baseAmounts={baseAmounts}
+                    ingredientCosts={ingredientCosts}
                     suggestions={suggestions}
                 />}
 
