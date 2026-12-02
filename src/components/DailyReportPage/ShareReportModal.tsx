@@ -14,6 +14,8 @@ export interface ShareReportData {
     transfer: number
     totalExpenses: number
     takeHome: number | null // null = chưa nhập thực thu → "—"
+    takeHomeCash: number | null // tách Thực nhận như panel Thực nhận; null cùng lúc với takeHome
+    takeHomeTransfer: number | null
     // Thực chi chia theo mục như panel Thực chi (Vận hành / Quản lý & khác / Tồn kho / Ngoài KD), mỗi nhãn 1 dòng.
     expenseSections: { title: string; lines: { label: string; amount: number }[] }[]
 }
@@ -41,6 +43,7 @@ function ReportImage({ data, createdAt }: { data: ShareReportData; createdAt: st
             <span style={{ whiteSpace: 'nowrap' }}>{value}</span>
         </div>
     )
+    const vnd = (v: number | null) => (v == null ? '—' : formatVND(v))
     const totalExpenses = `${data.totalExpenses ? '-' : ''}${formatVND(data.totalExpenses)}`
     const section = (title: string, children: ReactNode) => (
         <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 14, border: `1px solid ${LINE}` }}>
@@ -71,7 +74,7 @@ function ReportImage({ data, createdAt }: { data: ShareReportData; createdAt: st
                     {row('Chuyển khoản', formatVND(data.transfer))}
                     {row('Thực chi', totalExpenses)}
                     <div style={{ borderTop: `1px solid ${LINE}`, margin: '4px 0' }} />
-                    {row('Thực nhận', data.takeHome == null ? '—' : formatVND(data.takeHome), true)}
+                    {row('Thực nhận', vnd(data.takeHome), true)}
                 </>)}
                 {data.expenseSections.length > 0 && section('Thực chi', <>
                     {data.expenseSections.map((sec, i) => (
@@ -87,6 +90,12 @@ function ReportImage({ data, createdAt }: { data: ShareReportData; createdAt: st
                     ))}
                     <div style={{ borderTop: `1px solid ${LINE}`, margin: '6px 0 2px' }} />
                     {row('Tổng thực chi', totalExpenses, true)}
+                </>)}
+                {section('Thực nhận', <>
+                    {row('Tiền mặt', vnd(data.takeHomeCash))}
+                    {row('Chuyển khoản', vnd(data.takeHomeTransfer))}
+                    <div style={{ borderTop: `1px solid ${LINE}`, margin: '4px 0' }} />
+                    {row('Tổng thực nhận', vnd(data.takeHome), true)}
                 </>)}
                 <div style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between', fontSize: 11, color: MUTED }}>
                     <span style={{ fontWeight: 800, color: ORANGE, letterSpacing: 1 }}>KOPOS</span>
