@@ -293,7 +293,7 @@ export default function InventoryReportCard({
     )
 
     // Tờ in: bảng Tên · Cuối kỳ · Lệch (chưa đếm = "—", dòng hụt in đậm), theo đúng nhóm và thứ tự trên màn hình;
-    // Chi tiết hụt cùng kiểu bảng (Tên · Hụt · Tiền). Dòng cuối mỗi bảng không kẻ vạch.
+    // Tổng kết (các món hụt) cùng kiểu bảng (Tên · Lệch · Tiền). Dòng cuối mỗi bảng không kẻ vạch.
     // tiền hụt gom xuống cuối, nhiều nhất trước. Dùng flex + cột rộng cố định để html2canvas (in máy quầy) chụp đúng.
     const printRow = (ing: IngredientConfig, i: number, items: IngredientConfig[]) => {
         const v = inventoryInputs[ing.ingredient]
@@ -320,9 +320,9 @@ export default function InventoryReportCard({
                     ))}
                     {losses.length > 0 && (
                         <div style={{ marginBottom: 10 }}>
-                            <PrintCols head name="Chi tiết hụt" stock="Hụt" diff="Tiền" />
+                            <PrintCols head name="Tổng kết" stock="Lệch" diff="Tiền" />
                             {losses.map((l, i) => (
-                                <PrintCols key={l.key} last={i === losses.length - 1} name={l.name} stock={l.qty}
+                                <PrintCols key={l.key} last={i === losses.length - 1} name={l.name} stock={`-${l.qty}`}
                                     diff={l.value > 0 ? `-${formatVND(Math.round(l.value))}` : '—'} />
                             ))}
                         </div>
