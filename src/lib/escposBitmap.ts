@@ -138,11 +138,12 @@ export const OFFSCREEN_FRAME_CSS = 'position:fixed; left:-9999px; top:0; width:3
 // đủ nét cho PRINTER_WIDTH_PX; DPR 1x mặc định ra ảnh 300px bị phóng mờ, DPR 3x (phổ biến
 // Android) rasterize thừa ~9 lần rồi vẫn bị scale ngược xuống. ignoreElements bỏ qua các con
 // khác của body (cả cây React của app) — html2canvas mặc định clone NGUYÊN document để chụp 1
-// phần tử, tốn vô ích mỗi đơn khi phiếu bếp tự in.
-export async function captureOffscreen(el: HTMLElement) {
+// phần tử, tốn vô ích mỗi đơn khi phiếu bếp tự in. el nằm sâu hơn (trong modal) cũng chụp được:
+// chỉ bỏ con của body KHÔNG chứa el. scale 3 cho ảnh chia sẻ (lib/shareImage).
+export async function captureOffscreen(el: HTMLElement, scale = 2) {
     await new Promise(requestAnimationFrame)
     const { default: html2canvas } = await import('html2canvas')
-    return html2canvas(el, { backgroundColor: '#fff', scale: 2, ignoreElements: n => n.parentElement === document.body && n !== el })
+    return html2canvas(el, { backgroundColor: '#fff', scale, ignoreElements: n => n.parentElement === document.body && !n.contains(el) })
 }
 
 // In mạng được không: chỉ app native (Capacitor) + đã cấu hình IP. null → người gọi tự

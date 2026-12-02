@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useRef, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { OFFSCREEN_FRAME_CSS, captureOffscreen, printBillJob } from '../../lib/escposBitmap'
 import { timeStringVN } from '../../utils/dateVN'
-import { canvasToPngFile, safeFileName, shareImage } from '../../lib/shareImage'
+import { useShareImage } from '../../lib/shareImage'
 import { Dialog } from './ModalShell'
 import type { PrintBillHandle } from './PrintBill'
 
@@ -29,40 +29,7 @@ export default function PrintPreview({ title, addressName, dateLabel, children, 
     // Chia sẻ: chụp sẵn tờ xem trước (đang hiện trên màn hình) ngay khi mở, để lúc bấm "Chia sẻ"
     // gọi navigator.share tức thì — Web Share cần user activation còn hiệu lực (xem lib/shareImage).
     const previewRef = useRef<HTMLDivElement>(null)
-    const [shareFile, setShareFile] = useState<File | null>(null)
-    const [sharing, setSharing] = useState(false)
-    useEffect(() => {
-        if (!shareName) return
-        let cancelled = false
-        ;(async () => {
-            try {
-                await document.fonts?.ready
-                await new Promise(requestAnimationFrame)
-                const el = previewRef.current
-                if (!el || cancelled) return
-                const { default: html2canvas } = await import('html2canvas')
-                const canvas = await html2canvas(el, { backgroundColor: '#fff', scale: 3 })
-                const f = await canvasToPngFile(canvas, safeFileName(shareName))
-                if (!cancelled) setShareFile(f)
-            } catch (err) {
-                if (!cancelled) onError?.(err)
-            }
-        })()
-        return () => { cancelled = true }
-        // Chụp 1 lần lúc mở: tờ xem trước không đổi trong lúc modal mở.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
-    const handleShare = async () => {
-        if (!shareFile || sharing) return
-        setSharing(true)
-        try {
-            if (await shareImage(shareFile) !== 'cancelled') onClose()
-        } catch (err) {
-            onError?.(err)
-        } finally {
-            setSharing(false)
-        }
-    }
+    const { file: shareFile, sharing, share: handleShare } = useShareImage(previewRef, shareName, onClose, onError)
     const printedAtRef = useRef<HTMLSpanElement>(null)
     const confirmPrint = () => {
         const stamp = () => { if (printedAtRef.current) printedAtRef.current.textContent = timeStringVN(new Date()) }

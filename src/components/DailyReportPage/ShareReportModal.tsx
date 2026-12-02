@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Dialog } from '../common/ModalShell'
 import { formatVND } from '../../utils'
 import { timeStringVN } from '../../utils/dateVN'
-import { canvasToPngFile, safeFileName, shareImage } from '../../lib/shareImage'
+import { useShareImage } from '../../lib/shareImage'
 
 export interface ShareReportData {
     addressName?: string | null
@@ -24,9 +24,8 @@ interface Props {
     onError?: (err: unknown) => void
 }
 
-// Khổ ảnh: khung 360px chụp scale 3 → ảnh rộng 1080px, nét trên mọi điện thoại, nhẹ để gửi Zalo.
+// Khổ ảnh: khung 360px chụp scale 3 (useShareImage) → ảnh rộng 1080px, nét trên mọi điện thoại, nhẹ để gửi Zalo.
 const FRAME_W = 360
-const SCALE = 3
 const ORANGE = '#f4774b'
 const INK = '#16202e'
 const MUTED = '#6b7a8c'
@@ -42,6 +41,7 @@ function ReportImage({ data, createdAt }: { data: ShareReportData; createdAt: st
             <span style={{ whiteSpace: 'nowrap' }}>{value}</span>
         </div>
     )
+    const totalExpenses = `${data.totalExpenses ? '-' : ''}${formatVND(data.totalExpenses)}`
     const section = (title: string, children: ReactNode) => (
         <div style={{ marginTop: 14, padding: '10px 14px', borderRadius: 14, border: `1px solid ${LINE}` }}>
             <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.2, textTransform: 'uppercase', color: MUTED, paddingBottom: 6, marginBottom: 6, borderBottom: `1px solid ${LINE}` }}>{title}</div>
@@ -69,7 +69,7 @@ function ReportImage({ data, createdAt }: { data: ShareReportData; createdAt: st
                 {section('Dòng tiền', <>
                     {row('Tiền mặt', formatVND(data.cash))}
                     {row('Chuyển khoản', formatVND(data.transfer))}
-                    {row('Thực chi', `${data.totalExpenses ? '-' : ''}${formatVND(data.totalExpenses)}`)}
+                    {row('Thực chi', totalExpenses)}
                     <div style={{ borderTop: `1px solid ${LINE}`, margin: '4px 0' }} />
                     {row('Thực nhận', data.takeHome == null ? '—' : formatVND(data.takeHome), true)}
                 </>)}
@@ -86,7 +86,7 @@ function ReportImage({ data, createdAt }: { data: ShareReportData; createdAt: st
                         </div>
                     ))}
                     <div style={{ borderTop: `1px solid ${LINE}`, margin: '6px 0 2px' }} />
-                    {row('Tổng thực chi', `${data.totalExpenses ? '-' : ''}${formatVND(data.totalExpenses)}`, true)}
+                    {row('Tổng thực chi', totalExpenses, true)}
                 </>)}
                 <div style={{ marginTop: 16, display: 'flex', justifyContent: 'space-between', fontSize: 11, color: MUTED }}>
                     <span style={{ fontWeight: 800, color: ORANGE, letterSpacing: 1 }}>KOPOS</span>
@@ -102,47 +102,11 @@ function ReportImage({ data, createdAt }: { data: ShareReportData; createdAt: st
 export default function ShareReportModal({ data, onClose, onError }: Props) {
     const frameRef = useRef<HTMLDivElement>(null)
     const [createdAt] = useState(() => timeStringVN(new Date()))
-    const [file, setFile] = useState<File | null>(null)
-    const [previewUrl, setPreviewUrl] = useState<string | null>(null)
-    const [sharing, setSharing] = useState(false)
-
-    useEffect(() => {
-        let cancelled = false
-        let url: string | null = null
-        ;(async () => {
-            try {
-                await document.fonts?.ready
-                await new Promise(requestAnimationFrame)
-                const el = frameRef.current
-                if (!el || cancelled) return
-                const { default: html2canvas } = await import('html2canvas')
-                const canvas = await html2canvas(el, { backgroundColor: '#fff', scale: SCALE, ignoreElements: n => n.parentElement === document.body && n !== el })
-                const f = await canvasToPngFile(canvas, safeFileName(`bao-cao ${data.addressName || ''} ${data.dateLabel || ''}`))
-                if (cancelled) return
-                url = URL.createObjectURL(f)
-                setFile(f)
-                setPreviewUrl(url)
-            } catch (err) {
-                if (!cancelled) { onError?.(err); onClose() }
-            }
-        })()
-        return () => { cancelled = true; if (url) URL.revokeObjectURL(url) }
-        // Dựng 1 lần lúc mở: số liệu là ảnh chụp tại thời điểm bấm.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
-
-    const handleShare = async () => {
-        if (!file || sharing) return
-        setSharing(true)
-        try {
-            const result = await shareImage(file)
-            if (result !== 'cancelled') onClose()
-        } catch (err) {
-            onError?.(err)
-        } finally {
-            setSharing(false)
-        }
-    }
+    // Lỗi dựng ảnh / chia sẻ → báo lỗi và đóng (không để kẹt ở "Đang tạo ảnh…").
+    const { file, sharing, share: handleShare } = useShareImage(frameRef, `bao-cao ${data.addressName || ''} ${data.dateLabel || ''}`,
+        onClose, err => { onError?.(err); onClose() })
+    const previewUrl = useMemo(() => file && URL.createObjectURL(file), [file])
+    useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
 
     return (
         <>

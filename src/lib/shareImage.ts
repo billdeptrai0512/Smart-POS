@@ -6,11 +6,13 @@
 // navigator.share cần "user activation" còn hiệu lực (Safari rất ngắn) → ảnh phải dựng SẴN
 // trước khi bấm, gọi shareImage ngay trong handler click, không chụp DOM xen giữa.
 
+import { useEffect, useState, type RefObject } from 'react'
 import { Capacitor } from '@capacitor/core'
+import { captureOffscreen } from './escposBitmap'
 
-export type ShareResult = 'shared' | 'downloaded' | 'cancelled'
+type ShareResult = 'shared' | 'downloaded' | 'cancelled'
 
-export const canvasToPngFile = (canvas: HTMLCanvasElement, fileName: string) => new Promise<File>((resolve, reject) =>
+const canvasToPngFile = (canvas: HTMLCanvasElement, fileName: string) => new Promise<File>((resolve, reject) =>
     canvas.toBlob(b => (b ? resolve(new File([b], fileName, { type: 'image/png' })) : reject(new Error('Không tạo được ảnh'))), 'image/png'))
 
 // Tên file an toàn cho mọi hệ điều hành: bỏ dấu tiếng Việt + ký tự lạ.
@@ -57,9 +59,39 @@ export async function shareImage(file: File): Promise<ShareResult> {
     const a = document.createElement('a')
     a.href = url
     a.download = file.name
-    document.body.appendChild(a)
     a.click()
-    a.remove()
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
     return 'downloaded'
+}
+
+// Modal chia sẻ: chụp ref thành PNG 1 lần lúc mở (ảnh = số liệu tại lúc bấm), share() gửi file
+// đã dựng sẵn. name rỗng → tắt. Huỷ bảng chia sẻ → giữ modal; chia sẻ/tải xong → onClose.
+export function useShareImage(ref: RefObject<HTMLElement | null>, name: string | undefined, onClose: () => void, onError?: (err: unknown) => void) {
+    const [file, setFile] = useState<File | null>(null)
+    const [sharing, setSharing] = useState(false)
+    useEffect(() => {
+        if (!name) return
+        let cancelled = false
+        ;(async () => {
+            await document.fonts?.ready
+            const el = ref.current
+            if (!el || cancelled) return
+            const f = await canvasToPngFile(await captureOffscreen(el, 3), safeFileName(name))
+            if (!cancelled) setFile(f)
+        })().catch(err => { if (!cancelled) onError?.(err) })
+        return () => { cancelled = true }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+    const share = async () => {
+        if (!file || sharing) return
+        setSharing(true)
+        try {
+            if (await shareImage(file) !== 'cancelled') onClose()
+        } catch (err) {
+            onError?.(err)
+        } finally {
+            setSharing(false)
+        }
+    }
+    return { file, sharing, share }
 }
