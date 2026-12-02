@@ -33,7 +33,7 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 - [x] In báo cáo dòng tiền cuối ca (xem trước rồi in)
 - [x] Chia sẻ báo cáo: nút "Chia sẻ" cuối tab Dòng tiền → ảnh PNG 1080px (doanh thu, số ly, tiền mặt/CK, thực chi, thực nhận, top 5 món; không có lợi nhuận) → bảng chia sẻ của máy để gửi Zalo (`ShareReportModal`, `lib/shareImage.ts`). Web/PWA + iOS dùng Web Share API, không hỗ trợ thì tải ảnh về; app Android chưa có (ẩn nút, chờ plugin `@capacitor/share`)
 - [ ] Nút chia sẻ báo cáo nhanh (screenshot → Zalo)
-- [ ] Phân tích menu: Star / Plow / Puzzle / Dog (Menu Engineering) — đợt 1 (lãi/ly ở Thực đơn) xong, thẻ phân tích ở `/report` chưa làm
+- [ ] Phân tích menu: Star / Plow / Puzzle / Dog (Menu Engineering) — đợt 1 (lãi/ly ở chi tiết món) xong, thẻ phân tích ở `/report` chưa làm
 
 ### Tồn kho (`/inventory`)
 - [x] Trang Kiểm kê và Nguyên liệu tách riêng; in phiếu kiểm kê tồn quầy
@@ -47,7 +47,7 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 ### Danh mục (`/category`)
 - [x] Một danh sách Thực đơn gộp Món chính / Bán thành phẩm / Topping; sắp xếp bằng giữ + kéo
 - [x] Trang chi tiết món: Định lượng | Tùy chọn thêm (giá ±, gợi ý học từ các món khác)
-- [x] Lãi mỗi ly + % giá vốn trên thẻ món và trang chi tiết (vàng khi vốn > 40%), lãi cộng thêm của từng tùy chọn, nhãn "Tốn vốn" cho tùy chọn miễn phí mà tốn nguyên liệu, cảnh báo NVL chưa có giá nhập
+- [x] Lãi mỗi ly + % giá vốn ở trang chi tiết món (vàng khi vốn > 40%; thẻ món giữ gọn như menu bán hàng), lãi cộng thêm của từng tùy chọn, nhãn "Tốn vốn" cho tùy chọn miễn phí mà tốn nguyên liệu, cảnh báo NVL chưa có giá nhập
 - [x] Nhập / xuất Excel toàn bộ (món, nguyên liệu, công thức, topping, giảm giá, quy cách)
 
 ### Quản lý địa điểm (`/addresses`)
