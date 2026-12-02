@@ -12,6 +12,11 @@ interface Props {
     hasRecipe: boolean
     /** Khoá NVL có lượng dương mà giá vốn 0 (chưa Nhập kho). */
     missingCost: string[]
+    /** Nhãn cho topping: "Giá cộng thêm", "Lãi mỗi phần". */
+    priceLabel?: string
+    profitLabel?: string
+    /** Câu nhắc khi chưa có công thức / nguồn. */
+    emptyHint?: string
 }
 
 const LABEL = 'text-[11px] font-black uppercase tracking-wide text-text-secondary whitespace-nowrap'
@@ -19,7 +24,10 @@ const VALUE = 'text-[15px] font-black tabular-nums'
 
 // Giá bán | Giá vốn | Lãi mỗi ly + thanh tỉ lệ vốn/lãi trên giá bán (Menu Engineering đợt 1).
 // Chỉ hiển thị: giá vốn tính từ công thức × giá vốn NVL hiện tại, không đụng giá vốn đã chốt trong đơn.
-export default function PriceMarginCard({ price, cost, canEdit, onSavePrice, hasRecipe, missingCost }: Props) {
+export default function PriceMarginCard({
+    price, cost, canEdit, onSavePrice, hasRecipe, missingCost,
+    priceLabel = 'Giá bán', profitLabel = 'Lãi mỗi ly', emptyHint = 'Thêm nguyên liệu ở trên để tính giá vốn và lãi.',
+}: Props) {
     const { profit, costPct } = marginOf(price, cost)
     const high = costPct !== null && costPct > COST_WARN_PCT
     const barPct = costPct === null ? 0 : Math.min(Math.max(costPct, 0), 100)
@@ -28,7 +36,7 @@ export default function PriceMarginCard({ price, cost, canEdit, onSavePrice, has
         <section className="bg-surface border border-border/60 rounded-[14px] p-3 space-y-3">
             <div className="grid grid-cols-3 divide-x divide-border/60">
                 <div className="flex flex-col gap-0.5 pr-2 min-w-0">
-                    <span className={LABEL}>Giá bán</span>
+                    <span className={LABEL}>{priceLabel}</span>
                     <InlineEditor
                         value={price}
                         canEdit={canEdit}
@@ -43,7 +51,7 @@ export default function PriceMarginCard({ price, cost, canEdit, onSavePrice, has
                     <span className={`${VALUE} text-primary`}>{hasRecipe ? formatVND(Math.round(cost)) : '—'}</span>
                 </div>
                 <div className="flex flex-col gap-0.5 pl-3 min-w-0">
-                    <span className={LABEL}>Lãi mỗi ly</span>
+                    <span className={LABEL}>{profitLabel}</span>
                     <span className={`${VALUE} ${profit < 0 ? 'text-danger' : 'text-text'}`}>{hasRecipe ? formatVND(profit) : '—'}</span>
                 </div>
             </div>
@@ -63,7 +71,7 @@ export default function PriceMarginCard({ price, cost, canEdit, onSavePrice, has
             {hasRecipe && high && (
                 <p className="text-[12px] text-warning">Vốn trên {COST_WARN_PCT}% giá bán. Cân nhắc tăng giá hoặc giảm định lượng.</p>
             )}
-            {!hasRecipe && <p className="text-[12px] text-text-secondary">Thêm nguyên liệu ở trên để tính giá vốn và lãi.</p>}
+            {!hasRecipe && <p className="text-[12px] text-text-secondary">{emptyHint}</p>}
             {missingCost.length > 0 && (
                 <p className="text-[12px] font-bold text-warning">
                     Chưa có giá nhập: {missingCost.map(k => ingredientLabel(k)).join(', ')}. Lãi đang cao hơn thật, hãy Nhập kho để có giá vốn.

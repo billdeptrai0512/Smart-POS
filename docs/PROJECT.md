@@ -47,7 +47,7 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 ### Danh mục (`/category`)
 - [x] Một danh sách Thực đơn gộp Món chính / Bán thành phẩm / Topping; sắp xếp bằng giữ + kéo
 - [x] Trang chi tiết món: Định lượng | Tùy chọn thêm (giá ±, gợi ý học từ các món khác)
-- [x] Lãi mỗi ly + % giá vốn ở trang chi tiết món (vàng khi vốn > 40%; thẻ món giữ gọn như menu bán hàng), lãi cộng thêm của từng tùy chọn, nhãn "Tốn vốn" cho tùy chọn miễn phí mà tốn nguyên liệu, cảnh báo NVL chưa có giá nhập
+- [x] Lãi mỗi ly + % giá vốn ở trang chi tiết món (vàng khi vốn > 40%; thẻ món giữ gọn như menu bán hàng), lãi cộng thêm và lãi cả ly của từng tùy chọn, thẻ Giá cộng thêm · Giá vốn · Lãi mỗi phần cho topping, nhãn "Tốn vốn" cho tùy chọn miễn phí mà tốn nguyên liệu, cảnh báo NVL chưa có giá nhập
 - [x] Nhập / xuất Excel toàn bộ (món, nguyên liệu, công thức, topping, giảm giá, quy cách)
 
 ### Quản lý địa điểm (`/addresses`)

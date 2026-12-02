@@ -38,6 +38,9 @@ interface Props {
     baseAmounts?: Record<string, number>
     /** Giá vốn / đơn vị NVL — để hiện lãi cộng thêm của từng tùy chọn. */
     ingredientCosts?: Record<string, number>
+    /** Giá bán + giá vốn ly gốc — để hiện lãi cả ly khi chọn từng tùy chọn. */
+    basePrice?: number
+    baseCost?: number
     /** Tùy chọn quán đã dùng ở món khác, đã quy sẵn lượng cho món này — bấm chip là tạo luôn. */
     suggestions?: ExtraSuggestion[]
 }
@@ -47,7 +50,7 @@ const LABEL = 'text-[11px] font-black uppercase tracking-widest text-text-second
 export default function ExtrasSection({
     extras, extraIngs, ingredientUnits, dbIngredients, canEdit,
     onAddExtra, onSaveSortOrder,
-    extraHandlers, categoryOf, baseAmounts, ingredientCosts, suggestions = [],
+    extraHandlers, categoryOf, baseAmounts, ingredientCosts, basePrice, baseCost, suggestions = [],
 }: Props) {
     const [addingExtra, setAddingExtra] = useState(false)
     const [newExtraName, setNewExtraName] = useState('')
@@ -136,6 +139,8 @@ export default function ExtrasSection({
                                         categoryOf={categoryOf}
                                         baseAmounts={baseAmounts}
                                         ingredientCosts={ingredientCosts}
+                                        basePrice={basePrice}
+                                        baseCost={baseCost}
                                     />
                                 )}
                             </SortableRow>

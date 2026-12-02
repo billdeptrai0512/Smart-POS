@@ -347,6 +347,22 @@ export default function RecipeIngredientPage() {
                         canEdit={canEdit}
                         onSave={td.saveSource}
                     />}
+                    {toppingTab === 'detail' && !isGuest && (() => {
+                        const src = td.source
+                        const srcCost = src ? src.amount * (ingredientCosts[src.ingredient] || 0) : 0
+                        return (
+                            <PriceMarginCard
+                                price={topping.price}
+                                cost={srcCost}
+                                onSavePrice={td.savePrice}
+                                hasRecipe={!!src}
+                                missingCost={src ? ingredientsMissingCost([src], ingredientCosts) : []}
+                                priceLabel="Giá cộng thêm"
+                                profitLabel="Lãi mỗi phần"
+                                emptyHint="Chọn nguồn tồn kho ở trên để tính giá vốn và lãi mỗi phần."
+                            />
+                        )
+                    })()}
                     {toppingTab === 'links' && <ProductLinksSection links={td.links} products={products} canEdit={canEdit} saving={saving} onSave={td.saveLinks} />}
                 </main>
                 {saving && (
@@ -446,6 +462,8 @@ export default function RecipeIngredientPage() {
                     categoryOf={categoryOf}
                     baseAmounts={baseAmounts}
                     ingredientCosts={ingredientCosts}
+                    basePrice={product.price}
+                    baseCost={cost}
                     suggestions={suggestions}
                 />}
 
