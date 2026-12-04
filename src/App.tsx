@@ -34,6 +34,7 @@ const DailyReportPage = lazy(() => import('./pages/DailyReportPage'))
 const IngredientManagementPage = lazy(() => import('./pages/IngredientManagementPage'))
 const IngredientDetailPage = lazy(() => import('./pages/IngredientDetailPage'))
 const InventorySummaryPage = lazy(() => import('./pages/InventorySummaryPage'))
+const RestockSummaryPage = lazy(() => import('./pages/RestockSummaryPage'))
 const DiscountProgramsPage = lazy(() => import('./pages/DiscountProgramsPage'))
 const DiscountProgramDetailPage = lazy(() => import('./pages/DiscountProgramDetailPage'))
 
@@ -134,6 +135,7 @@ export default function App() {
                           <Route path="/inventory/:tab?" element={<TabGuard base="/inventory" tabs={['management', 'warehouse', 'stocking']}><IngredientManagementPage /></TabGuard>} />
                           <Route path="/inventory/stocking/:ingredientKey" element={<IngredientDetailPage />} />
                           <Route path="/inventory/summary" element={<InventorySummaryPage />} />
+                          <Route path="/inventory/restock-summary" element={<RestockSummaryPage />} />
                           <Route path="/category/:tab?" element={<TabGuard base="/category" tabs={['overall', 'recipes']}><RecipeMenuPage /></TabGuard>} />
                           <Route path="/category/recipes/:productId" element={<RecipeIngredientPage />} />
                           <Route path="/category/toppings" element={<Navigate to="/category/recipes?kind=topping" replace />} />

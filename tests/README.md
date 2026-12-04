@@ -33,6 +33,7 @@ Mỗi file có **header** ghi: test cái gì + file nguồn. Từng case đọc 
 | | ingredientKeySync | phát hiện lệch key nguyên liệu | `utils/ingredientKeySync.ts` |
 | | debt | tab Công nợ: đợt nhập nào còn nợ | `services/debtService.ts` |
 | | restockPayDate | trả nợ phiếu nhập ghi đúng ngày trả | `services/restockService.ts` |
+| | restockSummary | trang Tổng hợp nhập kho: gom nhập / rút ra quầy | `services/restockSummaryService.ts` |
 | **menu** | menuGridLayout | bố cục lưới menu | `utils/menuGridLayout.ts` |
 | | menuSequence | thứ tự MENU_SEQUENCE | `utils/menuSequence.ts` |
 | **pos** | orderService | flush đơn offline (guest) | `services/orderService.ts` |

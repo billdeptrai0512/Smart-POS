@@ -85,7 +85,7 @@ export default function TopNav() {
         if (route.startsWith('/history')) handleLoadHistory()
     }
 
-    const isActive = (i: NavItem) => i.route !== '/addresses' && (pathname === i.route || pathname.startsWith(i.route + '/') || (i.route === '/inventory/stocking' && pathname === '/inventory/summary'))
+    const isActive = (i: NavItem) => i.route !== '/addresses' && (pathname === i.route || pathname.startsWith(i.route + '/') || (i.route === '/inventory/stocking' && (pathname === '/inventory/summary' || pathname === '/inventory/restock-summary')))
     // Nhóm hàng = từng section của NAV_SECTIONS (bỏ nhóm rỗng); giữa các nhóm là đường kẻ mảnh.
     const groups = NAV_SECTIONS
         .map(sec => sec.items.filter(i => (!i.manager || isManager || isAdmin) && !(i.noGuest && isGuest)))

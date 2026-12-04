@@ -3,7 +3,7 @@ import Fab from '../components/common/Fab'
 import { withCounterEstimate, recipesBelongTo } from '../services/counterEstimate'
 import { useCounterCalc } from '../hooks/useCounterCalc'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Plus, Settings2, Search } from 'lucide-react'
+import { Plus, Settings2, Search, ClipboardList } from 'lucide-react'
 import { BottomSheet, SheetHeader, SHEET_PANEL } from '../components/common/ModalShell'
 import { useProducts } from '../contexts/ProductContext'
 import { useAddress } from '../contexts/AddressContext'
@@ -439,8 +439,18 @@ export default function IngredientManagementPage() {
                                 value={search}
                                 onChange={e => setSearch(e.target.value)}
                                 aria-label="Tìm nguyên liệu"
-                                className="w-full h-full pl-9 pr-3 rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
+                                className={`w-full h-full pl-9 ${canEdit ? 'pr-11' : 'pr-3'} rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20`}
                             />
+                            {canEdit && (
+                                <button
+                                    onClick={() => navigate('/inventory/restock-summary', { state: location.state })}
+                                    aria-label="Tổng hợp nhập kho"
+                                    title="Tổng hợp nhập kho"
+                                    className="absolute right-1 top-1 bottom-1 w-9 rounded-[8px] flex items-center justify-center active:scale-95 transition-all text-text-secondary hover:text-primary"
+                                >
+                                    <ClipboardList size={18} />
+                                </button>
+                            )}
                         </div>
                     </div>
                 )}
