@@ -68,7 +68,7 @@ export default function RestockSummaryPage() {
     // value = trị giá rút ra quầy: không có tiền thật → lượng × giá vốn hiện tại (ước tính).
     const list = useMemo(() => groupByIngredient(rows || [], filterAddr).map(g => ({ ...g, value: g.withdrawnQty * (ingredientCosts[g.ingredient] || 0) })), [rows, filterAddr, ingredientCosts])
     const cfgByKey = useMemo(() => new Map((ingredientConfigs || []).map((c: Row) => [c.ingredient, c])), [ingredientConfigs])
-    const totals = useMemo(() => list.reduce((t, r) => ({ spent: t.spent + r.spent, owing: t.owing + r.owing, withdrawn: t.withdrawn + r.value }), { spent: 0, owing: 0, withdrawn: 0 }), [list])
+    const totals = useMemo(() => list.reduce((t, r) => ({ spent: t.spent + r.spent, owing: t.owing + r.owing }), { spent: 0, owing: 0 }), [list])
 
     const open = (key: string) => {
         const q = new URLSearchParams(location.search)
@@ -141,12 +141,6 @@ export default function RestockSummaryPage() {
                                 <span className={`text-[20px] font-black tabular-nums mt-1 ${totals.owing > 0 ? 'text-warning' : 'text-text-dim'}`}>{formatVND(totals.owing)}</span>
                             </div>
                         </div>
-                        {totals.withdrawn > 0 && (
-                            <div className="flex items-baseline justify-between gap-3 mt-3 pt-3 border-t border-border/40">
-                                <span className={LABEL}>Tổng giá trị vốn</span>
-                                <span className="text-[15px] font-black tabular-nums text-text shrink-0">{formatVND(Math.round(totals.withdrawn))}</span>
-                            </div>
-                        )}
                     </div>
 
                     <span className={`${LABEL} px-1 mt-1`}>{list.length} nguyên liệu</span>
