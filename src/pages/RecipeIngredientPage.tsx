@@ -34,7 +34,7 @@ import { capitalizeWords } from '../utils'
 import { useConfirm } from '../contexts/ConfirmContext'
 import Toast from '../components/POSPage/Toast'
 import EditableEntityHeader from '../components/common/EditableEntityHeader'
-import InlineEditor from '../components/RecipeIngredientPage/InlineEditor'
+import BatchYieldCard from '../components/RecipeIngredientPage/BatchYieldCard'
 import FastIngredientFill, { type CustomIngredient } from '../components/RecipeIngredientPage/FastIngredientFill'
 import ExtrasSection, { type ExtraHandlers, type BaseItem } from '../components/RecipeIngredientPage/ExtrasSection'
 import type { CartExtra } from '../types/domain'
@@ -140,6 +140,15 @@ export default function RecipeIngredientPage() {
             refreshProducts?.()
         })
     }
+    // Chỉ đổi nhãn đơn vị, không quy đổi sản lượng / tồn / giá vốn (giống trang Lưu trữ).
+    async function saveBatchUnit(unit: string) {
+        const key = normalizeIngredientKey(product!.name)
+        await withSaving('Lưu đơn vị', async () => {
+            await upsertIngredientCost(key, ingredientCosts[key] || 0, addressId, unit)
+            refreshProducts?.()
+        })
+    }
+
     // ─── Base recipe handlers ─────────────────────────────────────────
     // Amount box only upserts (0 stays a 0-amount row, never deletes — removal is the
     // ✕ button). Optimistic state hiển thị ngay ở trang này; context vẫn phải làm tươi để thẻ công thức ở danh sách
@@ -383,12 +392,6 @@ export default function RecipeIngredientPage() {
     const onDetail = isBatch || productTab === 'detail'
     const cost = prodRecipes.reduce((sum, r) => sum + r.amount * (ingredientCosts[r.ingredient] || 0), 0)
     const missingCost = ingredientsMissingCost(prodRecipes, ingredientCosts)
-    const deleteBtn = canEdit ? (
-        <button onClick={handleDeleteFromMenu} className={ICON_BTN_DANGER} aria-label={isBatch ? 'Xóa thành phẩm' : 'Xóa món'} title={isBatch ? 'Xóa thành phẩm' : 'Xóa món'}>
-            <Trash2 size={18} />
-        </button>
-    ) : undefined
-
     const extraHandlers: ExtraHandlers = {
         saveName: saveExtraName,
         savePrice: saveExtraPrice,
@@ -404,19 +407,7 @@ export default function RecipeIngredientPage() {
 
             {isBatch ? (
                 // Tên thành phẩm = khóa nguyên liệu nên không đổi tên ở đây (đổi sẽ tách nó khỏi tồn kho/công thức món).
-                <EditableEntityHeader name={product.name} canEdit={false} onSaveName={() => { }} action={deleteBtn}>
-                    <div className="flex items-center justify-center gap-1.5 text-[12px] font-bold text-text-secondary">
-                        <span>1 mẻ ra:</span>
-                        <InlineEditor
-                            value={product.batch_yield}
-                            canEdit={canEdit}
-                            onSave={saveBatchYield}
-                            type="number"
-                            renderDisplay={(v: number) => <span className="text-success font-bold">{v} {ingredientUnits?.[normalizeIngredientKey(product.name)] || ''}</span>}
-                            inputWidthClassName="w-[72px]"
-                        />
-                    </div>
-                </EditableEntityHeader>
+                <EditableEntityHeader name={product.name} canEdit={false} onSaveName={() => { }} />
             ) : <EditableEntityHeader
                 name={product.name}
                 nameTransform={capitalizeWords}
@@ -428,6 +419,15 @@ export default function RecipeIngredientPage() {
             </EditableEntityHeader>}
 
             <main className="flex-1 overflow-y-auto px-4 max-[329px]:px-2 py-4 space-y-3 bg-bg">
+                {isBatch && <BatchYieldCard
+                    key={productId}
+                    batchYield={Number(product.batch_yield) || 0}
+                    unit={ingredientUnits?.[normalizeIngredientKey(product.name)] || 'đv'}
+                    canEdit={canEdit}
+                    onSaveYield={saveBatchYield}
+                    onSaveUnit={saveBatchUnit}
+                />}
+
                 {onDetail && <FastIngredientFill
                     entries={prodRecipes}
                     dbIngredients={dbIngredients}
@@ -473,8 +473,8 @@ export default function RecipeIngredientPage() {
                     />
                 </>)}
 
-                {!isBatch && canEdit && onDetail && (<>
-                    <div className="bg-surface border border-border/60 rounded-[14px] p-3 flex items-center gap-3">
+                {canEdit && onDetail && (<>
+                    {!isBatch && <div className="bg-surface border border-border/60 rounded-[14px] p-3 flex items-center gap-3">
                         <p className="flex-1 min-w-0 text-[13px] font-black text-text">{countAsCup ? 'Món này cộng vào số ly bán' : 'Món này không cộng vào số ly bán'}</p>
                         <button
                             onClick={toggleCountAsCup}
@@ -485,9 +485,9 @@ export default function RecipeIngredientPage() {
                         >
                             <span className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ease-out ${countAsCup ? 'translate-x-5' : ''}`} />
                         </button>
-                    </div>
+                    </div>}
                     <button onClick={handleDeleteFromMenu} className="w-full h-11 flex items-center justify-center gap-2 rounded-[14px] border border-danger/30 text-danger text-[13px] font-black hover:bg-danger/10 active:scale-[0.98] transition-all">
-                        <Trash2 size={16} /> Xóa món
+                        <Trash2 size={16} /> {isBatch ? 'Xóa thành phẩm' : 'Xóa món'}
                     </button>
                 </>)}
             </main>
