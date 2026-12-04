@@ -4,7 +4,7 @@ import { withCounterEstimate, recipesBelongTo } from '../services/counterEstimat
 import { useCounterCalc } from '../hooks/useCounterCalc'
 import { useOnRestock } from '../hooks/useOnRestock'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Plus, Settings2, Search } from 'lucide-react'
+import { Settings2, Search } from 'lucide-react'
 import { BottomSheet, SheetHeader, SHEET_PANEL } from '../components/common/ModalShell'
 import { useProducts } from '../contexts/ProductContext'
 import { useAddress } from '../contexts/AddressContext'
@@ -505,7 +505,7 @@ export default function IngredientManagementPage() {
 
             {canManageCatalog && (
                 <Fab onClick={() => setShowCreateModal(true)} label="Tạo nguyên liệu">
-                    <Plus size={18} />
+                    Tạo mới
                 </Fab>
             )}
 

@@ -17,7 +17,7 @@ export default function Fab({ onClick, label, tone = 'primary', children }: Prop
                     onClick={onClick}
                     aria-label={label}
                     title={label}
-                    className={`pointer-events-auto relative rounded-[12px] px-4 py-2.5 flex items-center justify-center text-bg active:scale-95 transition-all shadow-sm ${tone === 'danger' ? 'bg-danger hover:bg-danger/90' : 'bg-primary hover:bg-primary/90'}`}
+                    className={`pointer-events-auto relative rounded-[12px] px-4 h-11 flex items-center justify-center gap-1.5 text-[13px] font-black uppercase text-bg active:scale-95 transition-all shadow-sm ${tone === 'danger' ? 'bg-danger hover:bg-danger/90' : 'bg-primary hover:bg-primary/90'}`}
                 >
                     {children}
                 </button>

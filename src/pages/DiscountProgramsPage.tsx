@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import Fab from '../components/common/Fab'
 import { useNavigate } from 'react-router-dom'
-import { Plus } from 'lucide-react'
 import { useProducts } from '../contexts/ProductContext'
 import { useAddress } from '../contexts/AddressContext'
 import { useAuth } from '../contexts/AuthContext'
@@ -160,7 +159,7 @@ export default function DiscountProgramsPage() {
             {/* FAB tạo chương trình — cùng vị trí/kiểu FAB "Thêm chi phí" của Nhật ký. */}
             {canEdit && addressId && (
                 <Fab onClick={() => setShowCreate(true)} label="Tạo chương trình mới">
-                    <Plus size={18} />
+                    Tạo mới
                 </Fab>
             )}
         </div>

@@ -1,4 +1,4 @@
-import { GripVertical, Plus } from 'lucide-react'
+import { GripVertical } from 'lucide-react'
 import Fab from '../common/Fab'
 import { useRef, useState, type ReactNode } from 'react'
 import { DndContext, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
@@ -237,7 +237,7 @@ export default function ExtrasSection({
             {/* FAB thêm (phải) — cùng kiểu với /history (chi phí) & /discounts. */}
             {canEdit && !addingExtra && (
                 <Fab onClick={() => setAddingExtra(true)} label="Thêm tùy chọn">
-                    <Plus size={18} />
+                    Tạo mới
                 </Fab>
             )}
         </div>
