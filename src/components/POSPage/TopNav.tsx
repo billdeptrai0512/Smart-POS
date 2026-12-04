@@ -78,6 +78,7 @@ export default function TopNav() {
     // Khách ngoài /pos: luôn có chuông như chủ quán 1 địa chỉ.
     const hasBell = onPos ? isOnline : isGuest || canRestock
     const bellHint = spot && !bellOpen
+    // Ngoài guide: /pos còn việc cần chuẩn bị → chuông nhấp nháy nhịp calm (như pill "Bạn cần chuẩn bị").
 
     function go({ route, state }: NavItem) {
         setShowMenu(false)
@@ -96,7 +97,7 @@ export default function TopNav() {
             {spot && <FocusMask target={bellRef} badge delay={restockSpot ? 800 : undefined} />}
             <AddressSwitcher />
             {hasBell && (
-                <button ref={bellRef} type="button" aria-label="Việc cần làm" onClick={() => { setSpotOpen(restockStep); setBellOpen(true) }} className={`${NAV_ICON_BTN} ${onboardingHintClass(bellHint)}`}>
+                <button ref={bellRef} type="button" aria-label="Việc cần làm" onClick={() => { setSpotOpen(restockStep); setBellOpen(true) }} className={`${NAV_ICON_BTN} ${bellHint ? onboardingHintClass(true) : onboardingHintClass(onPos && n > 0 && !bellOpen, 'calm')}`}>
                     <Bell size={19} className={n > 0 ? 'text-primary' : ''} />
                     {/* 1 chữ số: ô vuông 20×20 → tròn hẳn; ≥2 chữ số: giãn ngang thành viên thuốc */}
                     {n > 0 && (

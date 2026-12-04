@@ -125,7 +125,7 @@ export default function LoginPage() {
                         <form onSubmit={handleGuest} className="space-y-4">
                             <FloatingLabelInput
                                 id="guest-shop-name"
-                                label="Tên quán / địa chỉ"
+                                label="Tên quán của bạn"
                                 value={shopName}
                                 autoCapitalize="words"
                                 onChange={e => setShopName(capitalizeWords(e.target.value))}
@@ -137,7 +137,7 @@ export default function LoginPage() {
                                 disabled={guestLoading || !shopName.trim()}
                                 className={GUEST_BTN}
                             >
-                                {guestLoading ? 'Đang tải...' : 'Tạo quán'}
+                                {guestLoading ? 'Đang tải...' : 'Bắt đầu'}
                             </button>
                         </form>
                     ) : (
@@ -147,7 +147,7 @@ export default function LoginPage() {
                             onClick={() => setShopFormOpen(true)}
                             className={GUEST_BTN}
                         >
-                            Tạo quán mới
+                            Sử dụng thử
                         </button>
                     )}
                 </div>

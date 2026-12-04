@@ -10,6 +10,7 @@ import { useConfirm } from '../contexts/ConfirmContext'
 import { useToast } from '../hooks/useToast'
 import { useSavingAction } from '../hooks/useSavingAction'
 import { useCashClosedToday } from '../hooks/useCashClosedToday'
+import { useOnRestock } from '../hooks/useOnRestock'
 import { fetchUnpaidInvoices, type UnpaidInvoice } from '../services/debtService'
 import { saveRestockEdit, cancelRestock } from '../services/restockService'
 import { formatVND } from '../utils/money'
@@ -66,6 +67,8 @@ export default function InventorySummaryPage() {
         idsRef.current = groupIds
         if (groupIds.length && !locked) load()
     }, [groupIds, locked, load])
+
+    useOnRestock(() => { if (groupIds.length && !locked) load() })
 
     const current = loaded?.ids === groupIds ? loaded : undefined
     const invoices = current?.list

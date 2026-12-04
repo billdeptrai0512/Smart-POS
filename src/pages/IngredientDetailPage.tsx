@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import { Plus, SlidersHorizontal } from 'lucide-react'
+import { SlidersHorizontal } from 'lucide-react'
 import Fab from '../components/common/Fab'
 import { withCounterEstimate, recipesBelongTo } from '../services/counterEstimate'
 import { useCounterCalc } from '../hooks/useCounterCalc'
@@ -33,6 +33,7 @@ import Toast from '../components/POSPage/Toast'
 import { useToast } from '../hooks/useToast'
 import { useSavingAction } from '../hooks/useSavingAction'
 import { useCashClosedToday } from '../hooks/useCashClosedToday'
+import { useOnRestock } from '../hooks/useOnRestock'
 import { restockInitialFrom } from '../utils/restockInitial'
 import { useConfirm } from '../contexts/ConfirmContext'
 import { dateStringVN } from '../utils/dateVN'
@@ -203,6 +204,9 @@ export default function IngredientDetailPage() {
         if (!hasAddress) return
         setHistory(await loadHistory())
     }, [hasAddress, loadHistory])
+
+    useOnRestock(() => Promise.all([reloadStock(), reloadHistory(),
+        hasAddress && fetchIngredientDailyContext(addressId).then(map => setDailyContext(map[ingredientKey] || null))]))
 
     useEffect(() => {
         if (!hasAddress || !ingredientKey) return
@@ -594,12 +598,12 @@ export default function IngredientDetailPage() {
             {/* Tab Nhật ký: lọc (chấm = đang có bộ lọc). Tab Thông tin: nhập kho. */}
             {viewMode === 'history' ? (
                 <Fab onClick={() => setFilterOpen(true)} label="Lọc nhật ký">
-                    <SlidersHorizontal size={18} />
+                    <SlidersHorizontal size={18} /> Lọc
                     {Object.values(filter).some(Boolean) && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-text border-2 border-bg" />}
                 </Fab>
             ) : canEdit && (
                 <Fab onClick={() => setRestockOpen(true)} label="Nhập kho">
-                    <Plus size={18} />
+                    Nhập kho
                 </Fab>
             )}
 

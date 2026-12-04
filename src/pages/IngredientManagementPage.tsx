@@ -2,8 +2,9 @@ import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, typ
 import Fab from '../components/common/Fab'
 import { withCounterEstimate, recipesBelongTo } from '../services/counterEstimate'
 import { useCounterCalc } from '../hooks/useCounterCalc'
+import { useOnRestock } from '../hooks/useOnRestock'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Plus, Settings2, Search, ClipboardList } from 'lucide-react'
+import { Settings2, Search, ClipboardList } from 'lucide-react'
 import { BottomSheet, SheetHeader, SHEET_PANEL } from '../components/common/ModalShell'
 import { useProducts } from '../contexts/ProductContext'
 import { useAddress } from '../contexts/AddressContext'
@@ -241,6 +242,7 @@ export default function IngredientManagementPage() {
         // (e.g. ingredient_sort_order edits), which would refire this on every such update.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [addressId, selectedAddress?.name, activeView, recipesReady])
+    useOnRestock(loadStocks)
     // View mà số tồn hiện tại đã tải xong — tab Tồn kho chỉ cho gõ khi số là bản vừa tải (độ lệch tính từ số này).
     const [stockView, setStockView] = useState<string | null>(null)
     useEffect(() => {
@@ -513,7 +515,7 @@ export default function IngredientManagementPage() {
 
             {canManageCatalog && (
                 <Fab onClick={() => setShowCreateModal(true)} label="Tạo nguyên liệu">
-                    <Plus size={18} />
+                    Tạo mới
                 </Fab>
             )}
 

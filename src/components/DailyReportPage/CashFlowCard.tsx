@@ -484,6 +484,8 @@ export default function CashFlowCard({
                         revenue: printInfo?.revenue || 0, cups: printInfo?.cups || 0,
                         cash: liveCash, transfer: liveTransfer, totalExpenses,
                         takeHome: cashNotEntered ? null : takeHome,
+                        inShiftOpsCash, inShiftRefillCash,
+                        actualTotal: cashNotEntered ? null : actualTotal,
                         takeHomeCash: cashNotEntered ? null : takeHomeCash,
                         takeHomeTransfer: cashNotEntered ? null : takeHomeTransfer,
                         expenseSections: ([['Vận hành', operating.groups], ['Quản lý & khác', overhead.groups], ['Tồn kho', inventoryBlocks], ['Ngoài kinh doanh', nonOp.groups]] as [string, Block[]][])

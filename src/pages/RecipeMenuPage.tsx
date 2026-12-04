@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, Fragment, lazy, Suspense, type ReactNode } from 'react'
 import Fab from '../components/common/Fab'
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
-import { Plus, Trash2, GripVertical, FileSpreadsheet, Search } from 'lucide-react'
+import { Trash2, GripVertical, FileSpreadsheet, Search } from 'lucide-react'
 import {
     type DragEndEvent,
     DndContext, DragOverlay, MouseSensor, TouchSensor,
@@ -498,7 +498,7 @@ export default function RecipeMenuPage() {
 
             {canEdit && (
                 <Fab onClick={() => setCreateOpen(true)} label={`Tạo ${KINDS.find(k => k.key === kind)!.label.toLowerCase()}`}>
-                    <Plus size={18} />
+                    Tạo mới
                 </Fab>
             )}
 

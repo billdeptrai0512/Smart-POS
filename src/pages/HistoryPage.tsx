@@ -30,7 +30,6 @@ import SalesCard from '../components/DailyReportPage/SalesCard'
 import ExpensePanel from '../components/HistoryPage/ExpensePanel'
 import AddExpenseModal from '../components/HistoryPage/AddExpenseModal'
 import { shiftFinalizedKey, cashClosedKey } from '../constants/storageKeys'
-import { Plus } from 'lucide-react'
 import { useExpenseCategories } from '../hooks/useExpenseCategories'
 import { buildExpenseUpdates } from '../utils/expenseUpdates'
 import Toast from '../components/POSPage/Toast'
@@ -444,7 +443,7 @@ export default function HistoryPage() {
                 FAB position (the date-picker footer is gone, so it sits flush to the bottom). */}
             {activeTab === 'expense' && !isReadOnly && (
                 <Fab onClick={() => { if (scope === 'day') setExpenseDate(dayInputValue); setShowAddModal(true) }} label="Thêm chi phí" tone="danger">
-                    <Plus size={18} />
+                    Tạo mới
                 </Fab>
             )}
 

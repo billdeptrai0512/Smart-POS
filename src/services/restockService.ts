@@ -271,8 +271,11 @@ export async function processIngredientRestock(addressId: UUID | null, ingredien
         }
     }
     invalidateReportCache(addressId)
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(RESTOCK_EVENT))
     return result
 }
+
+export const RESTOCK_EVENT = 'smartpos:restock'
 
 // Sửa một phiếu nhập kho tại chỗ (RPC edit_ingredient_restock)
 export async function editIngredientRestock(addressId: UUID, expenseId: UUID, opts: Row = {}) {
