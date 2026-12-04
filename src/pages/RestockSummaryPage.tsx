@@ -157,7 +157,6 @@ export default function RestockSummaryPage() {
                         // Số chính = đơn vị nhỏ nhất (như Nhật ký / Thông tin); "= 20 bịch" chỉ là gợi ý nhỏ.
                         const fmt = (n: number) => `${(Math.round(n * 10) / 10).toLocaleString('vi-VN')} ${unit}`
                         const hint = (n: number) => packHint(n, cfg?.pack_size, cfg?.pack_unit, unit, pack2Of(cfg))
-                        const withdrawnTotal = r.withdrawnQty
                         const perAddress = groupIds.length > 1 && !filterAddr ? groupIds.filter(id => r.withdrawn[id]) : []
                         return (
                             <button
@@ -170,7 +169,7 @@ export default function RestockSummaryPage() {
                                 </div>
                                 <div className={`grid gap-3 divide-x divide-border/40 [&>div:not(:first-child)]:pl-3 ${r.owing > 0 ? "grid-cols-3" : "grid-cols-2"}`}>
                                     <div className="flex flex-col"><span className={LABEL}>Đã nhập</span><span className={`text-[14px] font-bold tabular-nums mt-0.5 ${r.qty ? 'text-text' : 'text-text-dim'}`}>{r.qty ? fmt(r.qty) : '—'}</span>{hint(r.qty) && <span className="text-[11px] font-medium tabular-nums text-text-dim">{hint(r.qty)}</span>}{r.spent > 0 && <span className="text-[11px] font-medium tabular-nums text-text-dim">= {formatVND(r.spent)}</span>}</div>
-                                    <div className="flex flex-col"><span className={LABEL}>Rút ra quầy</span><span className="text-[14px] font-bold tabular-nums text-text mt-0.5">{withdrawnTotal ? fmt(withdrawnTotal) : '—'}</span>{hint(withdrawnTotal) && <span className="text-[11px] font-medium tabular-nums text-text-dim">{hint(withdrawnTotal)}</span>}{r.value > 0 && <span className="text-[11px] font-medium tabular-nums text-text-dim">≈ {formatVND(Math.round(r.value))}</span>}</div>
+                                    <div className="flex flex-col"><span className={LABEL}>Rút ra quầy</span><span className="text-[14px] font-bold tabular-nums text-text mt-0.5">{r.withdrawnQty ? fmt(r.withdrawnQty) : '—'}</span>{hint(r.withdrawnQty) && <span className="text-[11px] font-medium tabular-nums text-text-dim">{hint(r.withdrawnQty)}</span>}{r.value > 0 && <span className="text-[11px] font-medium tabular-nums text-text-dim">≈ {formatVND(Math.round(r.value))}</span>}</div>
                                     {r.owing > 0 && <div className="flex flex-col items-end"><span className={`${LABEL} text-warning`}>Còn nợ</span><span className="text-[14px] font-bold tabular-nums mt-0.5 text-warning">{formatVND(r.owing)}</span></div>}
                                 </div>
                                 {perAddress.length > 0 && (
