@@ -6,13 +6,14 @@
 -- /rest/v1/rpc/clone_default_menu với target_address_id của quán khác → chép menu mẫu đè thêm
 -- vào quán đó. Từ khi bật anonymous sign-ins (nút Đăng ký → Tạo quán) thì "ai đăng nhập" = bất kỳ ai.
 --
--- Client không gọi RPC này (seed menu cho địa chỉ mới chạy từ trigger ngoài repo), nên KHÔNG revoke
--- authenticated: trigger đó có thể là SECURITY INVOKER, revoke sẽ làm hỏng việc tạo địa chỉ. Thay vào
--- đó guard theo pattern chuẩn (CLAUDE.md): admin OR chủ địa chỉ; bỏ qua khi auth.uid() IS NULL
--- (chạy nội bộ / SQL editor). Trigger chạy lúc chính chủ tạo địa chỉ → qua guard.
+-- Client không gọi RPC này. Người gọi duy nhất: trigger after_address_insert (AFTER INSERT ON addresses)
+-- → trigger_clone_on_new_address() — SECURITY DEFINER, PERFORM clone_default_menu(NEW.id) (cả hai tạo
+-- tay trên dashboard, kiểm bằng pg_trigger 2026-12-08). Hàm cha chạy bằng quyền owner nên revoke cả
+-- authenticated vẫn chạy → hàm nội bộ, thêm vào INTERNAL_ONLY (scripts/check-search-path.mjs).
+-- Giữ thêm guard (admin OR chủ địa chỉ; bỏ qua khi auth.uid() IS NULL) phòng sau này lỡ grant lại:
+-- trigger chạy SAU khi INSERT, bởi chính chủ, nên luôn qua guard.
 --
 -- Body giữ NGUYÊN như bản trên dashboard (pg_get_functiondef 2026-12-08), chỉ thêm guard.
--- Cùng signature → giữ grant cũ; vẫn khai báo lại search_path và revoke PUBLIC/anon cho chắc.
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION public.clone_default_menu(target_address_id uuid)
@@ -63,5 +64,4 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.clone_default_menu(uuid) FROM PUBLIC, anon;
-GRANT  EXECUTE ON FUNCTION public.clone_default_menu(uuid) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.clone_default_menu(uuid) FROM PUBLIC, anon, authenticated;
