@@ -156,7 +156,7 @@ export default function LoginPage() {
                             onClick={() => setShopFormOpen(true)}
                             className={GUEST_BTN}
                         >
-                            Tạo quán
+                            Đăng ký
                         </button>
                     )}
                 </div>
