@@ -36,15 +36,15 @@ export default function LoginPage() {
 
     // "Tạo quán": tài khoản ẩn danh + chi nhánh thật ngay (AuthContext.startShop), dữ liệu giữ nguyên khi lưu tài khoản sau.
     // Demo "một ngày của quán" (initGuestMode) tạm ẩn — code còn nguyên, chưa xoá.
-    // Đi y như đăng ký (SignUpPage): qua cổng gói rồi vào trang Nguyên liệu, việc đầu tiên chủ quán làm khi setup.
+    // Vào thẳng trang Nguyên liệu: việc đầu tiên chủ quán làm khi setup.
     async function handleGuest(e: FormEvent) {
         e.preventDefault()
         setError('')
         setGuestLoading(true)
         try {
             const { address } = await startShop(shopName)
-            if (address) navigate('/subscription', { replace: true, state: { preselectAddressId: address.id, from: '/addresses', locked: true, skipTo: '/inventory/stocking', skipState: { from: '/addresses' } } })
-            else navigate('/addresses', { replace: true })
+            // Địa chỉ đầu tiên tự có dùng thử 3 ngày (trigger 20261209) → vào thẳng Nguyên liệu, không qua cổng gói.
+            navigate(address ? '/inventory/stocking' : '/addresses', { replace: true, state: address ? { from: '/addresses' } : undefined })
         } catch (err) {
             setError(errorMessage(err, 'Không tạo được quán, thử lại sau'))
             await signOut().catch(() => {}) // tài khoản ẩn danh tạo dở (chưa có profile) thì bỏ, khỏi kẹt phiên lửng

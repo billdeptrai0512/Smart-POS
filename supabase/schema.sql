@@ -718,3 +718,27 @@ BEGIN
   END LOOP;
 END;
 $$;
+
+-- Dùng thử 3 ngày khi tạo địa chỉ đầu tiên (20261209_trial_3_days_on_first_address.sql)
+CREATE OR REPLACE FUNCTION public.grant_trial_on_first_address()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    IF (SELECT COUNT(*) FROM addresses WHERE manager_id = NEW.manager_id) = 1
+       AND NOT EXISTS (SELECT 1 FROM address_subscriptions WHERE address_id = NEW.id) THEN
+        INSERT INTO address_subscriptions (address_id, tier, valid_from, valid_to, months, amount_paid, note)
+        VALUES (NEW.id, 'all', CURRENT_DATE, CURRENT_DATE + 2, 1, 0, 'trial');
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.grant_trial_on_first_address() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_grant_trial_on_first_address ON addresses;
+CREATE TRIGGER trg_grant_trial_on_first_address
+AFTER INSERT ON addresses
+FOR EACH ROW EXECUTE FUNCTION public.grant_trial_on_first_address();
