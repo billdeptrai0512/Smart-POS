@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, useRef, useCallback, us
 import type { Session, User } from '@supabase/supabase-js'
 import type { Profile, Row } from '../types/domain'
 import { supabase } from '../lib/supabaseClient'
-import { signIn as authSignIn, signOut as authSignOut, signUp as authSignUp, signUpAnonymous as authSignUpAnonymous, createAddress, fetchProfileByAuthId, removeSession, fetchDefaultIngredientSort } from '../services/authService'
+import { signIn as authSignIn, signOut as authSignOut, signUp as authSignUp, signUpAnonymous as authSignUpAnonymous, linkAnonymousAccount, createAddress, fetchProfileByAuthId, removeSession, fetchDefaultIngredientSort } from '../services/authService'
 import { isGuest as getLocalIsGuest, setIsGuest as setLocalIsGuest, initializeGuestFromGlobal, clearGuestData, setGuestIngredientSortOrder } from '../services/localRepository'
 import { trackGuestOnboardingStage, markGuestFunnelSignup, markLoginPageMember } from '../services/onboardingFunnelService'
 import { STORAGE_KEYS } from '../constants/storageKeys'
@@ -24,6 +24,8 @@ export interface AuthContextValue {
     startShop: (shopName: string) => Promise<{ address: Row | null }>
     /** Đang dùng tài khoản ẩn danh (chưa lưu tài khoản + mật khẩu). */
     isAnonymous: boolean
+    /** Lưu tài khoản cho quán ẩn danh: gắn tài khoản + mật khẩu + email, giữ nguyên quán. */
+    saveAccount: (username: string, password: string, email: string) => Promise<void>
     signOut: () => Promise<void>
     refreshProfile: () => Promise<void>
     isManager: boolean
@@ -343,10 +345,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Every function here is already useCallback'd — memoizing the value itself
     // stops every consumer (MenuGrid, HistoryPage, IngredientManagementPage, ...)
     // from re-rendering whenever AuthProvider re-renders for an unrelated reason.
+    const saveAccount = useCallback(async (username: string, password: string, email: string) => {
+        const linked = await linkAnonymousAccount(username, password, email)
+        setUser(linked)
+        writeJSON(STORAGE_KEYS.AUTH_USER, linked)
+        await refreshProfile()
+    }, [refreshProfile])
+
     const isAnonymous = !!user?.is_anonymous
     const value = useMemo(() => ({
-        user, profile, loading, isGuest, hasSession, setIsGuest, initGuestMode, signIn, signUp, startShop, isAnonymous, signOut, refreshProfile, isManager, isStaff, isAdmin
-    }), [user, profile, loading, isGuest, hasSession, setIsGuest, initGuestMode, signIn, signUp, startShop, isAnonymous, signOut, refreshProfile, isManager, isStaff, isAdmin])
+        user, profile, loading, isGuest, hasSession, setIsGuest, initGuestMode, signIn, signUp, startShop, isAnonymous, saveAccount, signOut, refreshProfile, isManager, isStaff, isAdmin
+    }), [user, profile, loading, isGuest, hasSession, setIsGuest, initGuestMode, signIn, signUp, startShop, isAnonymous, saveAccount, signOut, refreshProfile, isManager, isStaff, isAdmin])
 
     return (
         <AuthContext.Provider value={value}>

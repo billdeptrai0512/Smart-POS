@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
+import SaveAccountBar from '../components/common/SaveAccountBar'
 import { useAddress } from '../contexts/AddressContext'
 import { useAddressStats } from '../contexts/AddressStatsContext'
 import { useAuth } from '../contexts/AuthContext'
@@ -35,7 +36,7 @@ export default function AddressSelectPage() {
         warehouseGroups, createWarehouseGroup, renameWarehouseGroup, removeWarehouseGroup, setAddressGroup, setGroupHub,
     } = useAddress()
     const { cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, sessionsMap, subscriptionRowsMap, subscriptionLoading, staffList, staffLoading, statsLoading, refreshStaff } = useAddressStats()
-    const { signOut, profile, isStaff, isManager, isAdmin, isGuest } = useAuth()
+    const { signOut, profile, isStaff, isManager, isAdmin, isGuest, isAnonymous } = useAuth()
     const { enabled: monetization, loading: flagLoading } = useMonetizationEnabled()
     const navigate = useNavigate()
 
@@ -230,6 +231,8 @@ export default function AddressSelectPage() {
     }
 
     async function handleSignOut() {
+        // Quán ẩn danh (Đăng ký → Tạo quán): đăng xuất là mất quán vĩnh viễn → đưa sang Lưu tài khoản thay vì đăng xuất.
+        if (isAnonymous) { navigate('/signup'); return }
         await signOut()
         navigate('/login', { replace: true })
     }
@@ -257,6 +260,7 @@ export default function AddressSelectPage() {
     return (
         <div className="flex flex-col h-full max-w-lg mx-auto bg-bg relative">
             <Toast toast={toast} />
+            <SaveAccountBar />
             <AddressHeader
                 isStaff={isStaff}
                 isGuest={isGuest}

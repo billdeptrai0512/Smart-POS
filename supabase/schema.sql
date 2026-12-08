@@ -742,3 +742,32 @@ DROP TRIGGER IF EXISTS trg_grant_trial_on_first_address ON addresses;
 CREATE TRIGGER trg_grant_trial_on_first_address
 AFTER INSERT ON addresses
 FOR EACH ROW EXECUTE FUNCTION public.grant_trial_on_first_address();
+
+-- Lưu tài khoản cho quán ẩn danh (20261210_set_my_username.sql)
+CREATE OR REPLACE FUNCTION public.set_my_username()
+RETURNS TEXT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_email    TEXT;
+    v_username TEXT;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Chưa đăng nhập' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+
+    SELECT lower(email) INTO v_email FROM auth.users WHERE id = auth.uid();
+    IF v_email IS NULL OR v_email NOT LIKE '%@coffee.local' THEN
+        RAISE EXCEPTION 'Tài khoản chưa có tên đăng nhập';
+    END IF;
+
+    v_username := split_part(v_email, '@', 1);
+    UPDATE users SET username = v_username WHERE auth_id = auth.uid();
+    RETURN v_username;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.set_my_username() FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.set_my_username() TO authenticated;

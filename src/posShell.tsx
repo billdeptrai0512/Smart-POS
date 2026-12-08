@@ -7,6 +7,7 @@ import SubscriptionGuard from './components/common/SubscriptionGuard'
 import TopNav from './components/POSPage/TopNav'
 import { NAV_ICON_BTN } from './constants/navStyles'
 import NavRow from './components/common/NavRow'
+import SaveAccountBar from './components/common/SaveAccountBar'
 
 // Gom mọi thứ chỉ vùng POS cần (providers + khung onboarding) vào MỘT chunk để App.tsx lazy-load —
 // /login, /signup, /forgot-password khỏi tải orderService/POSContext/ProductContext.
@@ -32,6 +33,7 @@ export function OnboardingLayout() {
   return (
     <div className="flex flex-col h-full">
       <SubscriptionGuard />
+      <SaveAccountBar />
       {/* /pos có TopNav riêng trong Header; mọi trang khác dùng chung 1 hàng này (địa chỉ · việc cần làm · menu). */}
       {!onPos && (
         <div className="shrink-0">

@@ -77,6 +77,23 @@ export async function signUpAnonymous(shopName: string) {
     return { user: authUser, profile }
 }
 
+// "Lưu tài khoản" cho quán tạo bằng tài khoản ẩn danh (signUpAnonymous): gắn tài khoản + mật khẩu vào
+// CHÍNH auth user đó → giữ nguyên quán. Cần tắt "Confirm email" (email giả @coffee.local không xác nhận được):
+// còn bật thì updateUser chỉ để email ở trạng thái chờ — báo lỗi thay vì báo lưu xong mà không đăng nhập được.
+export async function linkAnonymousAccount(username: string, password: string, email: string) {
+    const authEmail = formatUsernameToEmail(username)
+    const { data, error } = await supabase.auth.updateUser({ email: authEmail, password })
+    if (error) throw error
+    if (!data.user || data.user.is_anonymous || data.user.email !== authEmail) {
+        throw new Error('Chưa lưu được tài khoản, vui lòng thử lại sau')
+    }
+    const { error: nameError } = await supabase.rpc('set_my_username')
+    if (nameError) throw nameError
+    const { error: emailError } = await supabase.rpc('set_my_email', { p_email: email.trim() })
+    if (emailError) throw emailError
+    return data.user
+}
+
 // Create a team member directly via Edge Function
 export async function createTeamMember(name: string, username: string, password: string, role: string) {
     const { data, error } = await supabase.functions.invoke('create-team-member', {
