@@ -146,7 +146,7 @@ export default function LoginPage() {
                                 disabled={guestLoading || !shopName.trim()}
                                 className={GUEST_BTN}
                             >
-                                {guestLoading ? 'Đang tạo quán...' : 'Vào quán'}
+                                {guestLoading ? 'Đang tạo quán...' : 'Bắt đầu'}
                             </button>
                         </form>
                     ) : (
