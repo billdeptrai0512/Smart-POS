@@ -6,7 +6,6 @@ import PasswordInput from '../components/common/PasswordInput'
 import FloatingLabelInput from '../components/common/FloatingLabelInput'
 import { errorMessage } from '../utils/errorMessage'
 import { capitalizeWords } from '../utils'
-import { setGuestShopName } from '../services/localRepository'
 import { trackLoginPageVisit } from '../services/onboardingFunnelService'
 
 // Supabase auth trả message tiếng Anh — dịch những lỗi login thường gặp
@@ -20,7 +19,7 @@ const GUEST_BTN =
     'w-full py-3.5 rounded-[14px] bg-primary/5 uppercase border border-primary/40 text-primary font-black text-sm hover:bg-primary/10 hover:border-primary/60 focus-visible:outline-2 focus-visible:outline-primary/50 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed'
 
 export default function LoginPage() {
-    const { signIn, initGuestMode, user, isGuest } = useAuth()
+    const { signIn, startShop, signOut, user, isGuest } = useAuth()
     const navigate = useNavigate()
     const [username, setUsername] = useState('')
     const [password, setPassword] = useState('')
@@ -32,15 +31,25 @@ export default function LoginPage() {
 
     useEffect(() => { trackLoginPageVisit() }, [])
     // Đã đăng nhập thì không cho vào đây: bấm "Dùng thử" khi còn phiên thật, supabase báo lại SIGNED_IN giữa chừng → app tự thoát chế độ khách (AuthContext).
-    const signedIn = !!user && !isGuest
+    // guestLoading: đang tạo quán — có session ẩn danh trước khi chi nhánh xong, đừng đá sang /addresses giữa chừng.
+    const signedIn = !!user && !isGuest && !guestLoading
 
+    // "Tạo quán": tài khoản ẩn danh + chi nhánh thật ngay (AuthContext.startShop), dữ liệu giữ nguyên khi lưu tài khoản sau.
+    // Demo "một ngày của quán" (initGuestMode) tạm ẩn — code còn nguyên, chưa xoá.
+    // Đi y như đăng ký (SignUpPage): qua cổng gói rồi vào trang Nguyên liệu, việc đầu tiên chủ quán làm khi setup.
     async function handleGuest(e: FormEvent) {
         e.preventDefault()
+        setError('')
         setGuestLoading(true)
-        await initGuestMode()
-        // Sau initGuestMode: lúc này mới chắc không bị dọn cùng dữ liệu guest cũ.
-        setGuestShopName(shopName.trim())
-        navigate('/pos')
+        try {
+            const { address } = await startShop(shopName)
+            if (address) navigate('/subscription', { replace: true, state: { preselectAddressId: address.id, from: '/addresses', locked: true, skipTo: '/inventory/stocking', skipState: { from: '/addresses' } } })
+            else navigate('/addresses', { replace: true })
+        } catch (err) {
+            setError(errorMessage(err, 'Không tạo được quán, thử lại sau'))
+            await signOut().catch(() => {}) // tài khoản ẩn danh tạo dở (chưa có profile) thì bỏ, khỏi kẹt phiên lửng
+            setGuestLoading(false)
+        }
     }
 
     async function handleSubmit(e: FormEvent) {
@@ -120,7 +129,7 @@ export default function LoginPage() {
                         <div className="flex-1 h-px bg-border-light" />
                     </div>
 
-                    {/* Sử dụng thử (Guest Mode): bấm → hỏi tên quán → vào POS với menu mẫu mang tên đó */}
+                    {/* Tạo quán: bấm → hỏi tên quán → vào quán thật (tài khoản ẩn danh), lưu tài khoản sau */}
                     {shopFormOpen ? (
                         <form onSubmit={handleGuest} className="space-y-4">
                             <FloatingLabelInput
@@ -137,7 +146,7 @@ export default function LoginPage() {
                                 disabled={guestLoading || !shopName.trim()}
                                 className={GUEST_BTN}
                             >
-                                {guestLoading ? 'Đang tải...' : 'Bắt đầu'}
+                                {guestLoading ? 'Đang tạo quán...' : 'Vào quán'}
                             </button>
                         </form>
                     ) : (
@@ -147,7 +156,7 @@ export default function LoginPage() {
                             onClick={() => setShopFormOpen(true)}
                             className={GUEST_BTN}
                         >
-                            Sử dụng thử
+                            Tạo quán
                         </button>
                     )}
                 </div>

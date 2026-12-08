@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, useRef, useCallback, us
 import type { Session, User } from '@supabase/supabase-js'
 import type { Profile, Row } from '../types/domain'
 import { supabase } from '../lib/supabaseClient'
-import { signIn as authSignIn, signOut as authSignOut, signUp as authSignUp, createAddress, fetchProfileByAuthId, removeSession, fetchDefaultIngredientSort } from '../services/authService'
+import { signIn as authSignIn, signOut as authSignOut, signUp as authSignUp, signUpAnonymous as authSignUpAnonymous, createAddress, fetchProfileByAuthId, removeSession, fetchDefaultIngredientSort } from '../services/authService'
 import { isGuest as getLocalIsGuest, setIsGuest as setLocalIsGuest, initializeGuestFromGlobal, clearGuestData, setGuestIngredientSortOrder } from '../services/localRepository'
 import { trackGuestOnboardingStage, markGuestFunnelSignup, markLoginPageMember } from '../services/onboardingFunnelService'
 import { STORAGE_KEYS } from '../constants/storageKeys'
@@ -20,6 +20,10 @@ export interface AuthContextValue {
     signIn: (username: string, password: string) => ReturnType<typeof authSignIn>
     /** addressName (tuỳ chọn): tạo luôn chi nhánh đầu tiên và chọn sẵn; `address` null nếu không có/không tạo được. */
     signUp: (username: string, password: string, name: string, email?: string | null, addressName?: string) => Promise<Awaited<ReturnType<typeof authSignUp>> & { address: Row | null }>
+    /** "Tạo quán": tài khoản ẩn danh + chi nhánh đầu tiên, vào dùng ngay; lưu tài khoản sau. */
+    startShop: (shopName: string) => Promise<{ address: Row | null }>
+    /** Đang dùng tài khoản ẩn danh (chưa lưu tài khoản + mật khẩu). */
+    isAnonymous: boolean
     signOut: () => Promise<void>
     refreshProfile: () => Promise<void>
     isManager: boolean
@@ -289,8 +293,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(null)
     }, [profile])
 
-    const signUp = useCallback(async (username: string, password: string, name: string, email: string | null = null, addressName = '') => {
-        const data = await authSignUp(username, password, name, email)
+    // Phần chung của đăng ký và "Tạo quán": tạo chi nhánh đầu tiên, nạp profile, bỏ dữ liệu khách dùng thử.
+    const finishOwnerSetup = useCallback(async (data: { user: User; profile: Profile }, addressName: string) => {
         // Chi nhánh đầu tiên tạo TRƯỚC setProfile: setProfile kích AddressContext tải danh sách địa chỉ,
         // tạo sau thì danh sách đó rỗng và phải tự chọn lại. Tài khoản đã tạo xong — lỗi ở đây không
         // được làm hỏng đăng ký, rơi về /addresses để họ tự tạo.
@@ -315,8 +319,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Transition from guest to real user — clear sandbox
         clearGuestData()
         setIsGuest(false)
-        return { ...data, address }
+        return address
     }, [setIsGuest])
+
+    const signUp = useCallback(async (username: string, password: string, name: string, email: string | null = null, addressName = '') => {
+        const data = await authSignUp(username, password, name, email)
+        return { ...data, address: await finishOwnerSetup(data, addressName) }
+    }, [finishOwnerSetup])
+
+    const startShop = useCallback(async (shopName: string) => {
+        const data = await authSignUpAnonymous(shopName)
+        return { address: await finishOwnerSetup(data, shopName) }
+    }, [finishOwnerSetup])
 
 
     // Re-fetch profile row (vd: sau khi lưu SĐT qua set_my_phone)
@@ -329,9 +343,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Every function here is already useCallback'd — memoizing the value itself
     // stops every consumer (MenuGrid, HistoryPage, IngredientManagementPage, ...)
     // from re-rendering whenever AuthProvider re-renders for an unrelated reason.
+    const isAnonymous = !!user?.is_anonymous
     const value = useMemo(() => ({
-        user, profile, loading, isGuest, hasSession, setIsGuest, initGuestMode, signIn, signUp, signOut, refreshProfile, isManager, isStaff, isAdmin
-    }), [user, profile, loading, isGuest, hasSession, setIsGuest, initGuestMode, signIn, signUp, signOut, refreshProfile, isManager, isStaff, isAdmin])
+        user, profile, loading, isGuest, hasSession, setIsGuest, initGuestMode, signIn, signUp, startShop, isAnonymous, signOut, refreshProfile, isManager, isStaff, isAdmin
+    }), [user, profile, loading, isGuest, hasSession, setIsGuest, initGuestMode, signIn, signUp, startShop, isAnonymous, signOut, refreshProfile, isManager, isStaff, isAdmin])
 
     return (
         <AuthContext.Provider value={value}>

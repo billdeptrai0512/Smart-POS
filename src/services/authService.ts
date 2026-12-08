@@ -59,6 +59,24 @@ export async function signUp(username: string, password: string, name: string, e
     return { user: authUser, profile }
 }
 
+// "Tạo quán" ở màn đăng nhập: chủ quán vào ngay bằng tài khoản ẩn danh của Supabase (cần bật
+// Allow anonymous sign-ins), dữ liệu ghi thẳng DB như quán thật. Lưu tài khoản (tài khoản + mật khẩu)
+// sau bằng linkAnonymousAccount — vẫn là auth user đó nên giữ nguyên quán.
+// users.name tạm = tên quán, username để trống tới khi lưu tài khoản.
+export async function signUpAnonymous(shopName: string) {
+    const { data: authData, error: authError } = await supabase.auth.signInAnonymously()
+    if (authError) throw authError
+    const authUser = authData.user
+    if (!authUser) throw new Error('Không tạo được quán')
+    const { data: profile, error: profileError } = await supabase
+        .from('users')
+        .insert({ auth_id: authUser.id, name: shopName.trim(), role: 'manager', manager_id: null })
+        .select()
+        .single()
+    if (profileError) throw profileError
+    return { user: authUser, profile }
+}
+
 // Create a team member directly via Edge Function
 export async function createTeamMember(name: string, username: string, password: string, role: string) {
     const { data, error } = await supabase.functions.invoke('create-team-member', {
