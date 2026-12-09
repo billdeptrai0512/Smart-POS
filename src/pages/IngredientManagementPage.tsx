@@ -3,7 +3,7 @@ import { withCounterEstimate, recipesBelongTo } from '../services/counterEstimat
 import { useCounterCalc } from '../hooks/useCounterCalc'
 import { useOnRestock } from '../hooks/useOnRestock'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Settings2, Search, BarChart3 } from 'lucide-react'
+import { Settings2, Search, ClipboardList } from 'lucide-react'
 import { BottomSheet, SheetHeader, SHEET_PANEL } from '../components/common/ModalShell'
 import { useProducts } from '../contexts/ProductContext'
 import { useAddress } from '../contexts/AddressContext'
@@ -436,7 +436,7 @@ export default function IngredientManagementPage() {
                             title="Báo cáo nhập kho"
                             className="shrink-0 w-11 rounded-[12px] flex items-center justify-center bg-info/15 text-info active:scale-95 transition-all hover:bg-info/25"
                         >
-                            <BarChart3 size={18} />
+                            <ClipboardList size={18} />
                         </button>
                     )}
                     {canManageCatalog && (
