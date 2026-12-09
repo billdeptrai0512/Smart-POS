@@ -5,11 +5,5 @@ export const INGREDIENT_TABS = [
     { key: 'warehouse',  label: 'Tồn kho' },
 ]
 
-// Trang Nguyên liệu: key = đoạn cuối URL (/inventory/stocking, /inventory/summary).
-export const CATALOG_TABS = [
-    { key: 'stocking', label: 'Danh sách' },
-    { key: 'summary',  label: 'Công nợ' },
-]
-
 // Chương trình khuyến mãi (/category/discounts) — vào từ nút/lối tắt, không nằm trong MenuTabsBar.
 export const DISCOUNT_TAB = { key: 'discounts', label: 'Chương trình khuyến mãi' }

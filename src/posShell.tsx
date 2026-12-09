@@ -24,6 +24,7 @@ export function OnboardingLayout() {
   const back = pathname.startsWith('/history') ? { to: '/pos', state: undefined }
     : /^\/inventory\/stocking\/[^/]+$/.test(pathname) ? { to: state?.backTo || '/inventory/stocking', state: state?.backTo ? undefined : state }
     : pathname === '/inventory/restock-summary' ? { to: '/inventory/stocking', state }
+    : pathname === '/inventory/summary' ? { to: state?.backTo || '/inventory/restock-summary', state: { ...state, backTo: undefined } }
     : recipeId ? { to: recipeBackUrl(recipeId, products, batchProducts, toppings), state }
     : pathname === '/category/discounts' ? { to: '/category/overall', state }
     : null

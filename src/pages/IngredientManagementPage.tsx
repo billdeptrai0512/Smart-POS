@@ -4,7 +4,7 @@ import { withCounterEstimate, recipesBelongTo } from '../services/counterEstimat
 import { useCounterCalc } from '../hooks/useCounterCalc'
 import { useOnRestock } from '../hooks/useOnRestock'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Settings2, Search, ClipboardList } from 'lucide-react'
+import { Settings2, Search } from 'lucide-react'
 import { BottomSheet, SheetHeader, SHEET_PANEL } from '../components/common/ModalShell'
 import { useProducts } from '../contexts/ProductContext'
 import { useAddress } from '../contexts/AddressContext'
@@ -34,7 +34,7 @@ import { useConfirm } from '../contexts/ConfirmContext'
 import Toast from '../components/POSPage/Toast'
 import { keySyncDismissedKey, orphanIgnoredKey } from '../constants/storageKeys'
 import { goToMenuStep } from '../utils/menuSequence'
-import { INGREDIENT_TABS, CATALOG_TABS } from '../constants/menuTabs'
+import { INGREDIENT_TABS } from '../constants/menuTabs'
 import InventoryAuditTab from '../components/IngredientManagementPage/InventoryAuditTab'
 import { useEntitlement } from '../hooks/useEntitlement'
 import { useDateScope } from '../hooks/useDateScope'
@@ -394,16 +394,51 @@ export default function IngredientManagementPage() {
                         canShiftRangeForward={dateScope.canShiftRangeForward}
                         onPresetSelect={(p) => guardLeave(() => dateScope.applyPreset(p))}
                     />
+                ) : groupChips.length > 0 ? (
+                    <Dropdown
+                        className="mt-1 leading-none tabular-nums"
+                        ariaLabel="Lọc theo nhóm"
+                        value={effectiveFilter}
+                        triggerLabel={`${groupChips.find(c => c.id === effectiveFilter)?.label || 'Tất cả'} · ${visibleIngredients.length} ${stocksLoaded ? `loại · ${formatVND(Math.round(stockValue))}` : 'loại'}`}
+                        onChange={(id) => { setGroupFilter(id); setSearch('') }}
+                        items={[
+                            { value: 'all', label: 'Tất cả', count: `${allIngredients.length} loại` },
+                            ...groupChips.map((c, i) => ({ value: c.id, label: c.label, count: `${c.count} loại`, divider: i === 0 })),
+                        ]}
+                        align="center"
+                        triggerClassName="gap-1 text-[12px] text-text/80 hover:text-primary [&>svg]:size-3"
+                    />
                 ) : undefined}
-                tabs={!canEdit ? undefined : activeView === 'stocking' ? CATALOG_TABS : INGREDIENT_TABS}
+                tabs={canEdit && activeView !== 'stocking' ? INGREDIENT_TABS : undefined}
                 activeTab={activeView}
                 onTabSelect={(key) => {
-                    // Nhập kho là route riêng (/inventory/summary); replace như đổi tab thường.
-                    if (key === 'summary') { navigate('/inventory/summary', { replace: true, state: location.state }); return }
                     if (key === 'management' && auditLocked) { navigate('/subscription', { state: { preselectAddressId: addressId, from: '/inventory/management' } }); return }
                     guardLeave(() => setView(key))
                 }}
-            />
+            >
+            {activeView === 'stocking' && (
+                <div className="relative h-11">
+                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-dim pointer-events-none" />
+                    <input
+                        type="text"
+                        value={search}
+                        onChange={e => setSearch(e.target.value)}
+                        aria-label="Tìm nguyên liệu"
+                        className={`w-full h-full pl-9 ${canEdit ? 'pr-24' : 'pr-3'} rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20`}
+                    />
+                    {canEdit && (
+                        <button
+                            onClick={() => navigate('/inventory/restock-summary', { state: location.state })}
+                            aria-label="Báo cáo nhập kho"
+                            title="Báo cáo nhập kho"
+                            className="absolute right-1 top-1 bottom-1 px-2.5 rounded-[8px] flex items-center justify-center bg-info/15 text-info text-[12px] font-bold uppercase active:scale-95 transition-all hover:bg-info/25"
+                        >
+                            Báo cáo
+                        </button>
+                    )}
+                </div>
+            )}
+            </MenuPageHeader>
 
             <main ref={mainRef} className={`flex-1 overflow-y-auto px-4 py-4 ${activeView === 'management' ? 'pb-8' : 'pb-24'} bg-bg lg:px-8`}><div className="lg:max-w-[1280px] lg:mx-auto">
                 {activeView === 'management' ? (
@@ -416,46 +451,6 @@ export default function IngredientManagementPage() {
                         showError={showError}
                     />
                 ) : (<>
-                {/* Tab Tồn kho không có thanh lọc: thẻ đã chia nhóm sẵn. */}
-                {activeView === 'stocking' && (
-                    <div className="mb-3 flex items-stretch gap-2 h-11 lg:mb-4">
-                        {groupChips.length > 0 && (
-                            <Dropdown
-                                ariaLabel="Lọc theo nhóm"
-                                value={effectiveFilter}
-                                triggerLabel={groupChips.find(c => c.id === effectiveFilter)?.label || 'Tất cả'}
-                                onChange={(id) => { setGroupFilter(id); setSearch('') }}
-                                items={[
-                                    { value: 'all', label: 'Tất cả', count: `${allIngredients.length} loại` },
-                                    ...groupChips.map((c, i) => ({ value: c.id, label: c.label, count: `${c.count} loại`, divider: i === 0 })),
-                                ]}
-                                align="left"
-                                className="shrink-0 w-[34%] max-w-[170px] lg:w-48 lg:max-w-none"
-                                triggerClassName="h-full px-3 rounded-[12px] bg-surface border border-border/60 text-[12px] uppercase hover:border-primary/40"
-                            />
-                        )}
-                        <div className="relative flex-1 min-w-0">
-                            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-dim pointer-events-none" />
-                            <input
-                                type="text"
-                                value={search}
-                                onChange={e => setSearch(e.target.value)}
-                                aria-label="Tìm nguyên liệu"
-                                className={`w-full h-full pl-9 ${canEdit ? 'pr-11' : 'pr-3'} rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20`}
-                            />
-                            {canEdit && (
-                                <button
-                                    onClick={() => navigate('/inventory/restock-summary', { state: location.state })}
-                                    aria-label="Tổng hợp nhập kho"
-                                    title="Tổng hợp nhập kho"
-                                    className="absolute right-1 top-1 bottom-1 w-9 rounded-[8px] flex items-center justify-center active:scale-95 transition-all text-text-secondary hover:text-primary"
-                                >
-                                    <ClipboardList size={18} />
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                )}
                 {canManageCatalog && keyMismatches.hasIssues && !isDismissed && (
                     <KeyMismatchBanner
                         mismatches={keyMismatches}

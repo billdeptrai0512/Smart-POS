@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, useLocation } from 'react-router-dom'
 import { dateStringVN } from '../utils/dateVN'
 import { offsetFromISO, dayCustomDateOf } from '../utils/rangeCalc'
 
@@ -56,6 +56,7 @@ export function readParamsSeed(sp: URLSearchParams): DateScopeSeed | null {
 // Nhật ký ↔ Báo cáo tab switch.
 export function useDateScope(initial?: DateScopeSeed | null) {
     const [searchParams, setSearchParams] = useSearchParams()
+    const { state: locState } = useLocation()
 
     // Initial state precedence: URL params (so refresh / shared links win) → nav
     // state (location.state, for the tab-switch hand-off) → defaults. `location.state`
@@ -86,7 +87,7 @@ export function useDateScope(initial?: DateScopeSeed | null) {
         }
         // Only write if something actually changed (avoid a render loop).
         if (next.toString() !== searchParams.toString()) {
-            setSearchParams(next, { replace: true })
+            setSearchParams(next, { replace: true, state: locState }) // giữ state (backTo…) khi ghi lại URL
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [scope, offset, customRange])

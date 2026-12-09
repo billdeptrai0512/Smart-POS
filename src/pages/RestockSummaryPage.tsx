@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate, useLocation, Navigate } from 'react-router-dom'
+import { ChevronRight } from 'lucide-react'
 import { useAddress } from '../contexts/AddressContext'
 import { useEntitlement } from '../hooks/useEntitlement'
 import { useProducts } from '../contexts/ProductContext'
@@ -19,7 +20,7 @@ import type { Row, UUID } from '../types/domain'
 const LABEL = 'text-[11px] font-black uppercase tracking-wide text-text-secondary'
 const PILL = 'h-[22px] px-2 text-[11px] font-bold text-text-secondary/70 inline-flex items-center rounded-full bg-surface-light border border-border/60 leading-none whitespace-nowrap'
 
-// Tổng hợp nhập kho của mọi nguyên liệu trong 1 khoảng ngày: đã nhập bao nhiêu, tốn bao nhiêu tiền, còn nợ,
+// Tổng hợp nhập kho của mọi nguyên liệu trong 1 khoảng ngày: đã nhập bao nhiêu, tốn bao nhiêu tiền (tổng công nợ ở thẻ đầu),
 // và (kho tổng chung) rút ra quầy từng địa chỉ bao nhiêu. Chạm 1 dòng → Nhật ký của nguyên liệu đó cùng khoảng ngày.
 export default function RestockSummaryPage() {
     const navigate = useNavigate()
@@ -81,7 +82,7 @@ export default function RestockSummaryPage() {
     return (
         <div className="flex flex-col h-full max-w-lg lg:max-w-6xl mx-auto bg-bg relative">
             <IngredientDetailHeader
-                title="Tổng hợp nhập kho"
+                title="Báo cáo nhập kho"
                 dateNav={
                     <DateRangePicker
                         scope={dScope}
@@ -107,9 +108,9 @@ export default function RestockSummaryPage() {
 
             <main className="flex-1 overflow-y-auto px-4 py-4 pb-24 bg-bg flex flex-col gap-3">
                 {!canView ? (
-                    <p className="text-text-secondary text-[13px] text-center py-10">Chỉ quản lý mới xem được tổng hợp nhập kho.</p>
+                    <p className="text-text-secondary text-[13px] text-center py-10">Chỉ quản lý mới xem được báo cáo nhập kho.</p>
                 ) : !groupIds.length ? (
-                    <p className="text-text-secondary text-[13px] text-center py-10">Chọn một địa chỉ để xem tổng hợp nhập kho.</p>
+                    <p className="text-text-secondary text-[13px] text-center py-10">Chọn một địa chỉ để xem báo cáo nhập kho.</p>
                 ) : failed ? (
                     <p className="text-danger text-[13px] text-center py-10">Không tải được dữ liệu. Thử lại sau.</p>
                 ) : rows === null ? (
@@ -133,13 +134,13 @@ export default function RestockSummaryPage() {
                         <div className="grid grid-cols-[1fr_auto_1fr] gap-x-4">
                             <div className="flex flex-col items-start">
                                 <span className={LABEL}>Tổng tiền</span>
-                                <span className="text-[20px] font-black tabular-nums mt-1 text-text">{formatVND(totals.spent)}</span>
+                                <span className="text-[18px] font-black tabular-nums mt-1 text-text">{formatVND(totals.spent)}</span>
                             </div>
                             <div className="w-px bg-border/50" />
-                            <div className="flex flex-col items-end">
-                                <span className={`${LABEL} ${totals.owing > 0 ? 'text-warning' : ''}`}>Còn nợ</span>
-                                <span className={`text-[20px] font-black tabular-nums mt-1 ${totals.owing > 0 ? 'text-warning' : 'text-text-dim'}`}>{formatVND(totals.owing)}</span>
-                            </div>
+                            <button type="button" onClick={() => navigate('/inventory/summary', { state: { ...location.state, backTo: location.pathname + location.search } })} className="flex flex-col items-end active:scale-95 transition-transform">
+                                <span className={`${LABEL} flex items-center gap-0.5 ${totals.owing > 0 ? 'text-warning' : ''}`}>Công nợ<ChevronRight size={13} strokeWidth={3} className="shrink-0 -mr-0.5" /></span>
+                                <span className={`text-[18px] font-black tabular-nums mt-1 ${totals.owing > 0 ? 'text-warning' : 'text-text-dim'}`}>{formatVND(totals.owing)}</span>
+                            </button>
                         </div>
                     </div>
 
@@ -158,13 +159,13 @@ export default function RestockSummaryPage() {
                                 onClick={() => open(r.ingredient)}
                                 className="shrink-0 w-full text-left bg-surface border border-border/60 rounded-[16px] p-4 flex flex-col gap-3 active:scale-[0.99] hover:border-primary/40 transition-all"
                             >
-                                <div className="flex items-baseline justify-between gap-2 pb-3 border-b border-border/40">
+                                <div className="flex items-center justify-between gap-2 pb-3 border-b border-border/40">
                                     <span className="text-[15px] font-black text-text truncate">{ingredientLabel(r.ingredient)}</span>
+                                    <ChevronRight size={16} className="shrink-0 text-text-dim" />
                                 </div>
-                                <div className={`grid gap-3 divide-x divide-border/40 [&>div:not(:first-child)]:pl-3 ${r.owing > 0 ? "grid-cols-3" : "grid-cols-2"}`}>
+                                <div className="grid gap-3 divide-x divide-border/40 [&>div:not(:first-child)]:pl-3 grid-cols-2">
                                     <div className="flex flex-col"><span className={LABEL}>Đã nhập</span><span className={`text-[14px] font-bold tabular-nums mt-0.5 ${r.qty ? 'text-text' : 'text-text-dim'}`}>{r.qty ? fmt(r.qty) : '—'}</span>{hint(r.qty) && <span className="text-[11px] font-medium tabular-nums text-text-dim">{hint(r.qty)}</span>}{r.spent > 0 && <span className="text-[11px] font-medium tabular-nums text-text-dim">= {formatVND(r.spent)}</span>}</div>
-                                    <div className="flex flex-col"><span className={LABEL}>Rút ra quầy</span><span className="text-[14px] font-bold tabular-nums text-text mt-0.5">{r.withdrawnQty ? fmt(r.withdrawnQty) : '—'}</span>{hint(r.withdrawnQty) && <span className="text-[11px] font-medium tabular-nums text-text-dim">{hint(r.withdrawnQty)}</span>}{r.value > 0 && <span className="text-[11px] font-medium tabular-nums text-text-dim">≈ {formatVND(Math.round(r.value))}</span>}</div>
-                                    {r.owing > 0 && <div className="flex flex-col items-end"><span className={`${LABEL} text-warning`}>Còn nợ</span><span className="text-[14px] font-bold tabular-nums mt-0.5 text-warning">{formatVND(r.owing)}</span></div>}
+                                    <div className="flex flex-col items-end text-right"><span className={LABEL}>Rút ra quầy</span><span className="text-[14px] font-bold tabular-nums text-text mt-0.5">{r.withdrawnQty ? fmt(r.withdrawnQty) : '—'}</span>{hint(r.withdrawnQty) && <span className="text-[11px] font-medium tabular-nums text-text-dim">{hint(r.withdrawnQty)}</span>}{r.value > 0 && <span className="text-[11px] font-medium tabular-nums text-text-dim">≈ {formatVND(Math.round(r.value))}</span>}</div>
                                 </div>
                                 {perAddress.length > 0 && (
                                     <div className="flex flex-wrap gap-1.5">
