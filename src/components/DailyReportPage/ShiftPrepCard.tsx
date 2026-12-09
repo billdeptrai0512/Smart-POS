@@ -226,10 +226,8 @@ export default function ShiftPrepCard({
                                                     Kho tổng chia: {fmt(it.sent)}{it.sentPacked && ` ✓ đã soạn${it.by ? ` bởi ${it.by}` : ''}`}{isDone && it.restock !== it.sent && ` · nhận ${fmt(it.restock)}`}
                                                 </span>
                                             )}
-                                            {it.reason && <span className="block text-warning font-bold">{it.reason}</span>}
                                             {meta?.over && <span className="block text-danger font-bold">Vượt kho — chỉ lấy tối đa {fmt(meta.out)}</span>}
-                                            {/* reason (cam) đã là "Tồn quầy ít nhất" — khỏi lặp lại dòng thường. */}
-                                            {it.minCounter > 0 && !isDone && !it.reason && <span className="block">Tồn quầy tối thiểu: {fmt(it.minCounter)}</span>}
+                                            {it.minCounter > 0 && !isDone && <span className={`block ${it.minBinding ? 'text-warning font-bold' : ''}`}>Tồn quầy tối thiểu: {fmt(it.minCounter)}</span>}
                                             {/* Đã lấy thêm → "đầu kỳ + phần vừa lấy" trên một dòng. */}
                                             {muted && it.restock > 0 ? (
                                                 <span className="block">Tồn quầy: {fmt(it.have)}{tareTail} + <span className="text-success font-bold">{fmt(it.restock)}</span></span>

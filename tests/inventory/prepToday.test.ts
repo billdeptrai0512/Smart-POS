@@ -75,12 +75,12 @@ describe('tồn quầy ít nhất (min_counter_stock)', () => {
 
     it('Soạn hôm nay: dự báo thấp vẫn lấy đủ lên sàn quầy, kèm lý do', () => {
         const out = buildPrepTodayList({ ...withMin(800), openingStock: { cà_phê: 100 }, usedMap: {}, lastWeekUsedMap: { cà_phê: 50 } })
-        expect(out[0]).toMatchObject({ need: 700, needPacks: 1, reason: 'Tồn quầy ít nhất: 800 g' })
+        expect(out[0]).toMatchObject({ need: 700, needPacks: 1, minBinding: true })
     })
     it('Soạn hôm nay: dự báo đã vượt sàn → không có lý do', () => {
         const out = buildPrepTodayList({ ...withMin(200), openingStock: { cà_phê: 100 }, usedMap: {}, lastWeekUsedMap: { cà_phê: 500 } })
         expect(out[0].need).toBe(400)
-        expect(out[0].reason).toBeUndefined()
+        expect(out[0].minBinding).toBeUndefined()
     })
     it('Soạn hôm nay: mang hành trình lấy thêm trong ca; have/need vẫn theo đầu ca', () => {
         const args = { ...base, ingredientsList: [{ ...coffee, tare_weight: 20 }], openingStock: { cà_phê: 120 }, usedMap: {}, lastWeekUsedMap: { cà_phê: 500 } }
@@ -159,7 +159,7 @@ describe('buildPrepTodayList + phiếu chia hàng', () => {
         const noNeed = { ...base, lastWeekUsedMap: {}, openingStock: { ca_phe: 9 } }
         expect(buildPrepTodayList(noNeed)).toEqual([])
         const [it] = buildPrepTodayList({ ...noNeed, sent: { ca_phe: { qty: 4, packed: false } } })
-        expect([it.fillQty, it.reason]).toEqual([4, undefined])
+        expect([it.fillQty, it.minBinding]).toEqual([4, undefined])
     })
 })
 

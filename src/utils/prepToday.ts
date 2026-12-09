@@ -16,7 +16,7 @@ export interface PrepItem {
     pack2?: ReturnType<typeof pack2Of>
     fillQty?: number
     // buildPrepTodayList
-    reason?: string
+    minBinding?: boolean // chỉ vì sàn quầy mới phải lấy
     warehouse?: number | null
     tare?: number
     minCounter?: number // tồn quầy tối thiểu (min_counter_stock, đã trừ bì) — 0/không có = không đặt sàn
@@ -122,7 +122,7 @@ export function buildPrepTodayList({ ingredientsList, openingInputs, openingStoc
         const item = base ?? (t ? toPrepItem(ing, have, have + t.qty) : null)
         if (item) {
             if (t) { item.sent = t.qty; item.sentPacked = t.packed; item.by = t.by; item.fillQty = t.qty }
-            if (!forced && demand - have <= 0) item.reason = `Tồn quầy ít nhất: ${minCounter} ${ing.unit}` // chỉ vì sàn quầy mới phải lấy
+            if (!forced && demand - have <= 0) item.minBinding = true
             // Kho tổng hiện có (warehouse_stock thực tế, KHÔNG phải số đầu ca) để rút ra
             // quầy. Lookup theo key trực tiếp; null nếu NVL không theo dõi kho.
             const wh = (warehouseStocks || {})[ing.ingredient]
