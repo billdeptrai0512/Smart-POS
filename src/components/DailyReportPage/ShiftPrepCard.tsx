@@ -168,7 +168,6 @@ export default function ShiftPrepCard({
                                     onClick={() => setGroupToggled(o => ({ ...o, [String(urgent)]: !groupOpen }))}
                                     className={`${SECTION_BAND} ${i === 0 ? '-mt-1' : 'mt-2'} bg-surface-light text-text-secondary`}
                                 >
-                                    {urgent && <span className="shrink-0 w-2 h-2 rounded-full bg-danger" />}
                                     <span className="flex-1">{urgent ? 'Cần lấy thêm' : 'Soạn đầu ca'}</span>
                                     {/* Đã xử lý / tổng của nhóm — thu gọn rồi vẫn thấy còn bao nhiêu việc. */}
                                     <span className="tabular-nums opacity-70">{group.filter(o => o.locked || checked[o.ingredient] || skipped[o.ingredient] || o.done).length}/{group.length}</span>
