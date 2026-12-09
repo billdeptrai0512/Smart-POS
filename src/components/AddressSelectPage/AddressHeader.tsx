@@ -1,17 +1,21 @@
-import { useState } from 'react'
-import { Mail, Loader2, Check, X, Bell, MessageCircleQuestion, LogOut, User, LayoutDashboard, ChevronDown } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Loader2, CircleAlert, Check, X, Bell, MessageCircleQuestion, LogOut, User, LayoutDashboard, ChevronDown } from 'lucide-react'
 import DatePicker, { type DateRange } from '../common/DatePicker'
 import { formatIsoShort } from '../common/datePickerUtils'
 import { addDaysVN, dateFullVN, dateStringVN, rangeDayCount } from '../../utils/dateVN'
 import { useLocation } from 'react-router-dom'
 import { NAV_ICON_BTN } from '../../constants/navStyles'
 import { useAuth } from '../../contexts/AuthContext'
-import { setMyEmail, setMyName } from '../../services/authService'
+import { setMyEmail, setMyName, updateOwnPassword } from '../../services/authService'
+import FloatingLabelInput from '../common/FloatingLabelInput'
+import PasswordInput from '../common/PasswordInput'
+import PasswordChecklist from '../common/PasswordChecklist'
+import { isStrongPassword } from '../../utils/password'
 import AddressNotice from './AddressNotice'
 import Delta from '../common/Delta'
 import { deltaPct } from '../../utils/deltaPct'
 import { formatVND } from '../../utils'
-import { Dialog, ModalHeader } from '../common/ModalShell'
+import { Dialog } from '../common/ModalShell'
 import type { Profile } from '../../types/domain'
 import { errorMessage } from '../../utils/errorMessage'
 import NavRow from '../common/NavRow'
@@ -51,20 +55,20 @@ export default function AddressHeader({ isStaff, isGuest, activeTab, setActiveTa
 
     return (
         <header className="shrink-0 pt-3 pb-3 bg-surface border-b border-border/60 shadow-[0_8px_30px_rgba(0,0,0,0.03)] relative z-20">
-            {/* Hàng nav (cùng kiểu TopNav của POS): pill tên (→ tài khoản) · hỗ trợ · chuông · admin "Việc cần làm" */}
+            {/* Hàng nav (cùng kiểu TopNav của POS): pill tên (→ tài khoản) · chuông · hỗ trợ · admin "Việc cần làm" */}
             <NavRow>
                 {/* Bấm vào tên → modal Tài khoản (email + đăng xuất) */}
                 <button
                     type="button"
                     aria-label="Tài khoản"
                     onClick={() => setEmailOpen(true)}
-                    className="flex-1 min-w-0 h-10 px-3.5 flex items-center rounded-[14px] bg-bg border border-border/60 overflow-hidden text-left active:bg-border/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                    className="flex-1 min-w-0 h-10 pl-1.5 pr-3.5 flex items-center gap-2.5 rounded-[14px] bg-bg border border-border/60 overflow-hidden text-left active:bg-border/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                 >
+                    {/* Ô icon người — cùng kiểu ô icon vuông ở header các modal; xanh dương (info) để không trùng cam của chuông và xanh lục của delta. */}
+                    <span className="w-7 h-7 shrink-0 rounded-[10px] bg-info/20 flex items-center justify-center" aria-hidden>
+                        <User size={15} className="text-info" />
+                    </span>
                     <span className="text-[15px] font-black tracking-tight truncate text-text">{profile?.name || '...'}</span>
-                    {showTabs && !email && <Mail size={16} className="ml-auto shrink-0 text-warning" aria-hidden />}
-                </button>
-                <button type="button" aria-label="Hỗ trợ / góp ý" onClick={onSupportClick} className={NAV_ICON_BTN}>
-                    <MessageCircleQuestion size={19} />
                 </button>
                 {showTabs && (
                     <button type="button" aria-label="Việc cần làm" onClick={() => setBellOpen(true)} className={NAV_ICON_BTN}>
@@ -74,6 +78,9 @@ export default function AddressHeader({ isStaff, isGuest, activeTab, setActiveTa
                         )}
                     </button>
                 )}
+                <button type="button" aria-label="Hỗ trợ / góp ý" onClick={onSupportClick} className={NAV_ICON_BTN}>
+                    <MessageCircleQuestion size={19} />
+                </button>
                 {onAdminClick && (
                     <button type="button" aria-label="Admin Dashboard" onClick={onAdminClick} className={NAV_ICON_BTN}>
                         <LayoutDashboard size={19} />
@@ -129,86 +136,116 @@ function Stat({ label, value, pct }: { label: string; value: string | null; pct:
     )
 }
 
-const INLINE_BTN = 'w-9 h-9 flex items-center justify-center rounded-[10px] disabled:opacity-50' // nút icon trong ô email
-
-// Modal Tài khoản: họ tên + email (chỉ quản lý — RPC set_my_name / set_my_email) + Đăng xuất (mọi vai trò).
+// Modal Tài khoản: họ tên + mật khẩu + email (chỉ quản lý — RPC set_my_name / set_my_email, auth.updateUser) + Đăng xuất (mọi vai trò).
 // Đăng ký không hỏi họ tên nên đổi ở đây; email là đường duy nhất để đặt lại mật khẩu (tài khoản cũ email NULL khai bổ sung).
+// Edit mode: sửa bất kỳ ô nào → hàng Hủy / Lưu thế chỗ nút Đăng xuất; Lưu ghi mọi ô đã đổi.
+// Mật khẩu: cặp ô "Mật khẩu mới / Nhập lại" + checklist như trang Quên mật khẩu; ô nhập lại chỉ hiện khi đã gõ.
+// ponytail: đổi mật khẩu không hỏi mật khẩu cũ (session đang đăng nhập là đủ, như Supabase mặc định); cần thì bật "Secure password change".
+type FieldKey = 'name' | 'email' | 'password'
 function AccountModal({ name, email, canEdit, onSignOut, onClose }: { name?: string | null; email?: string | null; canEdit: boolean; onSignOut: () => void; onClose: () => void }) {
+    const { refreshProfile } = useAuth()
+    const [nameV, setNameV] = useState(name || '')
+    const [emailV, setEmailV] = useState(email || '')
+    const [password, setPassword] = useState('')
+    const [confirm, setConfirm] = useState('')
+    const [busy, setBusy] = useState(false)
+    const [errs, setErrs] = useState<Partial<Record<FieldKey, string>>>({})
+    const [savedPassword, setSavedPassword] = useState(false)
+
+    const nameDirty = nameV.trim() !== (name || '')
+    const emailDirty = emailV.trim() !== (email || '')
+    const dirty = nameDirty || emailDirty || !!password
+    const valid = !!nameV.trim() && (!emailDirty || !!emailV.trim()) && (!password || (isStrongPassword(password) && password === confirm))
+
+    function reset() {
+        setNameV(name || '')
+        setEmailV(email || '')
+        setPassword('')
+        setConfirm('')
+        setErrs({})
+    }
+
+    // Lưu lần lượt từng ô đã đổi; ô lỗi giữ nguyên giá trị đang gõ, ô thành công về trạng thái sạch.
+    async function save() {
+        if (!dirty || !valid || busy) return
+        setBusy(true)
+        const next: typeof errs = {}
+        if (nameDirty) await setMyName(nameV.trim()).then(setNameV, e => { next.name = errorMessage(e, 'Không lưu được họ và tên') })
+        if (emailDirty) await setMyEmail(emailV.trim()).then(setEmailV, e => { next.email = errorMessage(e, 'Không lưu được email') }) // server trả email đã viết thường
+        if (password) {
+            await updateOwnPassword(password).then(() => { setPassword(''); setConfirm(''); setSavedPassword(true) }, e => { next.password = errorMessage(e, 'Không đổi được mật khẩu') })
+        }
+        if (nameDirty || emailDirty) await refreshProfile().catch(() => {})
+        setErrs(next)
+        setBusy(false)
+    }
+
+    const edit = (key: FieldKey, set: (v: string) => void) => ({
+        disabled: busy,
+        'aria-invalid': !!errs[key],
+        onChange: (e: { target: { value: string } }) => { set(e.target.value); setErrs(({ [key]: _, ...rest }) => rest); if (key === 'password') setSavedPassword(false) },
+        onKeyDown: (e: { key: string }) => { if (e.key === 'Enter') save() },
+    })
+    const errLine = (key: FieldKey) => errs[key] && <HintLine className="text-danger font-medium">{errs[key]}</HintLine>
+
     return (
         <Dialog onClose={onClose} panelClassName="w-full max-w-sm mx-4 bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden">
-            <ModalHeader icon={User} title="Tài khoản" onClose={onClose} />
+            {/* Cùng kiểu header "Điều hướng" (TopNav) / NoticeSheet: ô vuông 40px hai bên, tiêu đề in hoa ở giữa. */}
+            <div className="flex items-center justify-between gap-2 px-5 pt-5 pb-4 border-b border-border/40">
+                <span className={NAV_ICON_BTN}><User size={19} className="text-info" /></span>
+                <p className="flex-1 min-w-0 truncate text-center text-text font-black text-sm uppercase tracking-wide">Tài khoản</p>
+                <button type="button" aria-label="Đóng" onClick={onClose} className={NAV_ICON_BTN}><X size={19} /></button>
+            </div>
             <div className="p-5 flex flex-col gap-4">
                 {canEdit && (
                     <>
-                        <InlineField icon={User} label="Họ và tên" placeholder="Họ và tên" current={name || ''} save={setMyName} />
-                        <InlineField icon={Mail} label="Email" type="email" placeholder="Email (dùng để đặt lại mật khẩu)" current={email || ''} save={setMyEmail} />
+                        <div>
+                            <FloatingLabelInput id="account-name" label="Họ và tên" autoComplete="name" value={nameV} {...edit('name', setNameV)} className="disabled:opacity-50" />
+                            {errLine('name')}
+                        </div>
+                        <div>
+                            <PasswordInput id="account-password" label="Mật khẩu mới" autoComplete="new-password" value={password} {...edit('password', setPassword)} />
+                            {password ? (
+                                <div className="mt-4">
+                                    <PasswordInput id="account-confirm-password" label="Nhập lại mật khẩu" autoComplete="new-password" value={confirm} {...edit('password', setConfirm)} />
+                                    <PasswordChecklist password={password} confirm={confirm} />
+                                </div>
+                            ) : savedPassword && <HintLine className="text-success"><Check size={12} className="shrink-0" />Đã đổi mật khẩu</HintLine>}
+                            {errLine('password')}
+                        </div>
+                        <div>
+                            <FloatingLabelInput id="account-email" label="Email" type="email" autoComplete="email" value={emailV} {...edit('email', setEmailV)} className="disabled:opacity-50" />
+                            {errLine('email') || <HintLine><CircleAlert size={12} className="shrink-0" />Dùng để khôi phục mật khẩu</HintLine>}
+                        </div>
                         <div className="h-px bg-border/60" />
                     </>
                 )}
-                <button
-                    type="button"
-                    onClick={onSignOut}
-                    className="w-full py-3 rounded-[14px] bg-bg border border-border/60 text-text-secondary font-bold text-sm hover:bg-surface-light hover:text-danger transition-colors flex items-center justify-center gap-2"
-                >
-                    <LogOut size={15} className="-scale-x-100" /> Đăng xuất
-                </button>
+                {dirty ? (
+                    <div className="flex gap-2">
+                        <button type="button" disabled={busy} onClick={reset} className="flex-1 py-3 rounded-[14px] bg-bg border border-border/60 text-text-secondary font-bold text-sm disabled:opacity-50">
+                            Hủy
+                        </button>
+                        <button type="button" disabled={!valid || busy} onClick={save} className="flex-1 py-3 rounded-[14px] bg-primary text-bg font-black text-sm flex items-center justify-center disabled:opacity-40">
+                            {busy ? <Loader2 size={16} className="animate-spin" /> : 'Lưu'}
+                        </button>
+                    </div>
+                ) : (
+                    <button
+                        type="button"
+                        onClick={onSignOut}
+                        className="w-full py-3 rounded-[14px] bg-bg border border-border/60 text-text-secondary font-bold text-sm hover:bg-surface-light hover:text-danger transition-colors flex items-center justify-center gap-2"
+                    >
+                        <LogOut size={15} className="-scale-x-100" /> Đăng xuất
+                    </button>
+                )}
             </div>
         </Dialog>
     )
 }
 
-// Ô sửa tại chỗ: Hủy/Lưu nằm trong ô, chỉ hiện khi giá trị đã đổi (✕ trả về giá trị cũ, ✓ lưu).
-function InlineField({ icon: Icon, label, type = 'text', placeholder, current, save }: {
-    icon: typeof User; label: string; type?: string; placeholder: string; current: string; save: (value: string) => Promise<string>
-}) {
-    const { refreshProfile } = useAuth()
-    const [value, setValue] = useState(current)
-    const [busy, setBusy] = useState(false)
-    const [err, setErr] = useState('')
-    const changed = value.trim() !== current
-
-    async function handleSave() {
-        if (!changed || !value.trim() || busy) return
-        setBusy(true)
-        setErr('')
-        try {
-            setValue(await save(value.trim())) // server trả giá trị đã chuẩn hoá (email viết thường)
-            await refreshProfile()
-        } catch (e) {
-            setErr(errorMessage(e, `Không lưu được ${label.toLowerCase()}`))
-        } finally {
-            setBusy(false)
-        }
-    }
-
-    return (
-        <>
-            <div className="relative">
-                <Icon size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-text-secondary pointer-events-none" aria-hidden />
-                <input
-                    type={type}
-                    aria-label={label}
-                    placeholder={placeholder}
-                    value={value}
-                    onChange={e => setValue(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') handleSave() }}
-                    disabled={busy}
-                    className={`w-full pl-11 ${changed ? 'pr-[88px]' : 'pr-4'} py-3 rounded-[12px] bg-bg border border-border/60 text-text text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary disabled:opacity-50`}
-                />
-                {changed && (
-                    <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex gap-1">
-                        <button type="button" aria-label="Hủy thay đổi" disabled={busy} onClick={() => { setValue(current); setErr('') }} className={`${INLINE_BTN} text-text-secondary hover:bg-surface-light`}>
-                            <X size={16} />
-                        </button>
-                        <button type="button" aria-label={`Lưu ${label.toLowerCase()}`} disabled={busy || !value.trim()} onClick={handleSave} className={`${INLINE_BTN} bg-primary text-bg hover:bg-primary/90`}>
-                            {busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
-                        </button>
-                    </div>
-                )}
-            </div>
-            {err && <p className="text-danger text-xs font-medium px-1">{err}</p>}
-        </>
-    )
+// Dòng nhỏ dưới ô — cùng kiểu dòng (!) dưới ô email của trang đăng ký.
+function HintLine({ className = 'text-text-secondary', children }: { className?: string; children: ReactNode }) {
+    return <p className={`mt-1.5 flex items-center gap-1 text-[11px] ${className}`}>{children}</p>
 }
 
 const MAX_RANGE_DAYS = 92 // lùi tối đa ~3 tháng từ hôm nay
