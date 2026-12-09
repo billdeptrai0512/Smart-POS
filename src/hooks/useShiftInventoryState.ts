@@ -91,6 +91,10 @@ export function useShiftInventoryState(
     // thay vì localStorage → đa thiết bị thấy chung.
     const [inventoryState, setInventoryState] = useState<InventoryState>(emptyState)
     const { opening: openingInputs, openingLocked, restock: restockInputs, inventory: inventoryInputs, skipped } = inventoryState
+    // Giờ server đóng dấu cho số Cuối kỳ (counted_at, đặt khi số đếm đổi) — đơn SAU giờ này trừ tiếp vào số đếm
+    // ("Bạn cần chuẩn bị" dùng). Chỉ đọc: tới từ phiếu đã lưu / Realtime, không phải thứ máy này gõ.
+    const [countedAt, setCountedAt] = useState<Record<string, string>>({})
+    const countedAtOf = (items: Row[]) => Object.fromEntries(items.filter(it => it?.ingredient && typeof it.remaining === 'number' && it.counted_at).map(it => [it.ingredient, it.counted_at as string]))
 
     // ── Derived / fetched ─────────────────────────────────────────────────────
     const { ingredientsList, isLoadingIngredients, reloadIngredients } = useIngredientCatalog(addressId, ingredientSortOrder, ingredientRows)
@@ -132,6 +136,7 @@ export function useShiftInventoryState(
         setExistingClosing(null)
         setClosingLoaded(false)
         setInventoryState(emptyState())
+        setCountedAt({})
         commitBaseline({}, {}, {}, {}, {})
 
         const applyTodayClosing = (data: Row | null | undefined) => {
@@ -146,6 +151,7 @@ export function useShiftInventoryState(
 
             const parsed = parseInventoryReport(data.inventory_report)
             if (!parsed) return
+            setCountedAt(countedAtOf(parsed))
 
             const inputs: StrMap = {}, restocks: StrMap = {}, openings: StrMap = {}, locked: FlagMap = {}, skips: FlagMap = {}
             parsed.forEach(item => {
@@ -235,6 +241,7 @@ export function useShiftInventoryState(
     const reconcileFromRemote = useCallback((remoteReport: unknown) => {
         const parsed = parseInventoryReport(remoteReport)
         if (!parsed) return
+        setCountedAt(countedAtOf(parsed))
         const rOpening: StrMap = {}, rLocked: FlagMap = {}, rRestock: StrMap = {}, rInventory: StrMap = {}, rSkipped: FlagMap = {}
         parsed.forEach(item => {
             if (!item || !item.ingredient) return
@@ -463,7 +470,7 @@ export function useShiftInventoryState(
 
     return {
         // raw input maps
-        openingInputs, openingLocked, restockInputs, inventoryInputs, skipped,
+        openingInputs, openingLocked, restockInputs, inventoryInputs, skipped, countedAt,
         // fetched / derived
         ingredientsList, isLoadingIngredients,
         openingStock, openingPeriods, openingNotes, warehouseStocks, effectiveWarehouseStocks, reloadStocks, reloadIngredients,

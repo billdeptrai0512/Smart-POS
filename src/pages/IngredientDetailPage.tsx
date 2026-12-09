@@ -300,7 +300,7 @@ export default function IngredientDetailPage() {
                 }], null)
             }
             await reloadStock()
-            showToast('Đã sửa tồn quầy — hiện ở "Tồn quầy cuối kỳ" sau khi xác nhận kiểm kê', 'success')
+            showToast('Đã sửa tồn quầy — hiện ở "Tồn quầy hiện có" sau khi xác nhận kiểm kê', 'success')
         })
     }
 
@@ -568,6 +568,7 @@ export default function IngredientDetailPage() {
                             counterStock={stockData?.counter_stock ?? null}
                             counterCountedOn={counted?.counter_counted_on ?? null}
                             counterCountedAt={counted?.counter_counted_at ?? null}
+                            counterCountedValue={counted?.counter_counted_value ?? null}
                             currentStock={currentStock}
                             canEdit={canEdit}
                             onSaveCounter={saveCounter}

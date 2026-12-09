@@ -369,14 +369,14 @@ export function rollIngredientDays({ shiftClosings = [], dailyConsumption = {}, 
 
 /**
  * Tồn quầy ƯỚC TÍNH của 1 dòng get_ingredient_stocks_v2 (xem 20261005_ingredient_stocks_counted_on.sql):
- *   quầy = max(0, số đếm cuối + Σ nhập thêm sau ngày đếm − Σ tiêu hao từ sau ngày đếm tới nay)
+ *   quầy = số đếm cuối + Σ nhập thêm sau ngày đếm − Σ tiêu hao từ sau ngày đếm tới nay
  * Không nối khi: không có ngày đếm (chỉ từ Đầu kỳ/setup), đã đếm hôm nay mà entry chưa có giờ đếm, hoặc `usedByDay`
  * (từ `fromDay`) không phủ hết khoảng từ ngày đếm — thiếu tiêu hao thì tồn ra cao giả, thà giữ số thô.
  * Entry có `counter_counted_at`: tiêu hao của CHÍNH ngày đếm tính từ giờ đó (`afterCount[ingredient]`, đơn sau giờ đếm —
  * usageAfterCount), cộng các ngày sau. Đếm hôm nay thì chỉ còn phần này.
  * current_stock = kho + quầy ước tính (kho tổng giữ nguyên: nhập thêm đã trừ khỏi kho từ trước).
- * Kẹp ≥ 0 MỘT lần ở cuối (restock_since_count là tổng, không có theo ngày). rollIngredientDays kẹp từng ngày nên khác
- * nhau ở đúng một ca: tồn chạm 0 giữa chừng rồi sau đó mới có nhập thêm — roll thực tế hơn, estimate thấp hơn.
+ * KHÔNG kẹp ≥ 0: đây là "Tồn quầy hiện có" chung cho mọi màn (chi tiết NVL, Kiểm kê, Bạn cần chuẩn bị) — âm nghĩa là lần
+ * đếm cuối sai / có bán chưa ghi nhập, phải hiện ra để đi kiểm kê lại; kẹp 0 làm mỗi màn ra một số (0 / −12 / 4).
  * usedByDay: { 'YYYY-MM-DD': { ingredient: usedAmount } }
  */
 // Tiêu hao của 1 NVL từ sau lần đếm của dòng: phần sau giờ đếm của ngày đếm (nếu có giờ) + các ngày sau đó.
@@ -392,8 +392,9 @@ export function estimateCounterRow(row: Row, usedByDay: Record<string, UsageMap>
     const on = row.counter_counted_on
     const at = row.counter_counted_at
     if (!on || (on >= today && !at) || nextDayStr(on) < fromDay) return row
-    const counter = Math.max(0, r1(row.counter_stock + row.restock_since_count - usedSinceCount(row, usedByDay, afterCount)))
-    return { ...row, counter_stock: counter, current_stock: r1(row.warehouse_stock + counter), counter_estimated: true }
+    const counter = r1(row.counter_stock + row.restock_since_count - usedSinceCount(row, usedByDay, afterCount))
+    // counter_counted_value: số đếm gốc (counter_stock giờ là số hiện có) — để hiện "Kiểm kê lần cuối: X".
+    return { ...row, counter_stock: counter, counter_counted_value: row.counter_stock, current_stock: r1(row.warehouse_stock + counter), counter_estimated: true }
 }
 
 /**

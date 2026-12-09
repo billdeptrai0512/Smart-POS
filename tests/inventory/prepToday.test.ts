@@ -18,8 +18,26 @@ describe('buildDepletedList', () => {
     })
     it('Lý thuyết âm nhưng đã đếm Cuối kỳ > 0 → tin số đếm, không báo hết', () => {
         const args = { ...base, restockInputs: { cà_phê: '1000' }, usedMap: { cà_phê: 1200 } }
-        expect(buildDepletedList({ ...args, inventoryInputs: { cà_phê: '30' } })).toEqual([])
-        expect(buildDepletedList({ ...args, inventoryInputs: { cà_phê: '0' } })).toHaveLength(1)
+        expect(buildDepletedList({ ...args, counterNow: { cà_phê: 30 } })).toEqual([])
+        expect(buildDepletedList({ ...args, counterNow: { cà_phê: 0 } })).toHaveLength(1)
+    })
+})
+
+describe('đếm Cuối kỳ giữa ca → Soạn đầu ca tính lại theo số đếm', () => {
+    // Đầu kỳ (cũ, lâu không đếm) 756 g, dự báo cả ngày 2000 g, đã bán 300 g.
+    const args = { ...base, openingStock: { cà_phê: 756 }, usedMap: { cà_phê: 300 }, lastWeekUsedMap: { cà_phê: 2000 } }
+    it('chưa đếm → lấy theo Đầu kỳ: 2000 − 756 → 2 bịch', () => {
+        expect(buildPrepTodayList(args)[0]).toMatchObject({ have: 756, needPacks: 2 })
+    })
+    it('đếm ra 2300 g (đã trừ phần bán sau giờ đếm) → đủ cho phần còn lại của ngày, không cần lấy', () => {
+        expect(buildPrepTodayList({ ...args, counterNow: { cà_phê: 2300 } })).toEqual([])
+    })
+    it('đếm giữa ca: chỉ cần đủ phần dự báo CÒN LẠI (2000 − 300 đã bán), không phải cả ngày', () => {
+        expect(buildPrepTodayList({ ...args, counterNow: { cà_phê: 1000 } })[0]).toMatchObject({ have: 1000, need: 700, needPacks: 1 })
+    })
+    it('món đã lấy (Nhập thêm đã tick) → giữ số Đầu kỳ, không đổi theo số đếm', () => {
+        const out = buildPrepTodayList({ ...args, restockInputs: { cà_phê: '2000' }, counterNow: { cà_phê: 2300 } })
+        expect(out[0]).toMatchObject({ have: 756, restock: 2000 })
     })
     it('Lý thuyết âm → hiện đúng số âm, không ép về 0', () => {
         const out = buildDepletedList({ ...base, restockInputs: { cà_phê: '1000' }, usedMap: { cà_phê: 1106 } })

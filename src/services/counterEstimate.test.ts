@@ -82,10 +82,10 @@ describe('withCounterEstimate', () => {
         expect(fetchOrdersSince).not.toHaveBeenCalled()
     })
 
-    it('tồn không âm; lỗi tải đơn → trả số thô thay vì làm hỏng trang', async () => {
+    it('tồn được âm (lần đếm cuối sai thì hiện ra); lỗi tải đơn → trả số thô thay vì làm hỏng trang', async () => {
         ordersMock.mockImplementation(async (_addr, from) => (from === daysAgo(0) ? [] : [order(1, 500)]))
         const [r] = await withCounterEstimate([row()], 'addr', calc)
-        expect(r.counter_stock).toBe(0)
+        expect(r.counter_stock).toBe(-4000)
         saveMock.mockClear()
         ordersMock.mockReset().mockRejectedValue(new Error('network'))
         const rows = [row()]
