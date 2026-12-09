@@ -409,7 +409,7 @@ export default function RecipeMenuPage() {
                     </div>
             </MenuPageHeader>
 
-            <main ref={mainRef} className="flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4 pb-24 bg-bg lg:px-8"><div className="space-y-3 lg:space-y-4 lg:max-w-[1280px] lg:mx-auto">
+            <main ref={mainRef} className="flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4 pb-8 bg-bg lg:px-8"><div className="space-y-3 lg:space-y-4 lg:max-w-[1280px] lg:mx-auto">
                 {kind === 'main' && !loading && canEdit && realProducts.length === 0 && (
                     <p className="text-text-secondary text-[13px] text-center py-6 px-4">
                         Thực đơn đang trống. Bấm nút + để thêm món đầu tiên, rồi giữ và kéo để sắp xếp; bấm “Quản lý” ở ô Danh mục trong form thêm món để chia nhóm menu.

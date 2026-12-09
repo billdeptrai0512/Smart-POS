@@ -452,7 +452,7 @@ export default function IngredientManagementPage() {
             )}
             </MenuPageHeader>
 
-            <main ref={mainRef} className={`flex-1 overflow-y-auto px-4 py-4 ${activeView === 'management' ? 'pb-8' : 'pb-24'} bg-bg lg:px-8`}><div className="lg:max-w-[1280px] lg:mx-auto">
+            <main ref={mainRef} className="flex-1 overflow-y-auto px-4 pt-4 pb-8 bg-bg lg:px-8"><div className="lg:max-w-[1280px] lg:mx-auto">
                 {activeView === 'management' ? (
                     <InventoryAuditTab
                         dateScope={dateScope}
