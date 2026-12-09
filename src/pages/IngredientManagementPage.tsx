@@ -426,19 +426,19 @@ export default function IngredientManagementPage() {
                         value={search}
                         onChange={e => setSearch(e.target.value)}
                         aria-label="Tìm nguyên liệu"
-                        className={`w-full h-full pl-9 ${canEdit ? 'pr-11' : 'pr-3'} rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20`}
+                        className="w-full h-full pl-9 pr-3 rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
                     />
+                    </div>
                     {canEdit && (
                         <button
                             onClick={() => navigate('/inventory/restock-summary', { state: location.state })}
                             aria-label="Báo cáo nhập kho"
                             title="Báo cáo nhập kho"
-                            className="absolute right-1 top-1 bottom-1 w-9 rounded-[8px] flex items-center justify-center bg-info/15 text-info active:scale-95 transition-all hover:bg-info/25"
+                            className="shrink-0 w-11 rounded-[12px] flex items-center justify-center bg-info/15 text-info active:scale-95 transition-all hover:bg-info/25"
                         >
                             <BarChart3 size={18} />
                         </button>
                     )}
-                    </div>
                     {canManageCatalog && (
                         <button
                             onClick={() => setShowCreateModal(true)}
