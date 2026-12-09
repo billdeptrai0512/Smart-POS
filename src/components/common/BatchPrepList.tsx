@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useProducts } from '../../contexts/ProductContext'
 import { ingredientLabel, normalizeIngredientKey } from '../../utils/ingredients'
 import { r1 } from '../../utils/inventory'
@@ -9,13 +11,23 @@ import { SECTION_BAND } from './NoticeSheet'
 // mở sheet với số mẻ mớm sẵn theo lượng còn thiếu. Sản xuất xong dòng tự rớt khỏi danh sách khi đủ.
 export default function BatchPrepList({ items }: { items: PrepItem[] }) {
     const { batchProducts } = useProducts()
+    const [open, setOpen] = useState(true)
+    // x/y như "Soạn đầu ca": y = các món cần làm lúc mở sheet; món sản xuất đủ rớt khỏi `items` → tính là xong.
+    const [initial, setInitial] = useState(() => items.map(i => i.ingredient))
+    const missing = items.filter(i => !initial.includes(i.ingredient))
+    if (missing.length) setInitial([...initial, ...missing.map(i => i.ingredient)]) // món mới phát sinh khi đang mở
     if (!items.length) return null
+    const done = initial.filter(k => !items.some(i => i.ingredient === k)).length
 
     return (
         <div className="mt-2 flex flex-col">
             {/* Cùng dải tiêu đề nhóm "Soạn đầu ca" / "Cần lấy thêm" (ShiftPrepCard). */}
-            <div className={`${SECTION_BAND} bg-surface-light text-text-secondary`}>Thành phẩm cần làm</div>
-            {items.map(it => {
+            <button type="button" onClick={() => setOpen(o => !o)} className={`${SECTION_BAND} bg-surface-light text-text-secondary`}>
+                <span className="flex-1">Thành phẩm cần làm</span>
+                <span className="tabular-nums opacity-70">{done}/{initial.length}</span>
+                {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
+            {open && items.map(it => {
                 const product = batchProducts.find(b => normalizeIngredientKey(b.name) === it.ingredient)
                 if (!product) return null
                 return (
