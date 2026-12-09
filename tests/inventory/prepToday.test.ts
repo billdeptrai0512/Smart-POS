@@ -26,8 +26,12 @@ describe('buildDepletedList', () => {
 describe('đếm Cuối kỳ giữa ca → Soạn đầu ca tính lại theo số đếm', () => {
     // Đầu kỳ (cũ, lâu không đếm) 756 g, dự báo cả ngày 2000 g, đã bán 300 g.
     const args = { ...base, openingStock: { cà_phê: 756 }, usedMap: { cà_phê: 300 }, lastWeekUsedMap: { cà_phê: 2000 } }
-    it('chưa đếm → lấy theo Đầu kỳ: 2000 − 756 → 2 bịch', () => {
-        expect(buildPrepTodayList(args)[0]).toMatchObject({ have: 756, needPacks: 2 })
+    it('chưa đếm → tồn hiện có = Đầu kỳ − đã bán (756 − 300); cần = dự báo còn lại 1700 − 456 → 2 bịch', () => {
+        expect(buildPrepTodayList(args)[0]).toMatchObject({ have: 456, need: 1244, needPacks: 2 })
+    })
+    it('tồn hiện có âm → hiện đúng số âm (như trang chi tiết / Kiểm kê), lượng cần tính trên 0', () => {
+        const out = buildPrepTodayList({ ...args, openingStock: { cà_phê: 28 }, usedMap: { cà_phê: 40 }, lastWeekUsedMap: { cà_phê: 44 } })
+        expect(out[0]).toMatchObject({ have: -12, need: 4 })
     })
     it('đếm ra 2300 g (đã trừ phần bán sau giờ đếm) → đủ cho phần còn lại của ngày, không cần lấy', () => {
         expect(buildPrepTodayList({ ...args, counterNow: { cà_phê: 2300 } })).toEqual([])
