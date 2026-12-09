@@ -151,8 +151,8 @@ export type PrepConfirmed = Record<string, { qty: number; warehouse: number | nu
 // ở lại danh sách (dù Lý thuyết đã > 0) để hiện "Đã lấy", chỉ rớt sau khi đóng modal (qty 0 = đã hoàn tác). Kho đóng băng lúc bấm vì kho trước ca
 // (đổi ngay khi phiếu lưu) và kho server (tải lại sau) cập nhật lệch nhịp → tính sống thì số nhảy 1 → 0 → 1 → 0.
 // producedMap = tiêu hao RÒNG của mẻ sản xuất hôm nay (nguyên liệu gốc +, thành phẩm −): cộng vào Lý thuyết, còn dự báo vẫn chỉ theo đơn bán.
-export function buildDepletedList({ ingredientsList, openingInputs, openingStock, restockInputs, counterNow = {}, countTracked = {}, skipped, usedMap, producedMap = {}, effectiveWarehouseStocks, confirmed = {} }: {
-    ingredientsList?: Row[] | null; openingInputs: Inputs; openingStock: UsageMap; restockInputs: Inputs; counterNow?: UsageMap; countTracked?: Record<string, boolean>
+export function buildDepletedList({ ingredientsList, openingInputs, openingStock, restockInputs, counterNow = {}, skipped, usedMap, producedMap = {}, effectiveWarehouseStocks, confirmed = {} }: {
+    ingredientsList?: Row[] | null; openingInputs: Inputs; openingStock: UsageMap; restockInputs: Inputs; counterNow?: UsageMap
     skipped: Record<string, unknown>; usedMap: UsageMap; producedMap?: UsageMap; effectiveWarehouseStocks: UsageMap; confirmed?: PrepConfirmed
 }) {
     const out: PrepItem[] = []
@@ -169,9 +169,8 @@ export function buildDepletedList({ ingredientsList, openingInputs, openingStock
             used,
         })
         const counted = counterNow[ing.ingredient]
-        // Đã đếm: counterNow = số đếm − tiêu hao sau giờ đếm + Nhập thêm sau giờ đếm (countTracked). Entry cũ chưa theo dõi
-        // Nhập thêm lúc đếm → cộng phần vừa lấy trong lần mở này như trước. (Chưa đếm thì lyThuyet đã gồm restock.)
-        const balance = counted !== undefined ? r1(counted + (countTracked[ing.ingredient] ? 0 : confirmed[ing.ingredient]?.qty || 0)) : lyThuyet
+        // Đã đếm: counterNow = số đếm − tiêu hao sau giờ đếm + Nhập thêm sau giờ đếm (gồm phần vừa lấy). Chưa đếm: lyThuyet đã gồm restock.
+        const balance = counted !== undefined ? counted : lyThuyet
         const tare = r1(ing.tare_weight)
         const net = balance - tare
         const minCounter = r1(ing.min_counter_stock)

@@ -1,8 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef, useId } from 'react'
 import type { Row } from '../types/domain'
-
-// Dấu của lần đếm Cuối kỳ: giờ đếm + Nhập thêm lúc đếm (null = entry cũ / trước migration 20261209).
-export type CountStamp = { at: string | null; restockAtCount: number | null }
 import { fetchTodayShiftClosing } from '../services/orderService'
 import { mergeShiftClosingInventory } from '../services/reportService'
 import { supabase } from '../lib/supabaseClient'
@@ -13,6 +10,9 @@ import { onTabReturn } from '../utils/tabVisibility'
 import { norm, strField, boolField, mergeField } from '../utils/fieldSync'
 import { useIngredientCatalog } from './useIngredientCatalog'
 import { useWarehouseStockSync } from './useWarehouseStockSync'
+
+// Dấu của lần đếm Cuối kỳ: giờ đếm + Nhập thêm lúc đếm (null = entry cũ / trước migration 20261209).
+type CountStamp = { at: string | null; restockAtCount: number | null }
 
 // Owns all the inventory-side state and side-effects that used to live in
 // ShiftClosingPage: input maps for opening / restock / counter, the existing
