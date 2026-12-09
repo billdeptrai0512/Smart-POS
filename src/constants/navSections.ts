@@ -6,7 +6,7 @@ import { ArrowLeftRight, BadgePercent, ChefHat, ClipboardCheck, MapPin, Package,
 export type NavItem = { icon: LucideIcon; label: string; tone: string; route: string; wide?: boolean; manager?: boolean; noGuest?: boolean; state?: { tab: string } }
 export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     { title: 'Quản lý', items: [{ icon: MapPin, label: 'Địa chỉ', tone: 'success', route: '/addresses', noGuest: true }, { icon: Users, label: 'Nhân viên', tone: 'info', route: '/addresses', manager: true, noGuest: true, wide: true, state: { tab: 'staff' } }] },
-    { title: '', items: [{ icon: ShoppingBag, label: 'Bán hàng', tone: 'primary', route: '/pos', wide: true }] },
+    { title: '', items: [{ icon: ShoppingBag, label: 'Tạo đơn', tone: 'primary', route: '/pos', wide: true }] },
     { title: 'Nhật ký', items: [{ icon: ScrollText, label: 'Nhật ký', tone: 'success', route: '/history/sales' }, { icon: Receipt, label: 'Chi phí', tone: 'danger', route: '/history/expense' }] },
     { title: 'Báo cáo', items: [{ icon: ArrowLeftRight, label: 'Dòng tiền', tone: 'info', route: '/report/cashflow' }, { icon: TrendingUp, label: 'Lợi nhuận', tone: 'success', route: '/report/revenue' }, { icon: ClipboardCheck, label: 'Kiểm kê', tone: 'primary', route: '/inventory/management' }] },
     { title: 'Thực đơn', items: [{ icon: ChefHat, label: 'Thực đơn', tone: 'info', route: '/category/recipes' }, { icon: Package, label: 'Nguyên liệu', tone: 'primary', route: '/inventory/stocking' }, { icon: BadgePercent, label: 'Chương trình', tone: 'warning', route: '/category/discounts' }] },

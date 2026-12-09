@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react'
-import { X } from 'lucide-react'
+import { X, Upload, FileSpreadsheet, ChevronRight, ChevronLeft } from 'lucide-react'
 import { Dialog } from '../common/ModalShell'
 import { useProducts } from '../../contexts/ProductContext'
 import { useAddress } from '../../contexts/AddressContext'
@@ -9,10 +9,10 @@ import { parseWorkbook, resolveImportPlan, commitImportPlan } from '../../servic
 import { downloadCurrentDataExcel } from '../../services/exportService'
 
 // Nhập liệu hàng loạt từ 1 file Excel (mẫu ở public/templates/mau-nhap-lieu.xlsx) — mở từ
-// "+ Tạo công thức" ở RecipeMenuPage thay vì 1 trang riêng. 2 cột trái/phải (tải mẫu | chọn
-// file), kết quả xem trước (resolveImportPlan, thuần, chưa ghi gì) hiện full-width bên dưới
+// "+ Tạo công thức" ở RecipeMenuPage thay vì 1 trang riêng. Ô chọn file là việc chính; tải thực đơn
+// hiện tại (dựng trên file mẫu, kèm hướng dẫn) là lối phụ (ẩn khi đã chọn file). Kết quả xem trước (resolveImportPlan, thuần, chưa ghi gì) hiện full-width bên dưới
 // sau khi chọn file, xác nhận mới thật sự ghi (commitImportPlan).
-export default function ExcelImportModal({ onClose }: { onClose: () => void }) {
+export default function ExcelImportModal({ onClose, onBack }: { onClose: () => void; onBack: () => void }) {
     const {
         products, toppings, ingredientCosts, ingredientUnits, ingredientConfigs, ingredientGroups,
         recipes, productToppings, productExtras, extraIngredients, discountPrograms, productDiscounts, refreshProducts,
@@ -117,13 +117,23 @@ export default function ExcelImportModal({ onClose }: { onClose: () => void }) {
         [result.plan.removals.extras, 'tùy chọn thêm'],
         [result.plan.removals.discounts, 'chương trình giảm giá'],
     ] as [string[], string][]).filter(([items]) => items.length > 0) : []
+    const removalCount = removals.reduce((n, [items]) => n + items.length, 0)
 
     return (
         <Dialog onClose={() => !committing && onClose()} panelClassName="w-full max-w-xl mx-4 max-h-[85dvh] flex flex-col bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden">
             <Toast toast={toast} />
 
             <div className="shrink-0 flex items-center justify-between px-5 pt-5 pb-3 border-b border-border/60">
-                <span className="text-[16px] font-black text-text">Nhập liệu Excel</span>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={() => !committing && onBack()}
+                        aria-label="Trở về Tạo mới"
+                        className="w-8 h-8 -ml-1 flex items-center justify-center rounded-full text-text-secondary hover:text-text transition-all"
+                    >
+                        <ChevronLeft size={20} />
+                    </button>
+                    <span className="text-[16px] font-black text-text">Tạo hàng loạt</span>
+                </div>
                 <button
                     onClick={() => !committing && onClose()}
                     className="w-8 h-8 flex items-center justify-center rounded-full bg-surface-light border border-border/60 text-text-secondary hover:text-text transition-all"
@@ -133,40 +143,46 @@ export default function ExcelImportModal({ onClose }: { onClose: () => void }) {
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
-                <div className="grid grid-cols-2 gap-3">
-                    <a
-                        href="/templates/mau-nhap-lieu.xlsx"
-                        download
-                        className="flex flex-col items-center justify-center text-center gap-1 py-6 px-3 text-[13px] text-primary/80 hover:text-primary font-medium bg-surface-light border border-border/60 rounded-[16px] transition-colors"
-                    >
-                        <span className="font-black">Tải file mẫu</span>
-                        <span className="text-[11px] text-text-secondary">mau-nhap-lieu.xlsx</span>
-                    </a>
-
-                    <button
-                        onClick={() => fileInputRef.current?.click()}
-                        className="flex flex-col items-center justify-center text-center gap-1 py-6 px-3 text-[13px] text-text-secondary font-bold bg-surface-light border border-dashed border-border rounded-[16px] hover:bg-border/20 transition-colors"
-                    >
-                        <span className="font-black">+ Chọn file đã điền</span>
-                        {fileName && <span className="text-[11px] text-text-secondary/80 line-clamp-1 break-all px-1">{fileName}</span>}
-                    </button>
-                    <input ref={fileInputRef} type="file" accept=".xlsx" onChange={handleFileChange} className="hidden" />
-                </div>
-
                 <button
-                    onClick={handleExport}
-                    disabled={exporting}
-                    className="w-full py-2.5 text-[12px] text-text-secondary hover:text-primary font-bold bg-surface-light border border-border/60 rounded-[14px] transition-colors disabled:opacity-50"
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`w-full flex flex-col items-center justify-center text-center gap-1.5 rounded-[16px] border-2 border-dashed transition-colors active:scale-[0.99] ${fileName ? 'py-4 border-border bg-surface-light hover:border-primary/50' : 'py-8 border-primary/40 bg-primary/5 hover:bg-primary/10'}`}
                 >
-                    {exporting ? 'Đang xuất...' : 'Xuất dữ liệu hiện tại ra Excel (để sửa rồi nạp lại)'}
+                    {fileName ? (
+                        <>
+                            <span className="flex items-center gap-2 max-w-full text-[14px] font-bold text-text"><FileSpreadsheet size={18} className="shrink-0 text-success" /><span className="truncate">{fileName}</span></span>
+                            <span className="text-[12px] text-primary font-bold">Chọn file khác</span>
+                        </>
+                    ) : (
+                        <>
+                            <Upload size={26} className="text-primary" />
+                            <span className="text-[15px] font-black text-text">Chọn file Excel</span>
+                            <span className="text-[12px] text-text-dim">File .xlsx tải từ bên dưới</span>
+                        </>
+                    )}
                 </button>
+                <input ref={fileInputRef} type="file" accept=".xlsx" onChange={handleFileChange} className="hidden" />
+
+                {!result && (
+                    <div className="flex flex-col gap-2">
+                        <p className="text-[11px] font-black uppercase tracking-wide text-text-dim">Chưa có file?</p>
+                        <button onClick={handleExport} disabled={exporting} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-[12px] bg-surface-light border border-border/60 text-left transition-colors hover:border-primary/40 active:scale-[0.99] disabled:opacity-50">
+                            <FileSpreadsheet size={20} className="shrink-0 text-success" />
+                            <span className="flex-1 min-w-0">
+                                <span className="block text-[13px] font-bold text-text">{exporting ? 'Đang tạo file…' : 'Tải thực đơn hiện tại'}</span>
+                                <span className="block text-[11px] text-text-dim">Sửa trong Excel rồi chọn lại ở trên</span>
+                            </span>
+                            <ChevronRight size={16} className="shrink-0 text-text-dim" />
+                        </button>
+                    </div>
+                )}
 
                 {result && (
                     <div className="flex flex-col gap-3">
                         {summary.length > 0 && (
-                            <div className="space-y-1">
+                            <div className="rounded-[12px] bg-success/10 border border-success/20 p-3">
+                                <p className="text-[12px] font-black text-success uppercase mb-1.5">Sẽ nhập</p>
                                 {summary.map(([n, label]) => (
-                                    <p key={label} className="text-[13px] font-bold text-success">Sẽ tạo {n} {label}</p>
+                                    <p key={label} className="flex justify-between gap-3 text-[13px] text-text py-0.5"><span>{label}</span><span className="font-black tabular-nums text-success">{n}</span></p>
                                 ))}
                             </div>
                         )}
@@ -205,16 +221,21 @@ export default function ExcelImportModal({ onClose }: { onClose: () => void }) {
                             <p className="text-[13px] text-text-secondary text-center py-2">File không có dòng dữ liệu nào.</p>
                         )}
 
-                        <button
-                            onClick={handleCommit}
-                            disabled={result.blockingErrors.length > 0 || summary.length === 0 || committing}
-                            className="w-full py-3 rounded-[12px] bg-primary text-bg text-[14px] font-black hover:bg-primary/90 active:bg-primary/80 transition-colors disabled:opacity-50 uppercase"
-                        >
-                            {committing ? `Đang ghi ${summary.reduce((n, [c]) => n + c, 0)} mục lên máy chủ...` : 'Xác nhận nhập liệu'}
-                        </button>
                     </div>
                 )}
             </div>
+
+            {result && (
+                <div className="shrink-0 p-5 pt-3 border-t border-border/60">
+                    <button
+                        onClick={handleCommit}
+                        disabled={result.blockingErrors.length > 0 || summary.length === 0 || committing}
+                        className={`w-full py-3 rounded-[12px] text-[14px] font-black transition-colors disabled:opacity-50 uppercase ${removalCount > 0 ? 'bg-danger text-white hover:bg-danger/90 active:bg-danger/80' : 'bg-primary text-bg hover:bg-primary/90 active:bg-primary/80'}`}
+                    >
+                        {committing ? `Đang ghi ${summary.reduce((n, [c]) => n + c, 0)} mục lên máy chủ...` : removalCount > 0 ? `Xoá ${removalCount} mục & nhập` : 'Xác nhận nhập liệu'}
+                    </button>
+                </div>
+            )}
         </Dialog>
     )
 }

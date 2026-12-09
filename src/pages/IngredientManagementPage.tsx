@@ -1,10 +1,9 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type MouseEvent } from 'react'
-import Fab from '../components/common/Fab'
 import { withCounterEstimate, recipesBelongTo } from '../services/counterEstimate'
 import { useCounterCalc } from '../hooks/useCounterCalc'
 import { useOnRestock } from '../hooks/useOnRestock'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Settings2, Search } from 'lucide-react'
+import { Settings2, Search, BarChart3 } from 'lucide-react'
 import { BottomSheet, SheetHeader, SHEET_PANEL } from '../components/common/ModalShell'
 import { useProducts } from '../contexts/ProductContext'
 import { useAddress } from '../contexts/AddressContext'
@@ -334,6 +333,7 @@ export default function IngredientManagementPage() {
     const stockValue = useMemo(
         () => visibleIngredients.reduce((sum, ing) => sum + (stockByIngredient.get(ing)?.warehouse_stock || 0) * (ingredientCosts[ing] || 0), 0),
         [visibleIngredients, stockByIngredient, ingredientCosts])
+    const stockSummary = `${visibleIngredients.length} loại · ${formatVND(Math.round(stockValue))}`
 
     const handleCreateIngredient = (name: string, unit: string, groupId: string) => withSaving('Tạo nguyên liệu mới', async () => {
         const key = normalizeIngredientKey(name)
@@ -372,8 +372,6 @@ export default function IngredientManagementPage() {
 
             <MenuPageHeader
                 title={activeView === 'stocking' ? 'Nguyên liệu' : 'Kiểm kê'}
-                count={visibleIngredients.length}
-                unitLabel={stocksLoaded ? `loại · ${formatVND(Math.round(stockValue))}` : 'loại'}
                 subtitle={activeView === 'management' ? (
                     <DateRangePicker
                         scope={dScope}
@@ -396,19 +394,22 @@ export default function IngredientManagementPage() {
                     />
                 ) : groupChips.length > 0 ? (
                     <Dropdown
-                        className="mt-1 leading-none tabular-nums"
+                        className={`max-w-full ${stocksLoaded ? '' : 'invisible'}`} // ẩn tới khi có giá trị tồn — hiện cả dòng 1 lần, không nhảy chữ
                         ariaLabel="Lọc theo nhóm"
                         value={effectiveFilter}
-                        triggerLabel={`${groupChips.find(c => c.id === effectiveFilter)?.label || 'Tất cả'} · ${visibleIngredients.length} ${stocksLoaded ? `loại · ${formatVND(Math.round(stockValue))}` : 'loại'}`}
+                        triggerLabel={`${groupChips.find(c => c.id === effectiveFilter)?.label || 'Tất cả'} · ${stockSummary}`}
                         onChange={(id) => { setGroupFilter(id); setSearch('') }}
                         items={[
                             { value: 'all', label: 'Tất cả', count: `${allIngredients.length} loại` },
                             ...groupChips.map((c, i) => ({ value: c.id, label: c.label, count: `${c.count} loại`, divider: i === 0 })),
                         ]}
                         align="center"
-                        triggerClassName="gap-1 text-[12px] text-text/80 hover:text-primary [&>svg]:size-3"
+                        triggerClassName="mt-1 gap-1 pl-5 text-[11px] leading-4 text-text/80 uppercase tabular-nums"
                     />
-                ) : undefined}
+                ) : (
+                    // Chưa chia nhóm: cùng kiểu dòng trên nhưng không có gì để lọc.
+                    <span className={`mt-1 text-[11px] leading-4 font-bold text-text/80 uppercase tabular-nums ${stocksLoaded ? '' : 'invisible'}`}>Tất cả · {stockSummary}</span>
+                )}
                 tabs={canEdit && activeView !== 'stocking' ? INGREDIENT_TABS : undefined}
                 activeTab={activeView}
                 onTabSelect={(key) => {
@@ -417,23 +418,34 @@ export default function IngredientManagementPage() {
                 }}
             >
             {activeView === 'stocking' && (
-                <div className="relative h-11">
+                <div className="flex gap-2 h-11">
+                    <div className="relative flex-1">
                     <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-dim pointer-events-none" />
                     <input
                         type="text"
                         value={search}
                         onChange={e => setSearch(e.target.value)}
                         aria-label="Tìm nguyên liệu"
-                        className={`w-full h-full pl-9 ${canEdit ? 'pr-24' : 'pr-3'} rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20`}
+                        className={`w-full h-full pl-9 ${canEdit ? 'pr-11' : 'pr-3'} rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20`}
                     />
                     {canEdit && (
                         <button
                             onClick={() => navigate('/inventory/restock-summary', { state: location.state })}
                             aria-label="Báo cáo nhập kho"
                             title="Báo cáo nhập kho"
-                            className="absolute right-1 top-1 bottom-1 px-2.5 rounded-[8px] flex items-center justify-center bg-info/15 text-info text-[12px] font-bold uppercase active:scale-95 transition-all hover:bg-info/25"
+                            className="absolute right-1 top-1 bottom-1 w-9 rounded-[8px] flex items-center justify-center bg-info/15 text-info active:scale-95 transition-all hover:bg-info/25"
                         >
-                            Báo cáo
+                            <BarChart3 size={18} />
+                        </button>
+                    )}
+                    </div>
+                    {canManageCatalog && (
+                        <button
+                            onClick={() => setShowCreateModal(true)}
+                            aria-label="Tạo nguyên liệu"
+                            className="shrink-0 px-3 rounded-[12px] bg-primary text-bg text-[12px] font-black uppercase active:scale-95 transition-all hover:bg-primary/90"
+                        >
+                            Tạo mới
                         </button>
                     )}
                 </div>
@@ -507,12 +519,6 @@ export default function IngredientManagementPage() {
                 </>)}
             </div>
             </main>
-
-            {canManageCatalog && (
-                <Fab onClick={() => setShowCreateModal(true)} label="Tạo nguyên liệu">
-                    Tạo mới
-                </Fab>
-            )}
 
             {showCreateModal && (
                 <BottomSheet

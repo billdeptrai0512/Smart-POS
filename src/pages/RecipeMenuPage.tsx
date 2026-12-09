@@ -1,13 +1,12 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, Fragment, lazy, Suspense, type ReactNode } from 'react'
-import Fab from '../components/common/Fab'
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
-import { Trash2, GripVertical, FileSpreadsheet, Search } from 'lucide-react'
+import { Trash2, GripVertical, Search } from 'lucide-react'
 import {
     type DragEndEvent,
     DndContext, DragOverlay, MouseSensor, TouchSensor,
     closestCenter, pointerWithin, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection,
 } from '@dnd-kit/core'
-import { BottomSheet, SheetHeader, SHEET_PANEL } from '../components/common/ModalShell'
+import { BottomSheet, Dialog, SheetHeader, SHEET_PANEL } from '../components/common/ModalShell'
 import MenuDivider from '../components/common/MenuDivider'
 import Dropdown from '../components/common/Dropdown'
 import { normalizeSearchText, normalizeIngredientKey, sortIngredients, getIngredientUnit } from '../utils/ingredients'
@@ -346,6 +345,7 @@ export default function RecipeMenuPage() {
     const searchedBatches = useMemo(() => searchByName(batchProducts), [batchProducts, search]) // eslint-disable-line react-hooks/exhaustive-deps
     const searchedToppings = useMemo(() => searchByName(toppings), [toppings, search]) // eslint-disable-line react-hooks/exhaustive-deps
 
+    const activeCat = kind === 'main' ? categoryChips.find(c => c.id === effectiveFilter) : undefined
     const kindCounts = { main: realProducts.length, batch: batchProducts.length, topping: toppings.length }
     // Đang tìm: lọc ngay trong các danh mục, tắt kéo-thả và thu gọn.
     const searching = !!search.trim()
@@ -364,10 +364,19 @@ export default function RecipeMenuPage() {
                 subtitle={
                     <Dropdown
                         ariaLabel="Chọn loại"
-                        value={kind}
-                        triggerLabel={KINDS.find(k => k.key === kind)!.label}
-                        onChange={setKind}
-                        items={KINDS.filter(k => k.key !== 'batch' || !isGuest).map(k => ({ value: k.key, label: k.label, count: kindCounts[k.key] }))}
+                        // Loại + danh mục món chính chung 1 dropdown: danh mục là dòng con thụt vào dưới "Món chính".
+                        value={activeCat ? `cat:${activeCat.id}` : kind}
+                        triggerLabel={activeCat
+                            ? `${KINDS[0].label} · ${activeCat.label} · ${activeCat.count} món`
+                            : `${KINDS.find(k => k.key === kind)!.label} · ${kindCounts[kind]} ${kind === 'main' ? 'món' : 'loại'}`}
+                        onChange={v => {
+                            if (v.startsWith('cat:')) { setKind('main'); setCategoryFilter(v.slice(4)) }
+                            else { setKind(v); setCategoryFilter('all') }
+                        }}
+                        items={KINDS.filter(k => k.key !== 'batch' || !isGuest).flatMap((k, i) => [
+                            { value: k.key, label: k.label, count: kindCounts[k.key], divider: i > 0 },
+                            ...(k.key === 'main' ? categoryChips.map(c => ({ value: `cat:${c.id}`, label: <span className="pl-3 font-semibold">{c.label}</span>, count: c.count })) : []),
+                        ])}
                         align="center"
                         className="max-w-full"
                         panelClassName="min-w-[13rem]!"
@@ -377,22 +386,7 @@ export default function RecipeMenuPage() {
                 onBack={() => goToMenuStep('recipes', -1, { navigate, backTo, wizard: location.state?.wizard })}
                 onForward={() => goToMenuStep('recipes', +1, { navigate, backTo, wizard: location.state?.wizard })}
             >
-                    <div className="flex items-stretch gap-2 h-11">
-                        {kind === 'main' && categoryChips.length > 0 && (
-                            <Dropdown
-                                ariaLabel="Lọc theo danh mục"
-                                value={effectiveFilter}
-                                triggerLabel={effectiveFilter === 'all' ? 'Tất cả' : categoryChips.find(c => c.id === effectiveFilter)?.label}
-                                onChange={setCategoryFilter}
-                                items={[
-                                    { value: 'all', label: 'Tất cả', count: `${realProducts.length} món` },
-                                    ...categoryChips.map((c, i) => ({ value: c.id, label: c.label, count: `${c.count} món`, divider: i === 0 })),
-                                ]}
-                                align="left"
-                                className="shrink-0 max-w-[9rem]"
-                                triggerClassName="h-11 gap-1 px-3 rounded-[12px] bg-surface border border-border/60 text-[12px] font-black uppercase text-text"
-                            />
-                        )}
+                    <div className="flex gap-2 h-11">
                         <div className="relative flex-1 min-w-0">
                             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-dim pointer-events-none" />
                             <input
@@ -400,19 +394,18 @@ export default function RecipeMenuPage() {
                                 value={search}
                                 onChange={e => setSearch(e.target.value)}
                                 aria-label={`Tìm ${KINDS.find(k => k.key === kind)!.label.toLowerCase()}`}
-                                className={`w-full h-full pl-9 ${canEdit ? 'pr-11' : 'pr-3'} rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20`}
+                                className="w-full h-full pl-9 pr-3 rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
                             />
-                            {canEdit && (
-                                <button
-                                    onClick={() => setShowImportModal(true)}
-                                    aria-label="Nhập hàng loạt từ Excel"
-                                    title="Nhập hàng loạt từ Excel"
-                                    className="absolute right-1 top-1 bottom-1 w-9 rounded-[8px] flex items-center justify-center active:scale-95 transition-all text-text-secondary hover:text-primary"
-                                >
-                                    <FileSpreadsheet size={18} />
-                                </button>
-                            )}
                         </div>
+                        {canEdit && (
+                            <button
+                                onClick={() => setCreateOpen(true)}
+                                aria-label={`Tạo ${KINDS.find(k => k.key === kind)!.label.toLowerCase()}`}
+                                className="shrink-0 px-3 rounded-[12px] bg-primary text-bg text-[12px] font-black uppercase active:scale-95 transition-all hover:bg-primary/90"
+                            >
+                                Tạo mới
+                            </button>
+                        )}
                     </div>
             </MenuPageHeader>
 
@@ -496,14 +489,8 @@ export default function RecipeMenuPage() {
             </div>
             </main>
 
-            {canEdit && (
-                <Fab onClick={() => setCreateOpen(true)} label={`Tạo ${KINDS.find(k => k.key === kind)!.label.toLowerCase()}`}>
-                    Tạo mới
-                </Fab>
-            )}
-
             {createOpen && (
-                <BottomSheet onClose={() => !saving && setCreateOpen(false)} panelClassName={SHEET_PANEL}>
+                <Dialog onClose={() => !saving && setCreateOpen(false)} panelClassName="w-full max-w-lg mx-4 bg-surface rounded-[24px] border border-border/60 shadow-2xl p-5 flex flex-col gap-4">
                     <SheetHeader
                         title={{ main: 'Tạo món chính', batch: 'Tạo bán thành phẩm', topping: 'Tạo topping' }[kind]}
                         onClose={() => setCreateOpen(false)}
@@ -528,10 +515,19 @@ export default function RecipeMenuPage() {
                             />
                         </>
                     )}
-                </BottomSheet>
+                    <hr className="-mx-5 border-border/60" />
+                    <button
+                        type="button"
+                        onClick={() => { setCreateOpen(false); setShowImportModal(true) }}
+                        disabled={saving}
+                        className="w-full py-3 rounded-[12px] bg-success/10 text-success text-[14px] font-black hover:bg-success/15 active:bg-success/20 transition-colors disabled:opacity-50 uppercase"
+                    >
+                        Tạo hàng loạt
+                    </button>
+                </Dialog>
             )}
 
-            {showImportModal && <Suspense fallback={null}><ExcelImportModal onClose={() => setShowImportModal(false)} /></Suspense>}
+            {showImportModal && <Suspense fallback={null}><ExcelImportModal onClose={() => setShowImportModal(false)} onBack={() => { setShowImportModal(false); setCreateOpen(true) }} /></Suspense>}
 
             {manageOpen && (
                 <BottomSheet onClose={() => setManageOpen(false)} panelClassName={SHEET_PANEL}>

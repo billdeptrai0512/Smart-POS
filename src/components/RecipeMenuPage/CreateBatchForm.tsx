@@ -24,7 +24,7 @@ export default function CreateBatchForm({ saving, onSubmit }: Props) {
                     type="text"
                     autoFocus
                     autoCapitalize="words"
-                    placeholder="VD: Trân châu nấu"
+                    placeholder="Trân châu nấu"
                     value={name}
                     onChange={e => setName(capitalizeWords(e.target.value))}
                     className={`w-full ${FIELD}`}
