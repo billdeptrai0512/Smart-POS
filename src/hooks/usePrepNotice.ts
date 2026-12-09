@@ -99,25 +99,29 @@ function useShiftPrepBase(offsets: number[], recent: number[]) {
     const todayProduction = useMemo(() => productionUsage(productionRows.filter(p => dateStringVN(new Date(p.created_at)) === dateStringVN())), [productionRows])
     // Tồn quầy HIỆN CÓ của NVL đã đếm Cuối kỳ hôm nay = số đếm − tiêu hao (đơn + mẻ sản xuất) SAU giờ đếm. Cùng công thức
     // estimateCounterRow (trang chi tiết NVL), nhưng tính sống theo đơn trong máy thay vì chờ tải lại tồn từ server.
-    // Entry cũ chưa có giờ đếm → coi như vừa đếm (không trừ gì).
-    // ponytail: Nhập thêm tick SAU giờ đếm chưa cộng vào (restock trong phiếu là tổng cả ngày, không tách trước/sau giờ đếm);
-    // món soạn đầu ca đã tick thì đã giữ số Đầu kỳ, món hết giữa ca cộng phần vừa lấy (confirmed). Cần tách thì lưu restock_at theo lần.
-    const { inventoryInputs, countedAt } = inventory
-    const counterNow = useMemo(() => {
+    // Nhập thêm SAU giờ đếm = restock hiện tại − restock_at_count (server ghi lúc đóng dấu giờ đếm) → cộng vào.
+    // Entry cũ chưa có giờ đếm → coi như vừa đếm (không trừ gì); chưa có restock_at_count → không cộng (countTracked = false,
+    // "Cần lấy thêm" tự cộng phần vừa lấy trong lần mở modal như trước).
+    const { inventoryInputs, countedAt, restockInputs: restockNow } = inventory
+    const { counterNow, countTracked } = useMemo(() => {
         const out: UsageMap = {}
+        const tracked: Record<string, boolean> = {}
         const usedAfter = new Map<number, UsageMap>()
         for (const [ing, v] of Object.entries(inventoryInputs)) {
             if (v === undefined || v === '') continue
-            const t = countedAt[ing] ? new Date(countedAt[ing]).getTime() : null
+            const stamp = countedAt[ing]
+            const t = stamp?.at ? new Date(stamp.at).getTime() : null
             if (t != null && !usedAfter.has(t)) {
                 const orders = liveOrders.filter(o => new Date('createdAt' in o ? o.createdAt : o.created_at).getTime() > t)
                 const prod = productionRows.filter(p => dateStringVN(new Date(p.created_at)) === dateStringVN() && new Date(p.created_at).getTime() > t)
                 usedAfter.set(t, mergeUsage(calculateEstimatedConsumption(orders.flatMap(orderItemsOf), recipes, extraIngredients), productionUsage(prod)))
             }
-            out[ing] = r1(Number(v) - (t != null ? usedOf(usedAfter.get(t)!, ing) : 0))
+            const rac = stamp?.restockAtCount
+            if (rac != null) tracked[ing] = true
+            out[ing] = r1(Number(v) - (t != null ? usedOf(usedAfter.get(t)!, ing) : 0) + (rac != null ? r1(r1(restockNow[ing]) - rac) : 0))
         }
-        return out
-    }, [inventoryInputs, countedAt, liveOrders, productionRows, recipes, extraIngredients])
+        return { counterNow: out, countTracked: tracked }
+    }, [inventoryInputs, countedAt, restockNow, liveOrders, productionRows, recipes, extraIngredients])
     const systemTotalRevenue = useMemo(() => liveOrders.reduce((sum, o) => sum + (o.total || 0), 0), [liveOrders])
     const forecastMap = useMemo(
         () => forecastFromWeeks(weeks || [], recipes, extraIngredients),
@@ -127,7 +131,7 @@ function useShiftPrepBase(offsets: number[], recent: number[]) {
     const ready = historyOk && weeks !== null && inventory.closingLoaded && inventory.stocksLoaded && !inventory.isLoadingIngredients
     const common = {
         ingredientsList: inventory.ingredientsList, openingInputs: inventory.openingInputs, openingStock: inventory.openingStock,
-        warehouseStocks: inventory.warehouseStocks, usedMap, producedMap: todayProduction, counterNow,
+        warehouseStocks: inventory.warehouseStocks, usedMap, producedMap: todayProduction, counterNow, countTracked,
     }
     return { inventory, ready, common, forecastMap, usedMap, systemTotalRevenue, todayExpenses, toast, showToast, showError, handleLoadHistory }
 }
@@ -166,7 +170,7 @@ export function usePrepNotice() {
             buildDepletedList({ ...common, restockInputs, skipped, effectiveWarehouseStocks: inventory.effectiveWarehouseStocks, confirmed }),
             restockInputs)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ready, common.ingredientsList, common.openingInputs, common.openingStock, common.warehouseStocks, common.usedMap, common.producedMap, common.counterNow,
+    }, [ready, common.ingredientsList, common.openingInputs, common.openingStock, common.warehouseStocks, common.usedMap, common.producedMap, common.counterNow, common.countTracked,
         inventory.effectiveWarehouseStocks, forecastMap, restockInputs, skipped, confirmed, sent])
 
     // Thành phẩm không "lấy từ kho" mà là LÀM: tách khỏi checklist Lấy, hiện ở danh sách riêng với lượng còn phải làm

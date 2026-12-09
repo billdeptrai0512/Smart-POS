@@ -21,6 +21,11 @@ describe('buildDepletedList', () => {
         expect(buildDepletedList({ ...args, counterNow: { cà_phê: 30 } })).toEqual([])
         expect(buildDepletedList({ ...args, counterNow: { cà_phê: 0 } })).toHaveLength(1)
     })
+    it('đã đếm + vừa lấy trong modal: số đếm đã gồm Nhập thêm sau giờ đếm (countTracked) → không cộng phần vừa lấy lần nữa', () => {
+        const args = { ...base, restockInputs: { cà_phê: '1000' }, usedMap: { cà_phê: 1200 }, confirmed: { cà_phê: { qty: 1000, warehouse: 4000 } } }
+        expect(buildDepletedList({ ...args, counterNow: { cà_phê: 50 }, countTracked: { cà_phê: true } })[0].have).toBe(50)
+        expect(buildDepletedList({ ...args, counterNow: { cà_phê: 50 } })[0].have).toBe(1050) // entry cũ: cộng như trước
+    })
 })
 
 describe('đếm Cuối kỳ giữa ca → Soạn đầu ca tính lại theo số đếm', () => {

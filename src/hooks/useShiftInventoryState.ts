@@ -1,5 +1,8 @@
 import { useState, useEffect, useMemo, useCallback, useRef, useId } from 'react'
 import type { Row } from '../types/domain'
+
+// Dấu của lần đếm Cuối kỳ: giờ đếm + Nhập thêm lúc đếm (null = entry cũ / trước migration 20261209).
+export type CountStamp = { at: string | null; restockAtCount: number | null }
 import { fetchTodayShiftClosing } from '../services/orderService'
 import { mergeShiftClosingInventory } from '../services/reportService'
 import { supabase } from '../lib/supabaseClient'
@@ -91,10 +94,11 @@ export function useShiftInventoryState(
     // thay vì localStorage → đa thiết bị thấy chung.
     const [inventoryState, setInventoryState] = useState<InventoryState>(emptyState)
     const { opening: openingInputs, openingLocked, restock: restockInputs, inventory: inventoryInputs, skipped } = inventoryState
-    // Giờ server đóng dấu cho số Cuối kỳ (counted_at, đặt khi số đếm đổi) — đơn SAU giờ này trừ tiếp vào số đếm
-    // ("Bạn cần chuẩn bị" dùng). Chỉ đọc: tới từ phiếu đã lưu / Realtime, không phải thứ máy này gõ.
-    const [countedAt, setCountedAt] = useState<Record<string, string>>({})
-    const countedAtOf = (items: Row[]) => Object.fromEntries(items.filter(it => it?.ingredient && typeof it.remaining === 'number' && it.counted_at).map(it => [it.ingredient, it.counted_at as string]))
+    // Giờ server đóng dấu cho số Cuối kỳ (counted_at, đặt khi số đếm đổi) + Nhập thêm lúc đó (restock_at_count) — đơn SAU giờ
+    // này trừ tiếp, Nhập thêm sau đó cộng tiếp vào số đếm ("Bạn cần chuẩn bị" dùng). Chỉ đọc: từ phiếu đã lưu / Realtime.
+    const [countedAt, setCountedAt] = useState<Record<string, CountStamp>>({})
+    const countedAtOf = (items: Row[]) => Object.fromEntries(items.filter(it => it?.ingredient && typeof it.remaining === 'number')
+        .map(it => [it.ingredient, { at: it.counted_at ?? null, restockAtCount: typeof it.restock_at_count === 'number' ? it.restock_at_count : null }]))
 
     // ── Derived / fetched ─────────────────────────────────────────────────────
     const { ingredientsList, isLoadingIngredients, reloadIngredients } = useIngredientCatalog(addressId, ingredientSortOrder, ingredientRows)
