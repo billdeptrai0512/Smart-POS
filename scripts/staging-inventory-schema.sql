@@ -191,8 +191,7 @@ BEGIN
       AND is_refill = true
       AND metadata->>'ingredient' = p_ingredient
       AND COALESCE((metadata->>'adjustment')::BOOLEAN, false) = false
-      AND COALESCE((metadata->>'cancelled')::BOOLEAN, false) = false
-      AND amount > 0;
+      AND COALESCE((metadata->>'cancelled')::BOOLEAN, false) = false;
 
     IF v_total_qty > 0 THEN
         v_new_cost := ROUND(v_total_cost / v_total_qty);
@@ -1099,13 +1098,6 @@ BEGIN
     v_amount := p_subtotal - COALESCE(p_discount, 0) + COALESCE(p_extra_cost, 0);
     IF v_amount < 0 THEN v_amount := 0; END IF;
 
-    -- Prevent zero-amount rows — WAC query filters `amount > 0`, so a zero-amount
-    -- row would add qty to stock while being silently excluded from WAC (undercount).
-    IF v_amount <= 0 THEN
-        RAISE EXCEPTION
-            'Net amount must be > 0 (subtotal=%, discount=%, extra=%). Reduce discount.',
-            p_subtotal, p_discount, p_extra_cost;
-    END IF;
 
     v_paid := COALESCE(p_initial_payment, v_amount);
     IF v_paid < 0 THEN v_paid := 0; END IF;

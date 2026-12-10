@@ -364,7 +364,7 @@ export async function editIngredientRestock(addressId: UUID, expenseId: UUID, op
         // 3. Tính lại WAC local
         const remaining = localRepo.fetchAllLocalExpenses(addressId)
             .filter((e: Row) => e.is_refill && e.metadata?.ingredient === ingredient
-                && !e.metadata?.adjustment && !e.metadata?.cancelled && e.amount > 0)
+                && !e.metadata?.adjustment && !e.metadata?.cancelled)
         const totalQty = remaining.reduce((s: number, e: Row) => s + (Number(e.metadata?.qty) || 0), 0)
         const totalCost = remaining.reduce((s: number, e: Row) => s + (Number(e.amount) || 0), 0)
 
@@ -530,7 +530,7 @@ export async function cancelRestock(addressId: UUID | null, expenseId: UUID, sta
         // 3. Tính lại WAC từ các phiếu mua thật còn lại (loại adjustment + cancelled + amount 0).
         const remaining = localRepo.fetchAllLocalExpenses(addressId)
             .filter((e: Row) => e.is_refill && e.metadata?.ingredient === ingredient
-                && !e.metadata?.adjustment && !e.metadata?.cancelled && e.amount > 0)
+                && !e.metadata?.adjustment && !e.metadata?.cancelled)
         const totalQty = remaining.reduce((s: number, e: Row) => s + (Number(e.metadata?.qty) || 0), 0)
         const totalCost = remaining.reduce((s: number, e: Row) => s + (Number(e.amount) || 0), 0)
         if (totalQty > 0) {
