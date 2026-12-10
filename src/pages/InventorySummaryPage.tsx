@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
-import { useNavigate, useLocation, Navigate } from 'react-router-dom'
+import { Navigate } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { useAddress } from '../contexts/AddressContext'
 import { useEntitlement } from '../hooks/useEntitlement'
@@ -19,7 +19,6 @@ import { ingredientLabel, getIngredientUnit } from '../utils/ingredients'
 import { dateStringVN } from '../utils/dateVN'
 import { restockInitialFrom } from '../utils/restockInitial'
 import MenuPageHeader from '../components/common/MenuPageHeader'
-import { CATALOG_TABS } from '../constants/menuTabs'
 import Skeleton from '../components/common/Skeleton'
 import Toast from '../components/POSPage/Toast'
 import RestockModal, { type RestockPayload } from '../components/IngredientManagementPage/RestockModal'
@@ -35,8 +34,6 @@ const ageLabel = (iso: string) => {
 // Tab "Công nợ" của trang Nguyên liệu: mọi đợt nhập còn nợ (không theo khoảng ngày), cũ nhất trước.
 // Bấm một đợt → modal "Sửa phiếu nhập" (cùng modal và cùng cách lưu với Nhật ký của nguyên liệu).
 export default function InventorySummaryPage() {
-    const navigate = useNavigate()
-    const location = useLocation()
     const { addressId, selectedAddress, siblingsByAddress } = useAddress()
     const { ingredientUnits, ingredientConfigs, refreshProducts } = useProducts()
     const { profile, isManager, isAdmin } = useAuth()
@@ -107,10 +104,7 @@ export default function InventorySummaryPage() {
         <div className="flex flex-col h-full max-w-lg lg:max-w-none mx-auto bg-bg relative">
             <Toast toast={toast} />
             <MenuPageHeader
-                title="Nguyên liệu"
-                tabs={canView ? CATALOG_TABS : undefined}
-                activeTab="summary"
-                onTabSelect={key => { if (key === 'stocking') navigate('/inventory/stocking', { replace: true, state: location.state }) }}
+                title="Công nợ"
                 count={invoices?.length}
                 unitLabel={invoices ? 'đợt chưa trả' : ''}
             />

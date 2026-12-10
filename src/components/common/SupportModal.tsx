@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { X, Check, Loader2, MessageSquareText } from 'lucide-react'
+import { Check, Loader2, MessageSquareText } from 'lucide-react'
 import zaloImg from '../../assets/zalo.webp'
 import facebookImg from '../../assets/facebook.webp'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../hooks/useToast'
 import { insertRating } from '../../services/ratingService'
 import Toast from '../POSPage/Toast'
-import { Dialog } from './ModalShell'
+import AnchoredPanel from './AnchoredPanel'
 
 const SUPPORT_LINKS = {
     zalo: 'https://zalo.me/g/yvsgvae1kejljidlxyih',
@@ -58,23 +58,12 @@ export default function SupportModal({ open, onClose }: { open: boolean; onClose
 
     return (
         <>
-        <Dialog
-            onClose={close}
-            zIndexClass="z-[200]"
-            className="px-4"
-            panelClassName="w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto bg-surface border border-border/60 rounded-[24px] shadow-2xl p-6 flex flex-col gap-5 animate-scale-up z-10"
-        >
-                {/* Header */}
-                <div className="flex items-center justify-between">
-                    <span className="text-[16px] font-black text-text">Bạn cần hỗ trợ?</span>
-                    <button
-                        onClick={close}
-                        className="w-8 h-8 flex items-center justify-center rounded-full bg-surface-light border border-border/60 text-text-secondary hover:text-text transition-all shrink-0"
-                    >
-                        <X size={16} />
-                    </button>
-                </div>
-
+        {/* Xổ từ nút "?" như bảng "Việc cần làm"; bấm ra ngoài là đóng. */}
+        <AnchoredPanel anchor='[aria-label="Hỗ trợ / góp ý"]' width={384} onClose={close}>
+            <div className="px-5 py-3 border-b border-border/60 shrink-0">
+                <p className="truncate text-text font-black text-[13px] uppercase tracking-wide">Bạn cần hỗ trợ?</p>
+            </div>
+            <div className="min-h-0 overflow-y-auto p-5 flex flex-col gap-5">
                 <SupportLinks />
 
                 <div className="h-px bg-border/40" />
@@ -116,7 +105,8 @@ export default function SupportModal({ open, onClose }: { open: boolean; onClose
                         </div>
                     )}
                 </div>
-        </Dialog>
+            </div>
+        </AnchoredPanel>
         <Toast toast={toast} />
         </>
     )

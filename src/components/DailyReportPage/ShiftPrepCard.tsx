@@ -168,7 +168,6 @@ export default function ShiftPrepCard({
                                     onClick={() => setGroupToggled(o => ({ ...o, [String(urgent)]: !groupOpen }))}
                                     className={`${SECTION_BAND} ${i === 0 ? '-mt-1' : 'mt-2'} bg-surface-light text-text-secondary`}
                                 >
-                                    {urgent && <span className="shrink-0 w-2 h-2 rounded-full bg-danger" />}
                                     <span className="flex-1">{urgent ? 'Cần lấy thêm' : 'Soạn đầu ca'}</span>
                                     {/* Đã xử lý / tổng của nhóm — thu gọn rồi vẫn thấy còn bao nhiêu việc. */}
                                     <span className="tabular-nums opacity-70">{group.filter(o => o.locked || checked[o.ingredient] || skipped[o.ingredient] || o.done).length}/{group.length}</span>
@@ -226,9 +225,8 @@ export default function ShiftPrepCard({
                                                     Kho tổng chia: {fmt(it.sent)}{it.sentPacked && ` ✓ đã soạn${it.by ? ` bởi ${it.by}` : ''}`}{isDone && it.restock !== it.sent && ` · nhận ${fmt(it.restock)}`}
                                                 </span>
                                             )}
-                                            {it.reason && <span className="block text-warning font-bold">{it.reason}</span>}
                                             {meta?.over && <span className="block text-danger font-bold">Vượt kho — chỉ lấy tối đa {fmt(meta.out)}</span>}
-                                            {it.minCounter > 0 && !isDone && <span className="block">Tồn quầy tối thiểu: {fmt(it.minCounter)}</span>}
+                                            {it.minCounter > 0 && !isDone && <span className={`block ${it.minBinding ? 'text-warning font-bold' : ''}`}>Tồn quầy tối thiểu: {fmt(it.minCounter)}</span>}
                                             {/* Đã lấy thêm → "đầu kỳ + phần vừa lấy" trên một dòng. */}
                                             {muted && it.restock > 0 ? (
                                                 <span className="block">Tồn quầy: {fmt(it.have)}{tareTail} + <span className="text-success font-bold">{fmt(it.restock)}</span></span>

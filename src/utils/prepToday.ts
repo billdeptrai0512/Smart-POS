@@ -16,7 +16,7 @@ export interface PrepItem {
     pack2?: ReturnType<typeof pack2Of>
     fillQty?: number
     // buildPrepTodayList
-    reason?: string
+    minBinding?: boolean // chỉ vì sàn quầy mới phải lấy
     warehouse?: number | null
     tare?: number
     minCounter?: number // tồn quầy tối thiểu (min_counter_stock, đã trừ bì) — 0/không có = không đặt sàn
@@ -92,9 +92,13 @@ const openingGross = (ing: Row, openingInputs: Inputs, openingStock: UsageMap) =
 // Ngày dự báo thấp vẫn đưa ra đủ sàn quầy; min_stock (ngưỡng KHO) không chặn việc rút hàng.
 // Có phiếu chia hàng của kho tổng (`sent`) → món đó LUÔN có dòng (kể cả dự báo không cần) và tick đổ đúng số kho đã soạn
 // vào Nhập thêm thay vì số theo dự báo — hàng đã ra khỏi kho tổng thì chi nhánh ghi nhận đúng số đó (sửa tay nếu nhận lệch).
-export function buildPrepTodayList({ ingredientsList, openingInputs, openingStock, restockInputs = {}, warehouseStocks, usedMap, lastWeekUsedMap, sent = {} }: {
+// Món CHƯA lấy: have = Tồn quầy HIỆN CÓ (cùng số với trang chi tiết NVL / "Lý thuyết còn" ở Kiểm kê) — đã đếm Cuối kỳ hôm nay
+// thì counterNow (số đếm − tiêu hao sau giờ đếm), chưa thì Đầu kỳ − đã dùng hôm nay (đơn + mẻ sản xuất). Hiện đúng số, kể cả âm;
+// lượng cần lấy = đủ dự báo CÒN LẠI của ngày (dự báo − đã bán) hoặc sàn quầy, tính trên số kẹp ≥ 0. Sáng chưa bán gì thì
+// ra y như tính theo Đầu kỳ. Món đã lấy giữ nguyên số Đầu kỳ để dòng khoá ("đầu kỳ + phần vừa lấy") không nhảy số.
+export function buildPrepTodayList({ ingredientsList, openingInputs, openingStock, restockInputs = {}, warehouseStocks, usedMap, producedMap = {}, lastWeekUsedMap, sent = {}, counterNow = {} }: {
     ingredientsList?: Row[] | null; openingInputs: Inputs; openingStock: UsageMap; restockInputs?: Inputs
-    warehouseStocks?: UsageMap | null; usedMap: UsageMap; lastWeekUsedMap: UsageMap; sent?: SentMap
+    warehouseStocks?: UsageMap | null; usedMap: UsageMap; producedMap?: UsageMap; lastWeekUsedMap: UsageMap; sent?: SentMap; counterNow?: UsageMap
 }) {
     const out: PrepItem[] = []
     for (const ing of ingredientsList || []) {
@@ -104,19 +108,28 @@ export function buildPrepTodayList({ ingredientsList, openingInputs, openingStoc
         const opening = Math.max(0, r1(openingGross(ing, openingInputs, openingStock) - tare))
         const forecast = forecastFor(ing.ingredient, usedMap, lastWeekUsedMap)
         const minCounter = r1(ing.min_counter_stock)
+        const live = !isPrepFilled(restockInputs[ing.ingredient])
+        const sold = r1(lookupByLabel(ing.ingredient, usedMap))
+        const counted = counterNow[ing.ingredient]
+        const nowNet = counted !== undefined
+            ? r1(counted - tare)
+            : r1(openingGross(ing, openingInputs, openingStock) - sold - r1(lookupByLabel(ing.ingredient, producedMap)) - tare)
+        const have = live ? Math.max(0, nowNet) : opening
+        const demand = live ? Math.max(0, r1(forecast - sold)) : forecast
         const t = sent[ing.ingredient]
-        const base = toPrepItem(ing, opening, Math.max(forecast, minCounter))
+        const base = toPrepItem(ing, have, Math.max(demand, minCounter))
         const forced = !base && !!t
-        const item = base ?? (t ? toPrepItem(ing, opening, opening + t.qty) : null)
+        const item = base ?? (t ? toPrepItem(ing, have, have + t.qty) : null)
         if (item) {
             if (t) { item.sent = t.qty; item.sentPacked = t.packed; item.by = t.by; item.fillQty = t.qty }
-            if (!forced && forecast - opening <= 0) item.reason = `Tồn quầy ít nhất: ${minCounter} ${ing.unit}` // chỉ vì sàn quầy mới phải lấy
+            if (!forced && demand - have <= 0) item.minBinding = true
             // Kho tổng hiện có (warehouse_stock thực tế, KHÔNG phải số đầu ca) để rút ra
             // quầy. Lookup theo key trực tiếp; null nếu NVL không theo dõi kho.
             const wh = (warehouseStocks || {})[ing.ingredient]
             item.warehouse = wh != null ? r1(wh) : null
             item.tare = tare // >0 → card hiện "bì X + <thật>"
             item.minCounter = minCounter
+            if (live) item.have = nowNet // hiện số thật (âm = sổ lệch, nên kiểm kê); need ở trên đã tính trên số kẹp 0
             // Đã lấy ra quầy hôm nay (Nhập thêm) cho món đã xử lý. need/fillQty vẫn tính theo đầu ca ở trên.
             const restock = r1(restockInputs[ing.ingredient])
             if (restock > 0) item.restock = restock
@@ -138,8 +151,8 @@ export type PrepConfirmed = Record<string, { qty: number; warehouse: number | nu
 // ở lại danh sách (dù Lý thuyết đã > 0) để hiện "Đã lấy", chỉ rớt sau khi đóng modal (qty 0 = đã hoàn tác). Kho đóng băng lúc bấm vì kho trước ca
 // (đổi ngay khi phiếu lưu) và kho server (tải lại sau) cập nhật lệch nhịp → tính sống thì số nhảy 1 → 0 → 1 → 0.
 // producedMap = tiêu hao RÒNG của mẻ sản xuất hôm nay (nguyên liệu gốc +, thành phẩm −): cộng vào Lý thuyết, còn dự báo vẫn chỉ theo đơn bán.
-export function buildDepletedList({ ingredientsList, openingInputs, openingStock, restockInputs, inventoryInputs = {}, skipped, usedMap, producedMap = {}, effectiveWarehouseStocks, confirmed = {} }: {
-    ingredientsList?: Row[] | null; openingInputs: Inputs; openingStock: UsageMap; restockInputs: Inputs; inventoryInputs?: Inputs
+export function buildDepletedList({ ingredientsList, openingInputs, openingStock, restockInputs, counterNow = {}, skipped, usedMap, producedMap = {}, effectiveWarehouseStocks, confirmed = {} }: {
+    ingredientsList?: Row[] | null; openingInputs: Inputs; openingStock: UsageMap; restockInputs: Inputs; counterNow?: UsageMap
     skipped: Record<string, unknown>; usedMap: UsageMap; producedMap?: UsageMap; effectiveWarehouseStocks: UsageMap; confirmed?: PrepConfirmed
 }) {
     const out: PrepItem[] = []
@@ -155,10 +168,9 @@ export function buildDepletedList({ ingredientsList, openingInputs, openingStock
             openingFallback: openingStock[ing.ingredient] ?? 0,
             used,
         })
-        const counted = inventoryInputs[ing.ingredient]
-        // Số đếm là mốc cố định — Nhập thêm tick SAU khi đếm không nằm trong đó, nên cộng phần vừa lấy lần này vào.
-        // (Chưa đếm thì lyThuyet đã gồm restock.)
-        const balance = counted !== undefined && counted !== '' ? r1(Number(counted) + (confirmed[ing.ingredient]?.qty || 0)) : lyThuyet
+        const counted = counterNow[ing.ingredient]
+        // Đã đếm: counterNow = số đếm − tiêu hao sau giờ đếm + Nhập thêm sau giờ đếm (gồm phần vừa lấy). Chưa đếm: lyThuyet đã gồm restock.
+        const balance = counted !== undefined ? counted : lyThuyet
         const tare = r1(ing.tare_weight)
         const net = balance - tare
         const minCounter = r1(ing.min_counter_stock)

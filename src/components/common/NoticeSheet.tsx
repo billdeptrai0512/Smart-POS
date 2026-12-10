@@ -51,7 +51,8 @@ export default function NoticeSheet({ icon, title, count, onClose, children, hin
     if (!fromBottom) {
         return (
             <AnchoredPanel anchor='[aria-label="Việc cần làm"]' width={512} maxVh={80} onClose={onClose}>
-                <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-border/60 shrink-0">
+                {/* h-[46px] = chiều cao SECTION_BAND, để header và dải section bằng nhau. */}
+                <div className="flex items-center justify-between gap-3 px-5 h-[46px] border-b border-border/60 shrink-0">
                     <p className="min-w-0 truncate text-text font-black text-[13px] uppercase tracking-wide">{title}</p>
                     <span className="shrink-0 text-[12px] font-bold text-text-secondary tabular-nums">{count ?? icon}</span>
                 </div>

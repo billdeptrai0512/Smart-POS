@@ -18,8 +18,34 @@ describe('buildDepletedList', () => {
     })
     it('Lý thuyết âm nhưng đã đếm Cuối kỳ > 0 → tin số đếm, không báo hết', () => {
         const args = { ...base, restockInputs: { cà_phê: '1000' }, usedMap: { cà_phê: 1200 } }
-        expect(buildDepletedList({ ...args, inventoryInputs: { cà_phê: '30' } })).toEqual([])
-        expect(buildDepletedList({ ...args, inventoryInputs: { cà_phê: '0' } })).toHaveLength(1)
+        expect(buildDepletedList({ ...args, counterNow: { cà_phê: 30 } })).toEqual([])
+        expect(buildDepletedList({ ...args, counterNow: { cà_phê: 0 } })).toHaveLength(1)
+    })
+    it('đã đếm + vừa lấy trong modal: số đếm đã gồm Nhập thêm sau giờ đếm → không cộng phần vừa lấy lần nữa', () => {
+        const args = { ...base, restockInputs: { cà_phê: '1000' }, usedMap: { cà_phê: 1200 }, confirmed: { cà_phê: { qty: 1000, warehouse: 4000 } } }
+        expect(buildDepletedList({ ...args, counterNow: { cà_phê: 50 } })[0].have).toBe(50)
+    })
+})
+
+describe('đếm Cuối kỳ giữa ca → Soạn đầu ca tính lại theo số đếm', () => {
+    // Đầu kỳ (cũ, lâu không đếm) 756 g, dự báo cả ngày 2000 g, đã bán 300 g.
+    const args = { ...base, openingStock: { cà_phê: 756 }, usedMap: { cà_phê: 300 }, lastWeekUsedMap: { cà_phê: 2000 } }
+    it('chưa đếm → tồn hiện có = Đầu kỳ − đã bán (756 − 300); cần = dự báo còn lại 1700 − 456 → 2 bịch', () => {
+        expect(buildPrepTodayList(args)[0]).toMatchObject({ have: 456, need: 1244, needPacks: 2 })
+    })
+    it('tồn hiện có âm → hiện đúng số âm (như trang chi tiết / Kiểm kê), lượng cần tính trên 0', () => {
+        const out = buildPrepTodayList({ ...args, openingStock: { cà_phê: 28 }, usedMap: { cà_phê: 40 }, lastWeekUsedMap: { cà_phê: 44 } })
+        expect(out[0]).toMatchObject({ have: -12, need: 4 })
+    })
+    it('đếm ra 2300 g (đã trừ phần bán sau giờ đếm) → đủ cho phần còn lại của ngày, không cần lấy', () => {
+        expect(buildPrepTodayList({ ...args, counterNow: { cà_phê: 2300 } })).toEqual([])
+    })
+    it('đếm giữa ca: chỉ cần đủ phần dự báo CÒN LẠI (2000 − 300 đã bán), không phải cả ngày', () => {
+        expect(buildPrepTodayList({ ...args, counterNow: { cà_phê: 1000 } })[0]).toMatchObject({ have: 1000, need: 700, needPacks: 1 })
+    })
+    it('món đã lấy (Nhập thêm đã tick) → giữ số Đầu kỳ, không đổi theo số đếm', () => {
+        const out = buildPrepTodayList({ ...args, restockInputs: { cà_phê: '2000' }, counterNow: { cà_phê: 2300 } })
+        expect(out[0]).toMatchObject({ have: 756, restock: 2000 })
     })
     it('Lý thuyết âm → hiện đúng số âm, không ép về 0', () => {
         const out = buildDepletedList({ ...base, restockInputs: { cà_phê: '1000' }, usedMap: { cà_phê: 1106 } })
@@ -49,12 +75,12 @@ describe('tồn quầy ít nhất (min_counter_stock)', () => {
 
     it('Soạn hôm nay: dự báo thấp vẫn lấy đủ lên sàn quầy, kèm lý do', () => {
         const out = buildPrepTodayList({ ...withMin(800), openingStock: { cà_phê: 100 }, usedMap: {}, lastWeekUsedMap: { cà_phê: 50 } })
-        expect(out[0]).toMatchObject({ need: 700, needPacks: 1, reason: 'Tồn quầy ít nhất: 800 g' })
+        expect(out[0]).toMatchObject({ need: 700, needPacks: 1, minBinding: true })
     })
     it('Soạn hôm nay: dự báo đã vượt sàn → không có lý do', () => {
         const out = buildPrepTodayList({ ...withMin(200), openingStock: { cà_phê: 100 }, usedMap: {}, lastWeekUsedMap: { cà_phê: 500 } })
         expect(out[0].need).toBe(400)
-        expect(out[0].reason).toBeUndefined()
+        expect(out[0].minBinding).toBeUndefined()
     })
     it('Soạn hôm nay: mang hành trình lấy thêm trong ca; have/need vẫn theo đầu ca', () => {
         const args = { ...base, ingredientsList: [{ ...coffee, tare_weight: 20 }], openingStock: { cà_phê: 120 }, usedMap: {}, lastWeekUsedMap: { cà_phê: 500 } }
@@ -133,7 +159,7 @@ describe('buildPrepTodayList + phiếu chia hàng', () => {
         const noNeed = { ...base, lastWeekUsedMap: {}, openingStock: { ca_phe: 9 } }
         expect(buildPrepTodayList(noNeed)).toEqual([])
         const [it] = buildPrepTodayList({ ...noNeed, sent: { ca_phe: { qty: 4, packed: false } } })
-        expect([it.fillQty, it.reason]).toEqual([4, undefined])
+        expect([it.fillQty, it.minBinding]).toEqual([4, undefined])
     })
 })
 

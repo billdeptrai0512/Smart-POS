@@ -11,6 +11,9 @@ import { norm, strField, boolField, mergeField } from '../utils/fieldSync'
 import { useIngredientCatalog } from './useIngredientCatalog'
 import { useWarehouseStockSync } from './useWarehouseStockSync'
 
+// Dấu của lần đếm Cuối kỳ: giờ đếm + Nhập thêm lúc đếm (null = entry cũ / trước migration 20261209).
+type CountStamp = { at: string | null; restockAtCount: number | null }
+
 // Owns all the inventory-side state and side-effects that used to live in
 // ShiftClosingPage: input maps for opening / restock / counter, the existing
 // shift_closing row, the canonical warehouse balances, and the Realtime
@@ -91,6 +94,11 @@ export function useShiftInventoryState(
     // thay vì localStorage → đa thiết bị thấy chung.
     const [inventoryState, setInventoryState] = useState<InventoryState>(emptyState)
     const { opening: openingInputs, openingLocked, restock: restockInputs, inventory: inventoryInputs, skipped } = inventoryState
+    // Giờ server đóng dấu cho số Cuối kỳ (counted_at, đặt khi số đếm đổi) + Nhập thêm lúc đó (restock_at_count) — đơn SAU giờ
+    // này trừ tiếp, Nhập thêm sau đó cộng tiếp vào số đếm ("Bạn cần chuẩn bị" dùng). Chỉ đọc: từ phiếu đã lưu / Realtime.
+    const [countedAt, setCountedAt] = useState<Record<string, CountStamp>>({})
+    const countedAtOf = (items: Row[]) => Object.fromEntries(items.filter(it => it?.ingredient && typeof it.remaining === 'number')
+        .map(it => [it.ingredient, { at: it.counted_at ?? null, restockAtCount: typeof it.restock_at_count === 'number' ? it.restock_at_count : null }]))
 
     // ── Derived / fetched ─────────────────────────────────────────────────────
     const { ingredientsList, isLoadingIngredients, reloadIngredients } = useIngredientCatalog(addressId, ingredientSortOrder, ingredientRows)
@@ -132,6 +140,7 @@ export function useShiftInventoryState(
         setExistingClosing(null)
         setClosingLoaded(false)
         setInventoryState(emptyState())
+        setCountedAt({})
         commitBaseline({}, {}, {}, {}, {})
 
         const applyTodayClosing = (data: Row | null | undefined) => {
@@ -146,6 +155,7 @@ export function useShiftInventoryState(
 
             const parsed = parseInventoryReport(data.inventory_report)
             if (!parsed) return
+            setCountedAt(countedAtOf(parsed))
 
             const inputs: StrMap = {}, restocks: StrMap = {}, openings: StrMap = {}, locked: FlagMap = {}, skips: FlagMap = {}
             parsed.forEach(item => {
@@ -235,6 +245,7 @@ export function useShiftInventoryState(
     const reconcileFromRemote = useCallback((remoteReport: unknown) => {
         const parsed = parseInventoryReport(remoteReport)
         if (!parsed) return
+        setCountedAt(countedAtOf(parsed))
         const rOpening: StrMap = {}, rLocked: FlagMap = {}, rRestock: StrMap = {}, rInventory: StrMap = {}, rSkipped: FlagMap = {}
         parsed.forEach(item => {
             if (!item || !item.ingredient) return
@@ -463,7 +474,7 @@ export function useShiftInventoryState(
 
     return {
         // raw input maps
-        openingInputs, openingLocked, restockInputs, inventoryInputs, skipped,
+        openingInputs, openingLocked, restockInputs, inventoryInputs, skipped, countedAt,
         // fetched / derived
         ingredientsList, isLoadingIngredients,
         openingStock, openingPeriods, openingNotes, warehouseStocks, effectiveWarehouseStocks, reloadStocks, reloadIngredients,

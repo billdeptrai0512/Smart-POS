@@ -28,9 +28,12 @@ export async function downloadCurrentDataExcel(input: ExportInput) {
     const productNameById = new Map(input.products.map(p => [p.id, p.name]))
     const toppingNameById = new Map(input.toppings.map(t => [t.id, t.name]))
 
-    const wb = XLSX.utils.book_new()
+    // Dựng trên file mẫu: giữ sheet "Hướng dẫn" + đủ tiêu đề cột kể cả sheet rỗng (thực đơn trống
+    // vẫn ra file điền được) — nên chỉ cần 1 lối "tải thực đơn hiện tại" thay cho "tải mẫu".
+    const wb = XLSX.read(await (await fetch('/templates/mau-nhap-lieu.xlsx')).arrayBuffer())
     const addSheet = (name: string, rows: Record<string, unknown>[]) => {
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name)
+        const header = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[name], { header: 1 })[0]
+        wb.Sheets[name] = XLSX.utils.json_to_sheet(rows, { header })
     }
 
     // Dòng "mục" (is_divider) không phải món: thành cột Danh mục của các món đứng sau nó (theo sort_order).

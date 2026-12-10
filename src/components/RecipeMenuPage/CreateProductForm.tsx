@@ -33,13 +33,13 @@ export default function CreateProductForm({ saving, categories = [], defaultCate
                         type="text"
                         autoFocus
                         autoCapitalize="words"
-                        placeholder="VD: Cà phê sữa"
+                        placeholder="Cà phê sữa"
                         value={name}
                         onChange={e => setName(capitalizeWords(e.target.value))}
                         className={`w-full ${FIELD_INPUT}`}
                     />
                 </FormField>
-                <FormField label="Giá bán" className="shrink-0 w-[140px]">
+                <FormField label="Giá bán" className="shrink-0 w-[30%] min-w-[120px] text-right">
                     <MoneyInput
                         value={price}
                         onChange={setPrice}

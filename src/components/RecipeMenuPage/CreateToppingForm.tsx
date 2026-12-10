@@ -35,13 +35,13 @@ export default function CreateToppingForm({ saving, sourceOptions = [], unitOf, 
                         type="text"
                         autoFocus
                         autoCapitalize="words"
-                        placeholder="VD: Trân châu"
+                        placeholder="Trân châu"
                         value={name}
                         onChange={e => setName(capitalizeWords(e.target.value))}
                         className={`w-full ${FIELD}`}
                     />
                 </FormField>
-                <FormField label="Giá cộng thêm" className="shrink-0 w-[140px]">
+                <FormField label="Giá cộng thêm" className="shrink-0 w-[140px] text-right">
                     <MoneyInput value={price} onChange={setPrice} onKeyDown={e => { if (e.key === 'Enter') submit() }} placeholder="0" />
                 </FormField>
             </div>
@@ -49,7 +49,7 @@ export default function CreateToppingForm({ saving, sourceOptions = [], unitOf, 
                 <FormField label="Đơn vị tồn kho">
                     <input
                         type="text"
-                        placeholder="VD: ml, phần..."
+                        placeholder="ml, phần..."
                         value={unit}
                         onChange={e => setUnit(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter') submit() }}

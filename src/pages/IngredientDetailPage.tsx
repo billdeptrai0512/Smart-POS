@@ -53,7 +53,9 @@ import type { Row, UUID } from '../types/domain'
 async function confirmedCountBase(row: Row, addressId: UUID | null) {
     const confirmed = (await fetchIngredientDailyContext(addressId))[row.ingredient]
     if (confirmed?.confirmed_value != null)
-        return { counter_stock: confirmed.confirmed_value, counter_counted_on: dateStringVN(new Date(confirmed.confirmed_value_at!)), counter_counted_at: confirmed.confirmed_value_at, restock_since_count: 0 }
+        // restock_since_count của RPC (đếm hôm nay) = Nhập thêm sau giờ đếm (restock − restock_at_count, 20261209) — giữ để phần lấy
+        // ra quầy sau lúc xác nhận không biến mất. ponytail: lệch nếu sửa ô Cuối kỳ sau khi xác nhận (mốc restock theo lần sửa đó).
+        return { counter_stock: confirmed.confirmed_value, counter_counted_on: dateStringVN(new Date(confirmed.confirmed_value_at!)), counter_counted_at: confirmed.confirmed_value_at, restock_since_count: row.counter_counted_on === dateStringVN() ? row.restock_since_count ?? 0 : 0 }
     if (row.counter_counted_on !== dateStringVN()) return null
     return row.prior_counted_on
         ? { counter_stock: row.prior_counter_stock, counter_counted_on: row.prior_counted_on, counter_counted_at: row.prior_counted_at, restock_since_count: row.prior_restock_since }
@@ -300,7 +302,7 @@ export default function IngredientDetailPage() {
                 }], null)
             }
             await reloadStock()
-            showToast('Đã sửa tồn quầy — hiện ở "Tồn quầy cuối kỳ" sau khi xác nhận kiểm kê', 'success')
+            showToast('Đã sửa tồn quầy — hiện ở "Tồn quầy hiện có" sau khi xác nhận kiểm kê', 'success')
         })
     }
 
@@ -568,6 +570,7 @@ export default function IngredientDetailPage() {
                             counterStock={stockData?.counter_stock ?? null}
                             counterCountedOn={counted?.counter_counted_on ?? null}
                             counterCountedAt={counted?.counter_counted_at ?? null}
+                            counterCountedValue={counted?.counter_counted_value ?? null}
                             currentStock={currentStock}
                             canEdit={canEdit}
                             onSaveCounter={saveCounter}

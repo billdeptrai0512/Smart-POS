@@ -180,6 +180,7 @@ interface CounterPanelProps extends PackProps {
     currentStock?: number | null
     counterCountedOn?: string | null
     counterCountedAt?: string | null
+    counterCountedValue?: number | null
     canEdit?: boolean
     onSaveCounter?: SaveNumber
     onSaveTareWeight?: SaveNumber
@@ -192,6 +193,7 @@ export function IngredientCounterPanel({
     counterStock, currentStock,
     counterCountedOn,       // 'YYYY-MM-DD' | null — ngày kiểm kê gần nhất của tồn quầy
     counterCountedAt,       // ISO | null — giờ kiểm kê đó (null ở entry cũ chưa có dấu giờ)
+    counterCountedValue,    // số đã đếm lần đó (counterStock là số HIỆN CÓ = đếm + nhập − bán từ lúc đếm)
     canEdit,
     onSaveCounter,      // (newCounter: number)    => Promise  (Tồn quầy → ghi remaining ca mới nhất)
     onSaveTareWeight,   // (newTare: number)       => Promise  (0 = xoá bì)
@@ -206,7 +208,7 @@ export function IngredientCounterPanel({
     const showTare = tareApplies && (tareWeight != null || canEdit)
     // Tồn quầy đang lưu = số cân (gồm bì) → lượng thật = trừ bì (chỉ để hiển thị).
     const counterReal = hasTare && counterStock != null
-        ? Math.max(0, r1(counterStock - tare))
+        ? r1(counterStock - tare)
         : null
     return (
         <>
@@ -221,11 +223,11 @@ export function IngredientCounterPanel({
             )}
             <Panel>
                 <QtyRow
-                    label="Tồn quầy cuối kỳ"
+                    label="Tồn quầy hiện có"
                     value={counterStock} unit={unit}
                     hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                     canEdit={canEdit} editable onSave={onSaveCounter}
-                    note={counterCountedOn ? `Kiểm kê lần cuối: ${countedLabelVN(counterCountedOn, counterCountedAt, true)}` : null}
+                    note={counterCountedOn ? `Kiểm kê lần cuối: ${counterCountedValue != null ? `${r1(counterCountedValue)} ${unit} · ` : ''}${countedLabelVN(counterCountedOn, counterCountedAt, true)}` : null}
                 />
                 {showTare && (
                     <TareRow tareWeight={tareWeight} unit={unit} canEdit={canEdit} onSave={onSaveTareWeight} />
