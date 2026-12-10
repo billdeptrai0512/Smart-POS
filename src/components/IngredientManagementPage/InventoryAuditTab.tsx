@@ -409,10 +409,11 @@ export default function InventoryAuditTab({ dateScope, inventoryProgress, setInv
                             ) : (
                                 <div className="flex items-center justify-between gap-3">
                                     <div className="min-w-0">
-                                        <p className={`text-[12px] font-bold ${changedSince ? 'text-warning' : 'text-text'}`}>
-                                            {changedSince ? `Có số mới sau lần xác nhận ${timeStringVN(confirmedAt!)}` : 'Chưa xác nhận kiểm kê'}
-                                        </p>
-                                        <p className="text-[11px] text-text-dim tabular-nums">
+                                        {/* Chưa xác nhận lần nào: chỉ 1 dòng tiến độ (cùng kiểu dải Tồn kho); có số mới sau xác nhận thì thêm dòng cảnh báo. */}
+                                        {changedSince && (
+                                            <p className="text-[12px] font-bold text-warning">Có số mới sau lần xác nhận {timeStringVN(confirmedAt!)}</p>
+                                        )}
+                                        <p className={`tabular-nums ${changedSince ? 'text-[11px] text-text-dim' : 'text-[12px] font-bold text-text'}`}>
                                             {inventory.isDirty ? 'Đang có thay đổi chưa lưu' : allCounted ? 'Đã đếm đủ — bấm để xác nhận' : `Đã đếm ${countedN}/${inventory.ingredientsList.length} nguyên liệu`}
                                         </p>
                                     </div>

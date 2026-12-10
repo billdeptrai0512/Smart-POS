@@ -67,7 +67,7 @@ export default function DiscountProgramsPage() {
     }
 
     return (
-        <div className="flex flex-col h-full bg-bg">
+        <div className="flex flex-col h-full max-w-lg mx-auto bg-bg relative">
             <Toast toast={toast} />
 
             <IngredientDetailHeader

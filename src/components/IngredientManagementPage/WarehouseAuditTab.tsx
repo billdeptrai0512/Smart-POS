@@ -70,7 +70,7 @@ export default function WarehouseAuditTab({ addressId, ingredients, stockByIngre
 
     const pending = Object.entries(count.items).filter(([, i]) => !i.applied && filled(i.value))
     const confirmed = !!count.confirmedAt && pending.length === 0
-    const countedCount = Object.values(count.items).filter(i => filled(i.value)).length
+    const countedCount = ingredients.filter(ing => filled(count.items[ing]?.value)).length
 
     const confirmCount = () => withSaving('Xác nhận kiểm kho', async () => {
         // Số kho mới nhất chỉ để Nhật ký vẽ đúng "Tồn X → Y".
@@ -104,31 +104,6 @@ export default function WarehouseAuditTab({ addressId, ingredients, stockByIngre
 
     return (
         <div className={`bg-surface rounded-[20px] border shadow-sm ${border}`}>
-            <div className={`px-3 py-2.5 border-b rounded-t-[19px] ${border} ${confirmed ? 'bg-success/10' : 'bg-primary/10'}`}>
-                {confirmed ? (
-                    <p className="flex items-center gap-1.5 text-[12px] font-bold text-success">
-                        <Check size={14} /> Đã xác nhận kiểm kê lúc {timeStringVN(new Date(count.confirmedAt!))}
-                    </p>
-                ) : (
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="text-[12px] font-bold text-text">Đã đếm {countedCount} loại</span>
-                        <button
-                            type="button"
-                            disabled={saving || pending.length === 0}
-                            onClick={confirmCount}
-                            className="shrink-0 rounded-[10px] px-3 py-2 text-[12px] font-bold disabled:opacity-40 bg-primary text-bg"
-                        >
-                            {saving ? 'Đang lưu...' : count.confirmedAt ? 'Cập nhật' : 'Xác nhận'}
-                        </button>
-                    </div>
-                )}
-                {count.date !== dateStringVN() && pending.length > 0 && (
-                    <p className="mt-1.5 flex items-center justify-between gap-2 text-[11px] font-bold text-warning">
-                        Số đếm từ ngày {count.date.split('-').reverse().join('/')}, chưa xác nhận.
-                        <button type="button" disabled={saving} onClick={() => update(() => ({ date: dateStringVN(), items: {} }))} className="shrink-0 underline">Đếm lại</button>
-                    </p>
-                )}
-            </div>
             {sections.map(sec => {
                 const done = sec.items.filter(i => filled(count.items[i]?.value)).length
                 const open = toggled[sec.id] ?? sec.id === defaultOpenId
@@ -164,6 +139,32 @@ export default function WarehouseAuditTab({ addressId, ingredients, stockByIngre
                     </CollapsibleCard>
                 )
             })}
+            {/* -mt-px: vạch màu trạng thái đè lên border-b của nhóm cuối (nhóm đó không còn là last-child). */}
+            <div className={`relative -mt-px px-3 py-2.5 border-t rounded-b-[19px] ${border} ${confirmed ? 'bg-success/10' : 'bg-primary/10'}`}>
+                {confirmed ? (
+                    <p className="flex items-center gap-1.5 text-[12px] font-bold text-success">
+                        <Check size={14} /> Đã xác nhận kiểm kê lúc {timeStringVN(new Date(count.confirmedAt!))}
+                    </p>
+                ) : (
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12px] font-bold text-text tabular-nums">Đã đếm {countedCount}/{ingredients.length} nguyên liệu</span>
+                        <button
+                            type="button"
+                            disabled={saving || pending.length === 0}
+                            onClick={confirmCount}
+                            className="shrink-0 rounded-[10px] px-3 py-2 text-[12px] font-bold disabled:opacity-40 bg-primary text-bg"
+                        >
+                            {saving ? 'Đang lưu...' : count.confirmedAt ? 'Cập nhật' : 'Xác nhận'}
+                        </button>
+                    </div>
+                )}
+                {count.date !== dateStringVN() && pending.length > 0 && (
+                    <p className="mt-1.5 flex items-center justify-between gap-2 text-[11px] font-bold text-warning">
+                        Số đếm từ ngày {count.date.split('-').reverse().join('/')}, chưa xác nhận.
+                        <button type="button" disabled={saving} onClick={() => update(() => ({ date: dateStringVN(), items: {} }))} className="shrink-0 underline">Đếm lại</button>
+                    </p>
+                )}
+            </div>
         </div>
     )
 }

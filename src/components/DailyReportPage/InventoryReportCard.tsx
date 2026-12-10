@@ -338,9 +338,8 @@ export default function InventoryReportCard({
     if (sections) {
         return (
             <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_460px] lg:items-start lg:gap-4">
-                {/* Một thẻ bọc: dải trạng thái kiểm kê ở đầu (cùng màu viền) + các nhóm ngăn bằng vạch. */}
+                {/* Một thẻ bọc: dải trạng thái kiểm kê ở cuối (cùng màu viền) + các nhóm ngăn bằng vạch. */}
                 <div className={`bg-surface rounded-[20px] border shadow-sm min-w-0 ${beforeTotal ? tone.border : 'border-border/60'}`}>
-                {beforeTotal && <div className={`px-3 py-2.5 border-b rounded-t-[19px] ${tone.border} ${tone.bg}`}>{beforeTotal}</div>}
                 {sections.map(sec => {
                     const done = sec.items.filter(i => { const v = inventoryInputs[i.ingredient]; return v !== undefined && v !== '' }).length
                     const secOpen = toggled[sec.id] ?? sec.id === defaultOpenId
@@ -358,6 +357,8 @@ export default function InventoryReportCard({
                         </CollapsibleCard>
                     )
                 })}
+                {/* -mt-px: vạch màu trạng thái đè lên border-b của nhóm cuối (nhóm đó không còn là last-child). */}
+                {beforeTotal && <div className={`relative -mt-px px-3 py-2.5 border-t rounded-b-[19px] ${tone.border} ${tone.bg}`}>{beforeTotal}</div>}
                 </div>
                 {/* Laptop+: cột phải dính đầu khung cuộn — Tổng hao hụt luôn thấy khi đếm. */}
                 {(totalRow || afterTotal) && (
