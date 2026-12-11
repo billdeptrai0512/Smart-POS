@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { ShieldCheck } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { errorMessage } from '../../utils/errorMessage'
 import { isStrongPassword } from '../../utils/password'
@@ -42,7 +43,7 @@ export default function SaveAccountModal({ onClose }: { onClose: () => void }) {
 
     return createPortal(
         <Dialog onClose={() => !loading && onClose()} zIndexClass="z-[200]" panelClassName={MODAL_PANEL}>
-            <ModalHeader title="Lưu tài khoản" subtitle="Giữ nguyên quán và dữ liệu, đăng nhập được trên máy khác" onClose={onClose} hideClose={loading} />
+            <ModalHeader icon={ShieldCheck} title="Lưu tài khoản" subtitle="Giữ quán, đăng nhập được trên máy khác" onClose={onClose} hideClose={loading} />
             <form onSubmit={handleSubmit} onChange={() => error?.field && setError({ msg: error.msg })} className="overflow-y-auto p-5 space-y-4">
                 <ErrorBanner message={error?.msg} />
                 <FloatingLabelInput
