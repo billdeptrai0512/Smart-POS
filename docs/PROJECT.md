@@ -57,9 +57,16 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 - [x] Việc cần làm theo địa chỉ, tab Nhân sự, soft-delete địa chỉ, backup & restore
 
 ### Onboarding & gói cước
-- [x] Khách dùng thử không cần đăng ký: demo "một ngày của quán" có dải guide + chuông dẫn từng bước, kết thúc bằng Tạo quán
-- [x] Đăng ký hỏi tên quán; gói 88.888đ/tháng/địa chỉ, dùng thử 3 ngày, thanh toán chuyển khoản tự xác nhận (SePay webhook), hoàn tiền 7 ngày đầu
+- [x] Màn đăng nhập: Đăng nhập · **Đăng ký** → nhập tên quán → **Tạo quán**: tạo ngay quán thật bằng tài khoản ẩn danh Supabase (anonymous sign-ins), chi nhánh + menu mẫu, vào thẳng trang Nguyên liệu (`AuthContext.startShop`)
+- [x] Chi nhánh đầu tiên của mỗi chủ tự có **dùng thử 3 ngày** (trigger `grant_trial_on_first_address`, 20261209); chi nhánh sau theo luật gói thường
+- [x] **Lưu tài khoản** sau: dòng đầu chuông "Việc cần làm" (+1 số chuông) → /signup ở chế độ Lưu tài khoản (tài khoản, mật khẩu, email), giữ nguyên quán (`saveAccount`, RPC `set_my_username`). Chưa lưu thì Đăng xuất dẫn sang đây; "Đăng xuất không lưu" (bấm 2 lần) xoá mềm chi nhánh rồi đăng xuất
+- [x] Demo "một ngày của quán" (khách dùng thử localStorage, 6 bước) **tạm ẩn**, code còn nguyên
+- [x] Gói 88.888đ/tháng/địa chỉ, thanh toán chuyển khoản tự xác nhận (SePay webhook), hoàn tiền 7 ngày đầu
 - [x] PWA (cập nhật có tiến độ tải) + app Android/iOS qua Capacitor; SEO cơ bản (robots, sitemap, JSON-LD)
+- [ ] Checklist thiết lập quán 4 việc: Nguyên liệu (đơn vị, giá) → tạo NVL → gắn vào món → nhập tồn thực tế
+- [ ] Phễu /admin/dashboard theo luồng mới (luồng cũ không còn đếm khách dùng thử); cập nhật `docs/ONBOARDING.md`
+- [ ] Dọn quán không hoạt động: không tài khoản sau 7 ngày, có tài khoản sau 90 ngày (chưa chốt "không hoạt động" tính theo gì, có báo trước không)
+- [ ] CAPTCHA cho anonymous sign-ins (chống tạo quán rác)
 
 ### Admin (nội bộ, chỉ role admin)
 - [x] Phễu khách mới (8 nhóm, theo có/chưa kiểm kê, ngưng trước/sau trả phí), cấp dùng thử 3 ngày
@@ -105,7 +112,7 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 ### Đã xong từ roadmap cũ
 - [x] Cải thiện /addresses: KPI trên card địa điểm
 - [x] Cổng thanh toán tự động + Admin dashboard
-- [x] Onboarding tự động (demo có hướng dẫn)
+- [x] Onboarding tự động (demo có hướng dẫn) → 2026-12: thay bằng Đăng ký tạo quán thật ngay
 
 ---
 
@@ -116,4 +123,4 @@ Chi tiết: `docs/MONETIZATION.md`.
 
 ---
 
-*Cập nhật lần cuối: 2026-12-02*
+*Cập nhật lần cuối: 2026-12-11*
