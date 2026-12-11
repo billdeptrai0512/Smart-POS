@@ -27,7 +27,7 @@ const suggestEmailFix = (value: string) => {
 }
 
 export default function SignUpPage() {
-    const { signUp, isGuest, isAnonymous, saveAccount } = useAuth()
+    const { signUp, isGuest, isAnonymous, saveAccount, signOut } = useAuth()
     // Quán tạo bằng Đăng ký → Tạo quán (tài khoản ẩn danh): trang này thành "Lưu tài khoản" — không hỏi tên quán,
     // không tạo tài khoản mới, gắn tài khoản + mật khẩu vào đúng quán đang dùng (AuthContext.saveAccount).
     const saving = isAnonymous
@@ -46,6 +46,13 @@ export default function SignUpPage() {
     // field: ô gây lỗi → viền đỏ (aria-invalid); gõ bất kỳ ô nào thì bỏ viền, giữ câu báo (onChange của form).
     const [error, setError] = useState<{ msg: string; field?: string } | null>(null)
     const [loading, setLoading] = useState(false)
+    // Quán chưa lưu tài khoản: đăng xuất = mất quán vĩnh viễn → bấm 2 lần (lần đầu đổi chữ thành cảnh báo).
+    const [confirmDiscard, setConfirmDiscard] = useState(false)
+    async function discardAndSignOut() {
+        if (!confirmDiscard) return setConfirmDiscard(true)
+        await signOut()
+        navigate('/login', { replace: true })
+    }
     const emailFix = suggestEmailFix(email)
     useEffect(trackSignupPageVisit, [])
 
@@ -176,6 +183,10 @@ export default function SignUpPage() {
                     {saving && !loading && (
                         <p className="text-center text-text-secondary text-xs mt-2">
                             <button type="button" onClick={goBack} className="text-primary font-bold hover:underline">Để sau</button>
+                            <span className="mx-2">·</span>
+                            <button type="button" onClick={discardAndSignOut} className={`hover:underline ${confirmDiscard ? 'text-danger font-bold' : ''}`}>
+                                {confirmDiscard ? 'Bấm lần nữa: bỏ quán này và đăng xuất' : 'Đăng xuất không lưu'}
+                            </button>
                         </p>
                     )}
                     {!isGuest && !saving && !loading && (
