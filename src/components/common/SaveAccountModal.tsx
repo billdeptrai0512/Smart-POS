@@ -73,7 +73,7 @@ export default function SaveAccountModal({ onClose }: { onClose: () => void }) {
                     disabled={loading}
                     className="w-full py-3 rounded-[14px] bg-primary text-black/80 uppercase font-bold text-sm hover:bg-primary/90 active:bg-primary/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                    {loading ? 'Đang lưu...' : 'Lưu'}
+                    {loading ? 'Đang tạo...' : 'Tạo'}
                 </button>
             </form>
         </Dialog>,
