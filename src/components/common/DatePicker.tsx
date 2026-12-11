@@ -23,6 +23,7 @@ interface Props {
     align?: 'center' | 'start' | 'end'
     anchor?: 'self' | 'parent'
     className?: string // thêm vào wrapper (vd 'w-full' để trigger giãn hết hàng)
+    extra?: ReactNode // nội dung thêm giữa lưới ngày và hàng Chọn nhanh (vd bộ lọc của trang Nhật ký)
 }
 
 const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
@@ -63,6 +64,7 @@ export default function DatePicker({
     align = 'center',
     anchor = 'self',
     className = '',
+    extra,
 }: Props) {
     const [open, setOpen] = useState(false)
     // value là string (single) hoặc {startISO,endISO} (range) — tách ra 2 biến để khỏi phải thu hẹp kiểu ở từng chỗ dùng.
@@ -231,6 +233,8 @@ export default function DatePicker({
                             </div>
                         </>
                     )}
+
+                    {extra}
 
                     {/* Presets — full-width grid so chips fill the popover evenly */}
                     {presetList.length > 0 && (

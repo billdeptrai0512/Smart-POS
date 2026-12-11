@@ -2,7 +2,7 @@
 // Nguồn: src/utils/reportStats.ts
 
 import { describe, it, expect } from 'vitest'
-import { splitExpenses, aggregateOrderStats, computeCashFlowTotals, dedupeShiftClosingsByDay } from '../../src/utils/reportStats'
+import { splitExpenses, aggregateOrderStats, buildHourlyLineChart, inTimeWindow, computeCashFlowTotals, dedupeShiftClosingsByDay } from '../../src/utils/reportStats'
 
 describe('splitExpenses (thực chi model)', () => {
     it('sums non-refill expenses into dailyExpense', () => {
@@ -220,6 +220,16 @@ describe('aggregateOrderStats discount', () => {
         expect(totalRevenue).toBe(16000)
         expect(totalDiscount).toBe(2000)
     })
+
+    it('số ly theo giờ bỏ món count_as_cup=false (khớp Tổng cộng)', () => {
+        const productMap = new Map([['cf', { name: 'Cà phê' }], ['bh', { name: 'Bánh', count_as_cup: false }]])
+        const orders = [{ total: 30000, created_at: '2026-05-31T07:15:00', order_items: [
+            { product_id: 'cf', quantity: 2 }, { product_id: 'bh', quantity: 3 },
+        ] }]
+        const [bucket] = buildHourlyLineChart(aggregateOrderStats({ orders, ...base, productMap }))
+        expect(bucket.cups).toBe(2)
+        expect(bucket.items.reduce((s, i) => s + i.qty, 0)).toBe(5) // tooltip vẫn liệt kê đủ món
+    })
 })
 
 describe('dedupeShiftClosingsByDay (1 phiếu mới nhất/ngày VN)', () => {
@@ -260,5 +270,22 @@ describe('dedupeShiftClosingsByDay (1 phiếu mới nhất/ngày VN)', () => {
         const out = dedupeShiftClosingsByDay(closings)
         expect(out).toHaveLength(1)
         expect(out[0].id).toBe('q')
+    })
+})
+
+describe('inTimeWindow (lọc khung giờ trong ngày)', () => {
+    const at = (hm: string) => `2026-12-01T${hm}:00`
+    it('khung thường: gồm mốc đầu, không gồm mốc cuối', () => {
+        expect(inTimeWindow(at('06:00'), '06:00', '11:00')).toBe(true)
+        expect(inTimeWindow(at('10:59'), '06:00', '11:00')).toBe(true)
+        expect(inTimeWindow(at('11:00'), '06:00', '11:00')).toBe(false)
+    })
+    it('khung qua đêm', () => {
+        expect(inTimeWindow(at('23:30'), '22:00', '02:00')).toBe(true)
+        expect(inTimeWindow(at('01:00'), '22:00', '02:00')).toBe(true)
+        expect(inTimeWindow(at('12:00'), '22:00', '02:00')).toBe(false)
+    })
+    it('2 mốc bằng nhau = không lọc', () => {
+        expect(inTimeWindow(at('12:00'), '08:00', '08:00')).toBe(true)
     })
 })

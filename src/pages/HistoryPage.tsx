@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Fab from '../components/common/Fab'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { calculateItemCost, parseVNDInput, formatVNDInput } from '../utils'
-import { aggregateOrderStats, buildExtraMaps, buildHourlyLineChart } from '../utils/reportStats'
+import { aggregateOrderStats, buildExtraMaps, buildHourlyLineChart, inTimeWindow } from '../utils/reportStats'
 import { getPendingOrders, removePendingOrder } from '../hooks/useOfflineSync'
 import { dateStringVN, isSameDayVN } from '../utils/dateVN'
 import { calcRangeWithLabel } from '../utils/rangeCalc'
@@ -21,6 +21,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { readOnboardingState, writeOnboardingState } from '../utils/onboardingStorage'
 import { useOnboardingProgress } from '../hooks/useOnboardingProgress'
 import HistoryHeader from '../components/HistoryPage/HistoryHeader'
+import TimeRangeSelect from '../components/HistoryPage/TimeRangeSelect'
 import OrdersList from '../components/HistoryPage/OrdersList'
 import OnboardingGuide from '../components/common/onboarding/OnboardingGuide'
 import GuideTapRow from '../components/common/onboarding/GuideTapRow'
@@ -223,7 +224,17 @@ export default function HistoryPage() {
         return calculateItemCost(productId, (extras || []) as CartExtra[], recipes, extraIngredients, ingredientCosts)
     }, [recipes, extraIngredients, ingredientCosts])
 
-    const baseOrders = isTodayScope ? (todayOrders || []) : rangeOrders
+    // Bộ lọc khung giờ trong ngày, nằm trong popover lịch (tab Bán hàng).
+    // ponytail: state thường, đổi trang là mất; đưa lên URL nếu cần chia sẻ/giữ lại.
+    // 00:00–24:00 = cả ngày = không lọc.
+    const [timeFrom, setTimeFrom] = useState('00:00')
+    const [timeTo, setTimeTo] = useState('24:00')
+    const timeFiltered = timeFrom !== '00:00' || timeTo !== '24:00'
+    // ponytail: chỉ lọc đơn đã lên server; đơn offline chờ đồng bộ vẫn hiện để không bị quên.
+    const baseOrders = useMemo(() => {
+        const orders = isTodayScope ? (todayOrders || []) : rangeOrders
+        return timeFiltered ? orders.filter(o => inTimeWindow(o.created_at, timeFrom, timeTo)) : orders
+    }, [isTodayScope, todayOrders, rangeOrders, timeFiltered, timeFrom, timeTo])
     const productCountMap = useMemo(() => new Map((products || []).map(p => [p.id, p.count_as_cup !== false])), [products])
     // Nhiều ngày: cùng biểu đồ cột của SalesCard nhưng mỗi cột là 1 THỨ (T2..CN) gộp cả kỳ, thay cho cột giờ.
     const weekdayChartData = useMemo(() => {
@@ -397,6 +408,14 @@ export default function HistoryPage() {
                 onShiftRange={shiftRange}
                 canShiftRangeForward={canShiftRangeForward}
                 onPresetSelect={applyPreset}
+                labelPrefix={activeTab === 'sales' && timeFiltered ? `${timeFrom} – ${timeTo} | ` : ''}
+                pickerExtra={activeTab === 'sales' && (
+                    // Thứ tự trong lịch: ngày → khung giờ → Chọn nhanh; tiêu đề divider cùng kiểu "Chọn nhanh" (DatePicker).
+                    <div className="flex flex-col gap-2 mt-3 text-[11px] font-bold">
+                        <PickerDivider label="Chọn thời gian" />
+                        <TimeRangeSelect from={timeFrom} to={timeTo} onChange={(f, t) => { setTimeFrom(f); setTimeTo(t) }} />
+                    </div>
+                )}
             />
 
             {activeTab === 'sales' && (
@@ -475,6 +494,17 @@ export default function HistoryPage() {
 
             {/* Toast tự có z-[300] — trên modal/sheet (z-[100]) nên nút Hoàn tác vẫn bấm được. */}
             <Toast toast={toast} />
+        </div>
+    )
+}
+
+// Divider có chữ, cùng kiểu "Chọn nhanh" trong DatePicker.
+function PickerDivider({ label }: { label: string }) {
+    return (
+        <div className="flex items-center gap-2">
+            <div className="flex-1 h-[1px] bg-border/60" />
+            <span className="text-[9px] font-black text-text-dim uppercase tracking-widest">{label}</span>
+            <div className="flex-1 h-[1px] bg-border/60" />
         </div>
     )
 }
