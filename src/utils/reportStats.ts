@@ -165,6 +165,7 @@ export function aggregateOrderStats({
     const productStats: Record<string, { qty: number; revenue: number; cost: number; variants: Record<string, number> }> = {}
     const soldProducts = new Set<string>()
     const hourlyRevenue: Record<number, number> = {}, hourlyOrders: Record<number, Record<string, number>> = {}
+    const hourlyCups: Record<number, number> = {} // chỉ món tính ly (count_as_cup), khớp Tổng cộng
     const activeHours = new Set<number>()
 
     for (const o of orders || []) {
@@ -205,6 +206,7 @@ export function aggregateOrderStats({
                 const name = prodDef?.name || i.name || i.products?.name || '?'
                 if (!hourlyOrders[hour]) hourlyOrders[hour] = {}
                 hourlyOrders[hour][name] = (hourlyOrders[hour][name] || 0) + qty
+                if (prodDef?.count_as_cup !== false) hourlyCups[hour] = (hourlyCups[hour] || 0) + qty
             }
 
             const basePrice = prodDef?.price || 0
@@ -228,19 +230,27 @@ export function aggregateOrderStats({
         }
     }
 
-    return { totalRevenue, totalDiscount, totalCOGS, productStats, soldProducts, hourlyRevenue, hourlyOrders, activeHours }
+    return { totalRevenue, totalDiscount, totalCOGS, productStats, soldProducts, hourlyRevenue, hourlyOrders, hourlyCups, activeHours }
 }
 
 // Builds the hourly bar-chart series from aggregator output. Daily-only.
-export function buildHourlyLineChart({ activeHours, hourlyRevenue, hourlyOrders }: { activeHours: Set<number>; hourlyRevenue: Record<number, number>; hourlyOrders: Record<number, Record<string, number>> }) {
+/** Giờ tạo đơn (giờ máy, như biểu đồ giờ) có nằm trong khung "HH:MM"–"HH:MM" không. Đến < từ = khung qua đêm. 2 mốc bằng nhau = không lọc. */
+export function inTimeWindow(createdAt: string, from: string, to: string) {
+    if (from === to) return true
+    const d = new Date(createdAt), m = d.getHours() * 60 + d.getMinutes()
+    const [f, t] = [from, to].map(s => { const [h, mm] = s.split(':').map(Number); return h * 60 + mm })
+    return f <= t ? m >= f && m < t : m >= f || m < t
+}
+
+export function buildHourlyLineChart({ activeHours, hourlyRevenue, hourlyOrders, hourlyCups }: { activeHours: Set<number>; hourlyRevenue: Record<number, number>; hourlyOrders: Record<number, Record<string, number>>; hourlyCups: Record<number, number> }) {
     if (activeHours.size === 0) return []
     const minH = Math.min(...activeHours), maxH = Math.max(...activeHours)
-    const out: { hour: string; hourRevenue: number; items: { name: string; qty: number }[] }[] = []
+    const out: { hour: string; hourRevenue: number; items: { name: string; qty: number }[]; cups: number }[] = []
     for (let h = minH; h <= maxH; h++) {
         const items = Object.entries(hourlyOrders[h] || {})
             .map(([name, qty]) => ({ name, qty }))
             .sort((a, b) => b.qty - a.qty)
-        out.push({ hour: `${h}h`, hourRevenue: hourlyRevenue[h] || 0, items })
+        out.push({ hour: `${h}h`, hourRevenue: hourlyRevenue[h] || 0, items, cups: hourlyCups[h] || 0 })
     }
     return out
 }

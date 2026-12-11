@@ -114,7 +114,7 @@ export default function BranchGrid({
                             type="button"
                             onClick={onCreate}
                             aria-label="Tạo địa chỉ"
-                            className="absolute right-0.5 top-0.5 bottom-0.5 w-11 flex items-center justify-center rounded-[8px] bg-primary text-bg active:scale-95 transition-all"
+                            className="absolute right-0 top-0 bottom-0 w-11 flex items-center justify-center rounded-r-[12px] bg-primary text-bg active:scale-95 transition-all"
                         >
                             <Plus size={22} />
                         </button>

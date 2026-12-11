@@ -11,6 +11,7 @@ import { EXPENSE_GROUPS, groupMeta, labelsInGroup } from '../../constants/expens
 import { BottomSheet, SheetHeader } from '../common/ModalShell'
 import SegmentedControl from '../common/SegmentedControl'
 import { useClickOutside } from '../../hooks/useClickOutside'
+import { keepInViewport } from '../../utils/keepInViewport'
 
 // Create flow: pick label → name → amount → (date) → submit. Payment defaults to
 // cash on insert; user toggles it on the expense card (ExpensePanel) after the row
@@ -322,7 +323,7 @@ function SelectRow({ valueLabel, valueDot, placeholder = 'Chọn…', disabled, 
                 <ChevronDown size={16} className={`text-text-secondary shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
             </button>
             {open && (
-                <div className={`absolute top-full ${alignRight ? 'right-0' : 'left-0'} min-w-full w-max max-w-[calc(100vw-3rem)] mt-1.5 z-10 bg-surface border border-border/60 rounded-[12px] shadow-xl p-2 flex flex-col gap-1 max-h-[50vh] overflow-y-auto hide-scrollbar`}>
+                <div ref={keepInViewport} className={`absolute top-full ${alignRight ? 'right-0' : 'left-0'} min-w-full w-max max-w-[calc(100vw-3rem)] mt-1.5 z-10 bg-surface border border-border/60 rounded-[12px] shadow-xl p-2 flex flex-col gap-1 max-h-[50vh] overflow-y-auto hide-scrollbar`}>
                     {children}
                 </div>
             )}

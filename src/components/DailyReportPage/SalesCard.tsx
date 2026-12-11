@@ -44,16 +44,34 @@ function SalesCard({
     }
     const [expandedId, setExpandedId] = useState<string | null>(null)
     const [showAllProducts, setShowAllProducts] = useState(false)
-    // Tap a column to pin its tooltip; tap it again (or anywhere else) to close.
-    const [activeIdx, setActiveIdx] = useState<number | null>(null)
+    // Bấm cột để chọn/bỏ chọn; chọn nhiều cột thì tooltip cộng dồn. Bấm chỗ khác để bỏ hết.
+    // Thứ tự = thứ tự bấm; cột bấm sau cùng là chỗ neo tooltip.
+    const [selected, setSelected] = useState<number[]>([])
     const wrapperRef = useRef<HTMLDivElement>(null)
 
-    useClickOutside(wrapperRef, () => setActiveIdx(null))
+    useClickOutside(wrapperRef, () => setSelected([]))
+    // Đổi dữ liệu (lọc khung giờ, đơn mới) thì chỉ số cột cũ vô nghĩa → bỏ chọn.
+    const [prevData, setPrevData] = useState(lineChartData)
+    if (prevData !== lineChartData) { setPrevData(lineChartData); setSelected([]) }
 
     const peakRevenue = lineChartData.length > 0 ? Math.max(...lineChartData.map(d => d.hourRevenue)) : 0
     const barPct = (d: HourBucket) => (peakRevenue ? (d.hourRevenue / peakRevenue) * 100 : 0)
-    const active = activeIdx != null ? lineChartData[activeIdx] : null
-    const tipPos = (((activeIdx ?? 0) + 0.5) / lineChartData.length) * 100
+    const anchorIdx = selected.length ? selected[selected.length - 1] : null
+    const active = anchorIdx == null ? null : (() => {
+        const picked = [...selected].sort((a, b) => a - b).map(i => lineChartData[i])
+        const items: Record<string, number> = {}
+        for (const d of picked) for (const it of d.items || []) items[it.name] = (items[it.name] || 0) + it.qty
+        return {
+            label: picked.length > 3 ? `${picked.length} khung` : picked.map(d => d.hour).join(' + '),
+            revenue: picked.reduce((sum, d) => sum + d.hourRevenue, 0),
+            cups: picked.reduce((sum, d) => sum + bucketCups(d), 0),
+            items: Object.entries(items).map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty),
+            pct: barPct(lineChartData[anchorIdx]),
+            pos: ((anchorIdx + 0.5) / lineChartData.length) * 100,
+        }
+    })()
+    // Nhiều cột (theo giờ ~17) thì nhãn "x ly" trên đầu cột đè nhau → chỉ giữ ở cột cao nhất & cột đang chọn.
+    const crowded = lineChartData.length > 12
 
     const rankedProducts = Object.entries(productStats || {})
         .filter(([id]) => soldProducts.has(id))
@@ -137,7 +155,7 @@ function SalesCard({
                     <div
                         className="w-full h-[200px] relative flex flex-col pt-5"
                         ref={wrapperRef}
-                        onClick={() => setActiveIdx(null)}
+                        onClick={() => setSelected([])}
                     >
                         <div className="relative flex-1 flex">
                             {[0, 25, 50, 75].map(p => (
@@ -150,14 +168,14 @@ function SalesCard({
                                 <div
                                     className="absolute z-50 w-max min-w-[140px] max-w-[220px]"
                                     onClick={e => e.stopPropagation()} // cuộn/bấm trong tooltip không đóng nó
-                                    style={{ left: `${tipPos}%`, bottom: `calc(${barPct(active)}% + 14px)`, transform: `translateX(-${tipPos}%)` }}
+                                    style={{ left: `${active.pos}%`, bottom: `calc(${active.pct}% + 14px)`, transform: `translateX(-${active.pos}%)` }}
                                 >
                                     <div className="bg-[#1c1917] border border-[#44403c] rounded-[14px] px-3 py-2.5 shadow-xl">
                                         <div className="flex items-center justify-between gap-3 pb-2 mb-2 border-b border-[#44403c]">
-                                            <span className="text-[11px] font-black text-warning uppercase tracking-wider">{active.hour}</span>
-                                            <span className="text-[11px] font-black text-warning">+{formatVND(active.hourRevenue || 0)}</span>
+                                            <span className="text-[11px] font-black text-warning uppercase tracking-wider">{active.label}{active.cups > 0 && ` · ${active.cups} ly`}</span>
+                                            <span className="text-[11px] font-black text-warning">+{formatVND(active.revenue)}</span>
                                         </div>
-                                        {!active.items?.length ? (
+                                        {!active.items.length ? (
                                             <span className="text-[12px] text-[#a8a29e]">Không có đơn</span>
                                         ) : (
                                             <div className="flex flex-col gap-1 max-h-[120px] overflow-y-auto overscroll-contain pr-1">
@@ -173,17 +191,18 @@ function SalesCard({
                             )}
                             {lineChartData.map((d, i) => {
                                 const isPeak = peakRevenue > 0 && d.hourRevenue === peakRevenue
+                                const isSel = selected.includes(i)
                                 return (
                                     <div
                                         key={d.hour}
                                         className="flex-1 flex items-end justify-center cursor-pointer"
-                                        onClick={(e) => { e.stopPropagation(); setActiveIdx(cur => cur === i ? null : i) }}
+                                        onClick={(e) => { e.stopPropagation(); setSelected(cur => cur.includes(i) ? cur.filter(x => x !== i) : [...cur, i]) }}
                                     >
                                         <div
-                                            className={`relative w-[90%] rounded-[4px] ${activeIdx === i || isPeak ? 'bg-[#f59e0b]' : 'bg-[#57534e]'}`}
+                                            className={`relative w-[90%] rounded-[4px] ${isSel || (isPeak && !selected.length) ? 'bg-[#f59e0b]' : 'bg-[#57534e]'}`}
                                             style={{ height: `max(${barPct(d)}%, 1px)` }}
                                         >
-                                            {bucketCups(d) > 0 && (
+                                            {bucketCups(d) > 0 && (!crowded || isPeak || isSel) && (
                                                 <span className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-1 text-[10px] font-black whitespace-nowrap ${isPeak ? 'text-[#f59e0b]' : 'text-[#a8a29e]'}`}>{bucketCups(d)} ly</span>
                                             )}
                                         </div>

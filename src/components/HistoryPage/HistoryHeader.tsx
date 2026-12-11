@@ -27,6 +27,8 @@ interface DateRangePickerProps {
     onShiftRange?: (direction: -1 | 1) => void
     onRangeChange: (range: DateRange) => void
     onPresetSelect?: (preset: PresetRange) => void
+    pickerExtra?: ReactNode // bộ lọc thêm trong popover lịch, giữa lưới ngày và Chọn nhanh
+    labelPrefix?: string // đặt trước nhãn ngày, vd "06:00–11:00 | " để biết đang lọc
 }
 
 interface HistoryHeaderProps extends DateRangePickerProps {
@@ -96,7 +98,7 @@ export function DateRangePicker({
     dayInputValue, customRange, todayISO,
     canGoForwardDay, canGoForward, canShiftRangeForward,
     onPrevDay, onNextDay, onOffsetPrev, onOffsetNext, onShiftRange,
-    onRangeChange, onPresetSelect,
+    onRangeChange, onPresetSelect, pickerExtra, labelPrefix = '',
 }: DateRangePickerProps) {
     const isDay = scope === 'day'
     const isPeriod = scope === 'week' || scope === 'month'
@@ -139,13 +141,14 @@ export function DateRangePicker({
                 onChange={onRangeChange}
                 onPresetSelect={onPresetSelect}
                 activePresetKey={activePresetKey}
+                extra={pickerExtra}
                 trigger={(pickerLabel, toggle) => (
                     <button
                         type="button"
                         onClick={toggle}
                         className="text-[12px] font-bold text-text/80 leading-none tabular-nums underline decoration-dashed decoration-primary/40 underline-offset-4"
                     >
-                        {label ?? pickerLabel}
+                        {labelPrefix}{label ?? pickerLabel}
                     </button>
                 )}
             />

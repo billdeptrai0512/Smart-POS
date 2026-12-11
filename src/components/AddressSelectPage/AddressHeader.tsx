@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Loader2, CircleAlert, Check, X, Bell, MessageCircleQuestion, LogOut, User, LayoutDashboard, ChevronDown } from 'lucide-react'
 import DatePicker, { type DateRange } from '../common/DatePicker'
 import { formatIsoShort } from '../common/datePickerUtils'
-import { addDaysVN, dateFullVN, dateStringVN, rangeDayCount } from '../../utils/dateVN'
+import { addDaysVN, dateStringVN, rangeDayCount } from '../../utils/dateVN'
 import { useLocation } from 'react-router-dom'
 import { NAV_ICON_BTN } from '../../constants/navStyles'
 import { useAuth } from '../../contexts/AuthContext'
@@ -59,19 +59,20 @@ export default function AddressHeader({ isStaff, isGuest, activeTab, setActiveTa
         <header className="shrink-0 pt-3 pb-3 bg-surface border-b border-border/60 shadow-[0_8px_30px_rgba(0,0,0,0.03)] relative z-20">
             {/* Hàng nav (cùng kiểu TopNav của POS): pill tên (→ tài khoản) · chuông · hỗ trợ · admin "Việc cần làm" */}
             <NavRow>
-                {/* Bấm vào tên → modal Tài khoản (email + đăng xuất) */}
-                <button
+                {/* Nút icon người (bên trái, tách khỏi ô tên) + ô tên — cả hai mở modal Tài khoản (email + đăng xuất).
+                    Xanh dương (info) để không trùng cam của chuông và xanh lục của delta. */}
+                <button type="button" aria-label="Tài khoản" onClick={() => setEmailOpen(true)} className={NAV_ICON_BTN}>
+                    <User size={19} className="text-info" />
+                </button>
+                {/* Quản lý: ô giữa là bộ chọn ngày của thẻ tổng; nhân viên/khách: tên. */}
+                {showTabs ? <RangeRow range={range} onChange={onRangeChange} /> : <button
                     type="button"
                     aria-label="Tài khoản"
                     onClick={() => setEmailOpen(true)}
-                    className="flex-1 min-w-0 h-10 pl-1.5 pr-3.5 flex items-center gap-2.5 rounded-[14px] bg-bg border border-border/60 overflow-hidden text-left active:bg-border/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                    className="flex-1 min-w-0 h-10 px-3.5 flex items-center rounded-[14px] bg-bg border border-border/60 overflow-hidden text-left active:bg-border/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                 >
-                    {/* Ô icon người — cùng kiểu ô icon vuông ở header các modal; xanh dương (info) để không trùng cam của chuông và xanh lục của delta. */}
-                    <span className="w-7 h-7 shrink-0 rounded-[10px] bg-info/20 flex items-center justify-center" aria-hidden>
-                        <User size={15} className="text-info" />
-                    </span>
                     <span className="text-[15px] font-black tracking-tight truncate text-text">{profile?.name || '...'}</span>
-                </button>
+                </button>}
                 {showTabs && (
                     <button type="button" aria-label="Việc cần làm" onClick={() => setBellOpen(true)} className={NAV_ICON_BTN}>
                         <Bell size={19} className={pending > 0 ? 'text-primary' : ''} />
@@ -95,7 +96,6 @@ export default function AddressHeader({ isStaff, isGuest, activeTab, setActiveTa
                     {/* Tổng hôm nay — thẻ cùng kiểu "Nhật ký" của POS */}
                     <div className="px-4 lg:px-8 mt-3">
                         <div className="relative bg-bg rounded-[20px] p-3 sm:p-3.5 border border-border/60 shadow-sm flex flex-col gap-1">
-                            <RangeRow range={range} onChange={onRangeChange} />
                             <Stat label="Bán:" value={today && `${today.cups.toLocaleString('vi-VN')} ly`} pct={today && deltaPct(today.cups, today.prevCups)} />
                             <Stat label="Doanh thu:" value={today && formatVND(today.revenue)} pct={today && deltaPct(today.revenue, today.prevRevenue)} />
                             <Stat label="Tổng thực thu:" value={actual != null ? formatVND(actual) : null} pct={actual != null && today ? deltaPct(actual, today.prevActual) : null} />
@@ -260,21 +260,28 @@ function periodName({ startISO, endISO }: DateRange, todayISO: string) {
     return null
 }
 
-// "Ngày 16 → 22 tháng 11" (cùng tháng) / "Ngày 28/10 → 03/11" (khác tháng) / "Ngày 16 tháng 11" (1 ngày).
+// 1 ngày (kể cả hôm nay): "Thứ 6, 11/12/2026" / "Chủ nhật, 06/12/2026".
+function dayLabel(iso: string) {
+    const wd = new Date(`${iso}T00:00:00Z`).getUTCDay()
+    const [y, m, d] = iso.split('-')
+    return `${wd ? `Thứ ${wd + 1}` : 'Chủ nhật'}, ${d}/${m}/${y}`
+}
+
+// "Ngày 16 → 22 tháng 11" (cùng tháng) / "Ngày 28/10 → 03/11" (khác tháng).
 function rangeLabel({ startISO, endISO }: DateRange) {
     const [, sm, sd] = startISO.split('-').map(Number), [, em, ed] = endISO.split('-').map(Number)
-    if (startISO === endISO) return `Ngày ${sd} tháng ${sm}`
     return sm === em ? `Ngày ${sd} → ${ed} tháng ${sm}` : `Ngày ${formatIsoShort(startISO)} → ${formatIsoShort(endISO)}`
 }
 
-// Dòng tiêu đề thẻ tổng: bấm cả dòng (chevron ở mép phải) mở lịch chọn khoảng ngày — cùng DatePicker range của Nhật ký / Dòng tiền.
+// Ô chọn kỳ ở hàng nav (thay ô tên): bấm cả ô (chevron ở mép phải) mở lịch chọn khoảng ngày — cùng DatePicker range của Nhật ký / Dòng tiền.
 // null = hôm nay (dùng số live có sẵn); chọn đúng 1 ngày hôm nay cũng quy về null.
 function RangeRow({ range, onChange }: { range: DateRange | null; onChange: (range: DateRange | null) => void }) {
     const todayISO = dateStringVN()
     const set = (r: DateRange) => onChange(r.startISO === todayISO && r.endISO === todayISO ? null : r)
-    const title = !range ? `Hôm nay, ${dateFullVN()}` : periodName(range, todayISO) ?? rangeLabel(range)
+    const day = range ?? { startISO: todayISO, endISO: todayISO }
+    const title = day.startISO === day.endISO ? dayLabel(day.startISO) : periodName(day, todayISO) ?? rangeLabel(day)
     return (
-        <div className="relative z-30 pb-2 mb-1 border-b border-border/60">
+        <div className="flex-1 min-w-0 relative z-30">
             <DatePicker
                 range
                 className="w-full"
@@ -285,8 +292,8 @@ function RangeRow({ range, onChange }: { range: DateRange | null; onChange: (ran
                 onChange={set}
                 onPresetSelect={p => set({ startISO: p.startISO, endISO: p.endISO > todayISO ? todayISO : p.endISO })} // "Tuần/Tháng này" kết thúc ở tương lai → cắt về hôm nay
                 trigger={(_, toggle) => (
-                    <button type="button" onClick={toggle} className="w-full flex items-center gap-2 cursor-pointer rounded text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-                        <span className="truncate text-sm font-bold uppercase text-text">{title}</span>
+                    <button type="button" onClick={toggle} className="w-full h-10 px-3.5 flex items-center gap-2 cursor-pointer rounded-[14px] bg-bg border border-border/60 text-left active:bg-border/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+                        <span className="truncate text-sm font-bold text-text">{title}</span>
                         <ChevronDown size={16} className="ml-auto shrink-0 text-text-secondary" aria-hidden />
                     </button>
                 )}
