@@ -33,7 +33,7 @@ function carryDateParams(from: string, to: string, search: string) {
 
 // Hàng đầu của POS: ô địa chỉ (đổi tại chỗ) · chuông "Việc cần làm" · menu điều hướng.
 export default function TopNav() {
-    const { isGuest, isManager, isAdmin } = useAuth()
+    const { isGuest, isManager, isAdmin, isAnonymous } = useAuth()
     const { handleLoadHistory } = useHistory()
     const navigate = useNavigate()
     const { pathname, search } = useLocation()
@@ -68,7 +68,8 @@ export default function TopNav() {
     const [restockCount, setRestockCount] = useState(0)
     // Ngoài /pos: số đã tính gần nhất trong hôm nay (sheet này hoặc /addresses ghi cache) — không tải gì thêm.
     const cached = canRestock && addressId ? readStockStats()[restockCacheKey(warehouseRole === 'hub', addressId, selectedAddress?.warehouse_group_id)]?.need ?? 0 : 0
-    const n = onPos ? prepCount : restockSpot ? (restock.bought ? 0 : restockCount) : cached
+    // +1: dòng "Lưu tài khoản" ở đầu sheet chuông (NoticeSheet) khi quán chưa lưu tài khoản.
+    const n = (onPos ? prepCount : restockSpot ? (restock.bought ? 0 : restockCount) : cached) + (isAnonymous ? 1 : 0)
     const prep = useOnboardingProgress('prepProgress', { isGuest, addressId })
     // spot: còn trong bước 1 (tới khi khách bấm ✓ chốt prep.done). Chuông nhấp nháy khi sheet đóng; lớp tối giữ nguyên cả lúc sheet mở.
     // `|| bellOpen`: lấy đủ hàng thì n về 0 nhưng chưa bấm ✓ — lớp tối chưa được tắt.

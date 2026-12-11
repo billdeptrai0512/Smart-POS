@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check } from 'lucide-react'
+import { Check, ChevronRight } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../../contexts/AuthContext'
 import { onboardingHintClass } from '../../utils/onboardingHint'
 import { BottomSheet } from './ModalShell'
 import AnchoredPanel from './AnchoredPanel'
@@ -47,6 +49,7 @@ function SheetSkeleton() {
 // Portal ra body: dải notice nằm TRONG header POS (relative z-20 = stacking context riêng), không portal thì sheet z-[100]
 // bị kẹt ở tầng 20 của header và nút ✕/số lượng (z-20) trên thẻ món đè lên sheet.
 export default function NoticeSheet({ icon, title, count, onClose, children, hintClose = false, fromBottom = false }: Props) {
+    const { isAnonymous } = useAuth()
     const body = (pad: string) => <div className={`min-h-0 overflow-y-auto px-5 pt-1 ${pad}`}>{children}</div>
     if (!fromBottom) {
         return (
@@ -56,6 +59,14 @@ export default function NoticeSheet({ icon, title, count, onClose, children, hin
                     <p className="min-w-0 truncate text-text font-black text-[13px] uppercase tracking-wide">{title}</p>
                     <span className="shrink-0 text-[12px] font-bold text-text-secondary tabular-nums">{count ?? icon}</span>
                 </div>
+                {/* Quán tạo bằng Đăng ký → Tạo quán (tài khoản ẩn danh): việc đầu tiên của mọi chuông là lưu tài khoản,
+                    không thì đổi máy / xoá dữ liệu trình duyệt là mất quán. Lưu xong (isAnonymous tắt) dòng tự biến mất. */}
+                {isAnonymous && (
+                    <Link to="/signup" onClick={onClose} className="shrink-0 flex items-center gap-2 px-5 py-3.5 border-b border-border/60 bg-primary/10 text-left active:bg-primary/20">
+                        <span className="flex-1 min-w-0 text-[12px] font-black uppercase tracking-wider text-text">Lưu tài khoản để không mất quán</span>
+                        <ChevronRight size={16} className="shrink-0 text-primary" />
+                    </Link>
+                )}
                 {body('pb-3')}
                 {hintClose && (
                     <button onClick={onClose} className={`shrink-0 mx-5 mb-3 min-h-[44px] rounded-[12px] bg-bg border border-border/60 text-[13px] font-black uppercase text-text ${onboardingHintClass(true, 'solid')}`}>

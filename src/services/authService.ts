@@ -59,6 +59,41 @@ export async function signUp(username: string, password: string, name: string, e
     return { user: authUser, profile }
 }
 
+// "Tạo quán" ở màn đăng nhập: chủ quán vào ngay bằng tài khoản ẩn danh của Supabase (cần bật
+// Allow anonymous sign-ins), dữ liệu ghi thẳng DB như quán thật. Lưu tài khoản (tài khoản + mật khẩu)
+// sau bằng linkAnonymousAccount — vẫn là auth user đó nên giữ nguyên quán.
+// users.name tạm = tên quán, username để trống tới khi lưu tài khoản.
+export async function signUpAnonymous(shopName: string) {
+    const { data: authData, error: authError } = await supabase.auth.signInAnonymously()
+    if (authError) throw authError
+    const authUser = authData.user
+    if (!authUser) throw new Error('Không tạo được quán')
+    const { data: profile, error: profileError } = await supabase
+        .from('users')
+        .insert({ auth_id: authUser.id, name: shopName.trim(), role: 'manager', manager_id: null })
+        .select()
+        .single()
+    if (profileError) throw profileError
+    return { user: authUser, profile }
+}
+
+// "Lưu tài khoản" cho quán tạo bằng tài khoản ẩn danh (signUpAnonymous): gắn tài khoản + mật khẩu vào
+// CHÍNH auth user đó → giữ nguyên quán. Cần tắt "Confirm email" (email giả @coffee.local không xác nhận được):
+// còn bật thì updateUser chỉ để email ở trạng thái chờ — báo lỗi thay vì báo lưu xong mà không đăng nhập được.
+export async function linkAnonymousAccount(username: string, password: string, email: string) {
+    const authEmail = formatUsernameToEmail(username)
+    const { data, error } = await supabase.auth.updateUser({ email: authEmail, password })
+    if (error) throw error
+    if (!data.user || data.user.is_anonymous || data.user.email !== authEmail) {
+        throw new Error('Chưa lưu được tài khoản, vui lòng thử lại sau')
+    }
+    const { error: nameError } = await supabase.rpc('set_my_username')
+    if (nameError) throw nameError
+    const { error: emailError } = await supabase.rpc('set_my_email', { p_email: email.trim() })
+    if (emailError) throw emailError
+    return data.user
+}
+
 // Create a team member directly via Edge Function
 export async function createTeamMember(name: string, username: string, password: string, role: string) {
     const { data, error } = await supabase.functions.invoke('create-team-member', {
@@ -409,6 +444,14 @@ export async function deleteAddress(id: UUID) {
     const { error } = await supabase.from('addresses').update({ deleted_at: new Date().toISOString() }).eq('id', id)
     if (error) throw error
     return true
+}
+
+// "Bỏ quán" của quán chưa lưu tài khoản (SignUpPage): xoá mềm mọi chi nhánh của chủ trước khi đăng xuất —
+// đăng xuất rồi thì không ai vào lại được, để sống thì admin đếm nhầm là đang dùng thử. Admin vẫn khôi phục được.
+export async function softDeleteOwnAddresses(managerId: UUID) {
+    const { error } = await supabase.from('addresses').update({ deleted_at: new Date().toISOString() })
+        .eq('manager_id', managerId).is('deleted_at', null)
+    if (error) throw error
 }
 
 // Kho tổng dùng chung nhiều địa chỉ — nhóm thuộc về 1 manager (RLS lọc theo manager_id/user_address_access).

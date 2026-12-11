@@ -57,6 +57,8 @@ const INTERNAL_ONLY = [
     'sync_ingredient_group_category',
     'address_config_snapshot',
     'shift_closing_cash_guard',
+    'clone_default_menu',
+    'grant_trial_on_first_address',
 ]
 
 // Hai cách viết REVOKE trong repo này: gọi thẳng theo signature, hoặc vòng DO $$ quét proname

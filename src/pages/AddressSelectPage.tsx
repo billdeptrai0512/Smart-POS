@@ -35,7 +35,7 @@ export default function AddressSelectPage() {
         warehouseGroups, createWarehouseGroup, renameWarehouseGroup, removeWarehouseGroup, setAddressGroup, setGroupHub,
     } = useAddress()
     const { cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, sessionsMap, subscriptionRowsMap, subscriptionLoading, staffList, staffLoading, statsLoading, refreshStaff } = useAddressStats()
-    const { signOut, profile, isStaff, isManager, isAdmin, isGuest } = useAuth()
+    const { signOut, profile, isStaff, isManager, isAdmin, isGuest, isAnonymous } = useAuth()
     const { enabled: monetization, loading: flagLoading } = useMonetizationEnabled()
     const navigate = useNavigate()
 
@@ -230,6 +230,8 @@ export default function AddressSelectPage() {
     }
 
     async function handleSignOut() {
+        // Quán ẩn danh (Đăng ký → Tạo quán): đăng xuất là mất quán vĩnh viễn → đưa sang Lưu tài khoản thay vì đăng xuất.
+        if (isAnonymous) { navigate('/signup'); return }
         await signOut()
         navigate('/login', { replace: true })
     }

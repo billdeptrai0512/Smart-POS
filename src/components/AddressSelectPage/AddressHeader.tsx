@@ -44,7 +44,9 @@ export default function AddressHeader({ isStaff, isGuest, activeTab, setActiveTa
     // ?reopen=<kho> (Back từ trang chi tiết nguyên liệu) → mở lại sheet; AddressNotice tự mở dòng kho đó.
     const { search } = useLocation()
     const [bellOpen, setBellOpen] = useState(() => new URLSearchParams(search).get('reopen') !== null)
-    const [pending, setPending] = useState(0) // AddressNotice báo số kho còn việc (đọc cache ngay, rồi cập nhật nền)
+    const [pendingKho, setPending] = useState(0) // AddressNotice báo số kho còn việc (đọc cache ngay, rồi cập nhật nền)
+    const { isAnonymous } = useAuth()
+    const pending = pendingKho + (isAnonymous ? 1 : 0) // +1: dòng "Lưu tài khoản" đầu sheet (NoticeSheet)
     const email = profile?.email
     const actual = today?.actual ?? null
 
