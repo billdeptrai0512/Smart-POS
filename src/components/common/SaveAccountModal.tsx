@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { errorMessage } from '../../utils/errorMessage'
 import { isStrongPassword } from '../../utils/password'
-import { Dialog, ModalHeader, MODAL_PANEL } from './ModalShell'
+import { Dialog, SheetHeader, FORM_DIALOG_PANEL } from './ModalShell'
 import ErrorBanner from './ErrorBanner'
 import FloatingLabelInput from './FloatingLabelInput'
 import PasswordInput from './PasswordInput'
@@ -41,10 +41,11 @@ export default function SaveAccountModal({ onClose }: { onClose: () => void }) {
     }
 
     return createPortal(
-        <Dialog onClose={() => !loading && onClose()} zIndexClass="z-[200]" panelClassName={MODAL_PANEL}>
-            {/* pl-9 = p-5 của form + px-4 trong ô nhập: tiêu đề thẳng hàng với nhãn các ô bên dưới. */}
-            <ModalHeader title={<span className="uppercase tracking-wide">Tạo tài khoản</span>} onClose={onClose} hideClose={loading} className="pl-9" />
-            <form onSubmit={handleSubmit} onChange={() => error?.field && setError({ msg: error.msg })} className="overflow-y-auto p-5 space-y-4">
+        <Dialog onClose={() => !loading && onClose()} zIndexClass="z-[200]" panelClassName={FORM_DIALOG_PANEL}>
+            {/* Cùng khung popup "Tạo món" (RecipeMenuPage): SheetHeader in hoa + gạch ngang, form ngay trong panel. */}
+            <SheetHeader title="Tạo tài khoản" onClose={onClose} closeDisabled={loading} className="uppercase" />
+            <hr className="-mx-5 border-border/60" />
+            <form onSubmit={handleSubmit} onChange={() => error?.field && setError({ msg: error.msg })} className="space-y-4">
                 <ErrorBanner message={error?.msg} />
                 <FloatingLabelInput
                     id="save-username"
