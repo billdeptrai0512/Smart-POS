@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
-import SaveAccountBar from '../components/common/SaveAccountBar'
 import { useAddress } from '../contexts/AddressContext'
 import { useAddressStats } from '../contexts/AddressStatsContext'
 import { useAuth } from '../contexts/AuthContext'
@@ -260,7 +259,6 @@ export default function AddressSelectPage() {
     return (
         <div className="flex flex-col h-full max-w-lg mx-auto bg-bg relative">
             <Toast toast={toast} />
-            <SaveAccountBar />
             <AddressHeader
                 isStaff={isStaff}
                 isGuest={isGuest}
