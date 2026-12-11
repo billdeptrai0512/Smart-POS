@@ -51,10 +51,12 @@ CREATE TABLE IF NOT EXISTS address_share_codes (
   expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '30 days')
 );
 
--- Prevent duplicate address names per manager (case/space-insensitive).
+-- Prevent duplicate address names per manager (case/space-insensitive), live rows only
+-- (soft-deleted names can be reused — 20261211_addresses_name_unique_live_only.sql).
 -- Backstop for the client-side check; required to defeat concurrent-tab races.
 CREATE UNIQUE INDEX IF NOT EXISTS addresses_manager_name_unique
-  ON addresses (manager_id, lower(regexp_replace(trim(name), '\s+', ' ', 'g')));
+  ON addresses (manager_id, lower(regexp_replace(trim(name), '\s+', ' ', 'g')))
+  WHERE deleted_at IS NULL;
 
 -- Products (menu items) — per-address isolated.
 -- Each address owns its own clone of every product (set via owner_address_id).
