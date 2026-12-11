@@ -4,7 +4,7 @@ import { useCounterCalc } from '../hooks/useCounterCalc'
 import { useOnRestock } from '../hooks/useOnRestock'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Settings2, Search, ClipboardList } from 'lucide-react'
-import { BottomSheet, SheetHeader, SHEET_PANEL } from '../components/common/ModalShell'
+import { Dialog, SheetHeader, FORM_DIALOG_PANEL } from '../components/common/ModalShell'
 import { useProducts } from '../contexts/ProductContext'
 import { useAddress } from '../contexts/AddressContext'
 import { useAuth } from '../contexts/AuthContext'
@@ -335,11 +335,11 @@ export default function IngredientManagementPage() {
         [visibleIngredients, stockByIngredient, ingredientCosts])
     const stockSummary = `${visibleIngredients.length} loại · ${formatVND(Math.round(stockValue))}`
 
-    const handleCreateIngredient = (name: string, unit: string, groupId: string) => withSaving('Tạo nguyên liệu mới', async () => {
+    const handleCreateIngredient = (name: string, unit: string, groupId: string, unitCost: number) => withSaving('Tạo nguyên liệu mới', async () => {
         const key = normalizeIngredientKey(name)
         // Chặn trùng: upsert sẽ ghi đè giá vốn về 0 + tên của nguyên liệu đã có.
         if (key in ingredientCosts) throw new Error(`"${ingredientLabel(key)}" đã có trong kho`)
-        await upsertIngredientCost(key, 0, addressId, unit || 'đv', { displayName: name.replace(/\s+/g, ' ') })
+        await upsertIngredientCost(key, unitCost, addressId, unit || 'đv', { displayName: name.replace(/\s+/g, ' ') })
         // category (báo cáo "Mua bao bì" vs "Mua nguyên liệu") đi theo section của nhóm — trigger DB ép.
         if (groupId) {
             if (!addressId) throw new Error('Cần chọn một địa chỉ cụ thể (không áp dụng cho Mẫu mặc định)')
@@ -426,19 +426,19 @@ export default function IngredientManagementPage() {
                         value={search}
                         onChange={e => setSearch(e.target.value)}
                         aria-label="Tìm nguyên liệu"
-                        className="w-full h-full pl-9 pr-3 rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
+                        className={`w-full h-full pl-9 ${canEdit ? 'pr-12' : 'pr-3'} rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20`}
                     />
-                    </div>
                     {canEdit && (
                         <button
                             onClick={() => navigate('/inventory/restock-summary', { state: location.state })}
                             aria-label="Báo cáo nhập kho"
                             title="Báo cáo nhập kho"
-                            className="shrink-0 w-11 rounded-[12px] flex items-center justify-center bg-info/15 text-info active:scale-95 transition-all hover:bg-info/25"
+                            className="absolute right-0 top-0 bottom-0 w-11 flex items-center justify-center rounded-r-[12px] bg-info/15 text-info active:scale-95 transition-all hover:bg-info/25"
                         >
                             <ClipboardList size={18} />
                         </button>
                     )}
+                    </div>
                     {canManageCatalog && (
                         <button
                             onClick={() => setShowCreateModal(true)}
@@ -521,14 +521,14 @@ export default function IngredientManagementPage() {
             </main>
 
             {showCreateModal && (
-                <BottomSheet
+                <Dialog
                     onClose={() => !saving && setShowCreateModal(false)}
-                    panelClassName={SHEET_PANEL}
+                    panelClassName={FORM_DIALOG_PANEL}
                 >
                         <SheetHeader title="Tạo nguyên liệu mới" onClose={() => setShowCreateModal(false)} closeDisabled={saving} />
                         <hr className="-mx-5 border-border/60" />
                         <CreateIngredientForm groups={ingredientGroups} saving={saving} onManageGroups={canManage ? () => setShowGroupsSheet(true) : undefined} onSubmit={handleCreateIngredient} />
-                </BottomSheet>
+                </Dialog>
             )}
 
             {showGroupsSheet && addressId && (

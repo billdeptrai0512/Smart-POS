@@ -52,10 +52,14 @@ export const SHEET_PANEL = 'w-full max-w-lg bg-surface rounded-t-[24px] border-t
 // Khung chung của menu ⋮ địa chỉ và mọi trang con của nó (đổi tên, máy in…) — cùng 1 khung để
 // chuyển qua lại trông như 1 modal, không nhảy kích thước.
 export const ACTION_PANEL = 'w-full max-w-sm mx-4 my-4 bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden max-h-[calc(100dvh-2rem)] flex flex-col'
+// Popup form tạo (món / nguyên liệu): giữa màn hình, cuộn bên trong khi dài.
+export const FORM_DIALOG_PANEL = 'w-full max-w-lg mx-4 max-h-[90dvh] overflow-y-auto bg-surface rounded-[24px] border border-border/60 shadow-2xl p-5 flex flex-col gap-4'
 export const MODAL_PANEL = 'w-full max-w-md mx-4 max-h-[85dvh] flex flex-col bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden'
 
 // Khuôn nút chip tròn (trạng thái ra món, nút hành động nhỏ trên mỗi đợt/đơn) — dùng ở
 // TableDetailModal + TakeawayListModal.
+// Nút gửi chính của form (Đăng nhập, Tạo…): xám nổi, rê chuột thành cam.
+export const SUBMIT_BTN = 'w-full py-3.5 rounded-[14px] bg-surface-light border border-border-light text-text uppercase font-black text-sm hover:bg-primary hover:text-bg active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_4px_12px_rgba(0,0,0,0.25)]'
 export const CHIP = 'h-[26px] whitespace-nowrap rounded-full border text-[11px] font-black uppercase tracking-wider transition-colors'
 export const CHIP_IDLE = `${CHIP} bg-surface-light border-border/60 text-text-secondary`
 export const ROUND_ICON_BTN = 'shrink-0 w-[26px] h-[26px] rounded-full border bg-surface-light border-border/60 flex items-center justify-center transition-colors'

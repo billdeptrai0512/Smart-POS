@@ -1,9 +1,14 @@
 import { useState } from 'react'
+import { SUBMIT_BTN } from '../common/ModalShell'
 import { Settings2 } from 'lucide-react'
 import MoneyInput from '../common/MoneyInput'
 import Dropdown from '../common/Dropdown'
 import FormField, { FIELD_INPUT } from './FormField'
+import FastIngredientFill, { type CustomIngredient } from '../RecipeIngredientPage/FastIngredientFill'
 import { parseVNDInput, capitalizeWords } from '../../utils'
+
+export interface DraftRecipe { ingredient: string; amount: number; unit: string; custom?: CustomIngredient } // custom: nguyên liệu mới tạo trong modal
+type FillProps = Pick<Parameters<typeof FastIngredientFill>[0], 'dbIngredients' | 'getUnit' | 'categoryOf' | 'groups' | 'groupIdOf' | 'ingredientCosts'>
 
 interface Props {
     saving?: boolean
@@ -12,18 +17,26 @@ interface Props {
     /** Id danh mục chọn sẵn ('' = chưa phân). */
     defaultCategory?: string
     onManageCategories: () => void
-    onSubmit: (name: string, price: string, categoryId: string) => void
+    /** Bộ chọn nguyên liệu: công thức nhập luôn trong modal, chỉ ghi DB khi bấm Tạo. */
+    ingredientProps: FillProps
+    onSubmit: (name: string, price: string, categoryId: string, recipe: DraftRecipe[]) => void
 }
 
-const FIELD_TRIGGER = 'w-full h-11 px-3 rounded-[12px] bg-surface-light border border-border/60 text-text text-[14px]'
+const FIELD_TRIGGER = 'w-full h-11 px-3 rounded-[12px] bg-bg border border-border/60 text-text text-[14px]'
 
 // Tự giữ name/price: modal gỡ mount sau khi tạo xong nên state tự reset; lỗi thì form còn nguyên giá trị.
-export default function CreateProductForm({ saving, categories = [], defaultCategory = '', onManageCategories, onSubmit }: Props) {
+export default function CreateProductForm({ saving, categories = [], defaultCategory = '', onManageCategories, ingredientProps, onSubmit }: Props) {
     const [name, setName] = useState('')
     const [price, setPrice] = useState('')
     const [category, setCategory] = useState(defaultCategory)
+    // ponytail: công thức nháp giữ local, huỷ modal là mất — không tạo món nháp trên DB (tránh món rác lọt vào POS).
+    const [recipe, setRecipe] = useState<DraftRecipe[]>([])
     const canSubmit = name.trim() && parseVNDInput(price) >= 0 && !saving
-    const submit = () => { if (canSubmit) onSubmit(name.trim(), price, category) }
+    const submit = () => { if (canSubmit) onSubmit(name.trim(), price, category, recipe) }
+    const setAmount = (ingredient: string, amount: number, unit: string) =>
+        setRecipe(prev => prev.some(r => r.ingredient === ingredient) ? prev.map(r => r.ingredient === ingredient ? { ...r, amount } : r) : [...prev, { ingredient, amount, unit }])
+    const addCustom = (c: CustomIngredient) =>
+        setRecipe(prev => prev.some(r => r.ingredient === c.key) ? prev : [...prev, { ingredient: c.key, amount: 0, unit: c.unit, custom: c }])
 
     return (
         <div className="flex flex-col gap-3">
@@ -45,6 +58,7 @@ export default function CreateProductForm({ saving, categories = [], defaultCate
                         onChange={setPrice}
                         onKeyDown={e => { if (e.key === 'Enter') submit() }}
                         placeholder="0"
+                        className="!bg-bg"
                     />
                 </FormField>
             </div>
@@ -69,10 +83,25 @@ export default function CreateProductForm({ saving, categories = [], defaultCate
                 />
             </div>
 
+            <div className="flex flex-col gap-1.5">
+                <span className="text-[11px] font-black uppercase tracking-widest text-text-secondary">Nguyên liệu</span>
+                <FastIngredientFill
+                    {...ingredientProps}
+                    entries={recipe}
+                    canEdit
+                    showCost
+                    addFirst
+                    compact
+                    onSetAmount={setAmount}
+                    onRemove={k => setRecipe(prev => prev.filter(r => r.ingredient !== k))}
+                    onAddCustom={addCustom}
+                />
+            </div>
+
             <button
                 onClick={submit}
                 disabled={!canSubmit}
-                className="w-full py-3 rounded-[12px] bg-primary text-bg text-[14px] font-black hover:bg-primary/90 active:bg-primary/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed uppercase"
+                className={SUBMIT_BTN}
             >
                 {saving ? 'Đang...' : 'Tạo'}
             </button>

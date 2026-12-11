@@ -36,11 +36,11 @@ export default function IngredientPicker({ existingIngredients = [], label = 'Th
             <span className="text-[11px] text-text-dim font-bold uppercase">{label}</span>
 
             <label className="flex flex-col gap-1.5">
-                <span className={fieldLabel}>Tên nguyên liệu</span>
+                <span className={fieldLabel}>Tên</span>
                 <input
                     type="text"
                     autoFocus
-                    placeholder="VD: Khô gà"
+                    placeholder="Khô gà"
                     className="h-10 w-full bg-bg border border-border/60 rounded-lg px-3 text-[14px] text-text focus:outline-none focus:border-primary"
                     value={name}
                     onChange={e => setName(e.target.value)}

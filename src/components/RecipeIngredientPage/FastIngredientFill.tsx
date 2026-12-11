@@ -29,6 +29,8 @@ interface Props {
     onAddOpenChange?: (open: boolean) => void
     /** Nút / bảng thêm nguyên liệu nằm TRÊN danh sách (trang chi tiết món) thay vì dưới. */
     addFirst?: boolean
+    /** Gọn: chỉ một ô tìm, gõ mới hiện chip khớp (modal tạo món — kho nhiều nguyên liệu không bung cả bảng). */
+    compact?: boolean
 }
 
 const CATS = [
@@ -44,13 +46,13 @@ export default function FastIngredientFill({
     entries, dbIngredients, getUnit, categoryOf = () => 'main', groups, groupIdOf,
     ingredientCosts, canEdit, showCost = false, allowNegative = false,
     baseAmounts, onSetAmount, onRemove, onAddCustom,
-    addOpen: addOpenProp, onAddOpenChange, addFirst = false,
+    addOpen: addOpenProp, onAddOpenChange, addFirst = false, compact = false,
 }: Props) {
     const [revealed, setRevealed] = useState<Set<string>>(() => new Set()) // chip-tapped, not yet saved
     const [creatingCat, setCreatingCat] = useState<string | null>(null) // 'main' | 'packaging' while typing a new name
     const [query, setQuery] = useState('')
     const [addOpenLocal, setAddOpenLocal] = useState(false) // chip palette hidden until tapped — keeps the screen tidy
-    const addOpen = addOpenProp ?? addOpenLocal
+    const addOpen = compact || (addOpenProp ?? addOpenLocal)
     const setAddOpen = onAddOpenChange ?? setAddOpenLocal
 
     const amountByKey = useMemo(() => {
@@ -66,7 +68,7 @@ export default function FastIngredientFill({
         return [...set]
     }, [entries, revealed])
 
-    const reveal = (k: string) => setRevealed(prev => new Set(prev).add(k))
+    const reveal = (k: string) => { setRevealed(prev => new Set(prev).add(k)); if (compact) setQuery('') }
     const drop = (k: string) => setRevealed(prev => { const n = new Set(prev); n.delete(k); return n })
 
     const available = dbIngredients.filter(k => !rowKeys.includes(k))
@@ -112,7 +114,7 @@ export default function FastIngredientFill({
                 </button>
             )}
 
-            {canEdit && addOpen && available.length > 8 && (
+            {canEdit && addOpen && (compact || available.length > 8) && (
                 <div className="relative">
                     <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-dim pointer-events-none" />
                     <input
@@ -120,17 +122,18 @@ export default function FastIngredientFill({
                         value={query}
                         onChange={e => setQuery(e.target.value)}
                         aria-label="Tìm nguyên liệu"
+                        placeholder={compact ? 'Thêm nguyên liệu / bao bì…' : undefined}
                         className="w-full h-10 pl-9 pr-3 rounded-[12px] bg-bg border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60"
                     />
                 </div>
             )}
 
-            {canEdit && addOpen && CATS.map((cat, i) => (
+            {canEdit && addOpen && (!compact || q) && CATS.filter(c => !compact || itemsOf(c.key).length || CATS.every(x => !itemsOf(x.key).length)).map((cat, i) => (
                 <div key={cat.key} className="rounded-[12px] border border-border/60 bg-surface p-3 space-y-2">
                     <div className="flex items-center gap-2">
                         <span className="text-[12px] font-black uppercase tracking-widest text-text-secondary">{cat.label}</span>
                         <span className="text-[11px] font-bold text-text-dim">{itemsOf(cat.key).length}</span>
-                        {i === 0 && !onAddOpenChange && (
+                        {i === 0 && !onAddOpenChange && !compact && (
                             <button onClick={() => setAddOpen(false)}
                                 className="ml-auto text-[12px] text-text-secondary px-1 py-0.5 font-medium hover:text-text transition-colors">
                                 Thu gọn
@@ -150,16 +153,18 @@ export default function FastIngredientFill({
                             </div>
                         </div>
                     ))}
-                    <div className="flex flex-wrap gap-1.5">
-                        <button onClick={() => setCreatingCat(cat.key)}
-                            className="text-[12px] border border-dashed border-border/70 text-text-secondary px-2.5 py-1.5 rounded-lg font-medium hover:text-primary hover:border-primary/50 transition-colors">
-                            + Tạo mới
-                        </button>
-                    </div>
+                    {creatingCat !== cat.key && (
+                        <div className="flex flex-wrap gap-1.5">
+                            <button onClick={() => setCreatingCat(cat.key)}
+                                className="text-[12px] border border-dashed border-border/70 text-text-secondary px-2.5 py-1.5 rounded-lg font-medium hover:text-primary hover:border-primary/50 transition-colors">
+                                + Tạo mới
+                            </button>
+                        </div>
+                    )}
                     {creatingCat === cat.key && (
                         <IngredientPicker
                             existingIngredients={dbIngredients}
-                            label={`Tạo nguyên liệu mới · ${cat.label}`}
+                            label={cat.key === 'packaging' ? 'Tạo bao bì mới' : 'Tạo nguyên liệu chính mới'}
                             onConfirm={(ingredient) => {
                                 onAddCustom({ ...ingredient, category: cat.key })
                                 setCreatingCat(null)

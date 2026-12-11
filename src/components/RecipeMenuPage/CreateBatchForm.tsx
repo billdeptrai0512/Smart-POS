@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { SUBMIT_BTN } from '../common/ModalShell'
 import FormField, { FIELD_INPUT as FIELD } from './FormField'
 import { capitalizeWords } from '../../utils'
 
@@ -58,7 +59,7 @@ export default function CreateBatchForm({ saving, onSubmit }: Props) {
             <button
                 onClick={() => canSubmit && onSubmit(name.trim(), unit, yieldNum)}
                 disabled={!canSubmit}
-                className="w-full py-3 rounded-[12px] bg-primary text-bg text-[14px] font-black hover:bg-primary/90 active:bg-primary/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed uppercase"
+                className={SUBMIT_BTN}
             >
                 {saving ? 'Đang...' : 'Tạo'}
             </button>

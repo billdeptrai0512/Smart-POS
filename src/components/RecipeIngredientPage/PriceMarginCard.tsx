@@ -46,11 +46,11 @@ export default function PriceMarginCard({
                         inputWidthClassName="w-[88px]"
                     />
                 </div>
-                <div className="flex flex-col gap-0.5 px-3 min-w-0">
+                <div className="flex flex-col items-center gap-0.5 px-3 min-w-0">
                     <span className={LABEL}>Giá vốn</span>
                     <span className={`${VALUE} text-primary`}>{hasRecipe ? formatVND(Math.round(cost)) : '—'}</span>
                 </div>
-                <div className="flex flex-col gap-0.5 pl-3 min-w-0">
+                <div className="flex flex-col items-end gap-0.5 pl-3 min-w-0">
                     <span className={LABEL}>{profitLabel}</span>
                     <span className={`${VALUE} ${profit < 0 ? 'text-danger' : 'text-text'}`}>{hasRecipe ? formatVND(profit) : '—'}</span>
                 </div>

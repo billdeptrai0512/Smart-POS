@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react'
-import { X, Upload, FileSpreadsheet, ChevronRight, ChevronLeft } from 'lucide-react'
+import { X, Upload, FileSpreadsheet, ChevronRight } from 'lucide-react'
 import { Dialog } from '../common/ModalShell'
 import { useProducts } from '../../contexts/ProductContext'
 import { useAddress } from '../../contexts/AddressContext'
@@ -12,7 +12,7 @@ import { downloadCurrentDataExcel } from '../../services/exportService'
 // "+ Tạo công thức" ở RecipeMenuPage thay vì 1 trang riêng. Ô chọn file là việc chính; tải thực đơn
 // hiện tại (dựng trên file mẫu, kèm hướng dẫn) là lối phụ (ẩn khi đã chọn file). Kết quả xem trước (resolveImportPlan, thuần, chưa ghi gì) hiện full-width bên dưới
 // sau khi chọn file, xác nhận mới thật sự ghi (commitImportPlan).
-export default function ExcelImportModal({ onClose, onBack }: { onClose: () => void; onBack: () => void }) {
+export default function ExcelImportModal({ onClose }: { onClose: () => void }) {
     const {
         products, toppings, ingredientCosts, ingredientUnits, ingredientConfigs, ingredientGroups,
         recipes, productToppings, productExtras, extraIngredients, discountPrograms, productDiscounts, refreshProducts,
@@ -124,16 +124,7 @@ export default function ExcelImportModal({ onClose, onBack }: { onClose: () => v
             <Toast toast={toast} />
 
             <div className="shrink-0 flex items-center justify-between px-5 pt-5 pb-3 border-b border-border/60">
-                <div className="flex items-center gap-2">
-                    <button
-                        onClick={() => !committing && onBack()}
-                        aria-label="Trở về Tạo mới"
-                        className="w-8 h-8 -ml-1 flex items-center justify-center rounded-full text-text-secondary hover:text-text transition-all"
-                    >
-                        <ChevronLeft size={20} />
-                    </button>
-                    <span className="text-[16px] font-black text-text">Tạo hàng loạt</span>
-                </div>
+                <span className="text-[16px] font-black text-text">Tạo hàng loạt</span>
                 <button
                     onClick={() => !committing && onClose()}
                     className="w-8 h-8 flex items-center justify-center rounded-full bg-surface-light border border-border/60 text-text-secondary hover:text-text transition-all"

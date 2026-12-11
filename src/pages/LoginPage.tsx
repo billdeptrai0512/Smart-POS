@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { SUBMIT_BTN } from '../components/common/ModalShell'
 import { useAuth } from '../contexts/AuthContext'
 import { useNavigate, Link, Navigate } from 'react-router-dom'
 import ErrorBanner from '../components/common/ErrorBanner'
@@ -117,7 +118,7 @@ export default function LoginPage() {
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full py-3.5 rounded-[14px] bg-surface-light border border-border-light text-text uppercase font-black text-sm hover:bg-primary hover:text-bg active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_4px_12px_rgba(0,0,0,0.25)]"
+                            className={SUBMIT_BTN}
                         >
                             {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
                         </button>

@@ -1,7 +1,10 @@
 import { useState } from 'react'
+import { SUBMIT_BTN } from '../common/ModalShell'
 import { Settings2 } from 'lucide-react'
 import Dropdown from '../common/Dropdown'
+import MoneyInput from '../common/MoneyInput'
 import FormField, { FIELD_INPUT } from '../RecipeMenuPage/FormField'
+import { parseVNDInput } from '../../utils'
 import type { IngredientGroup } from '../../types/domain'
 
 interface Props {
@@ -9,7 +12,7 @@ interface Props {
     saving?: boolean
     /** Có → nút 'Quản lý' cạnh nhãn Phân loại (mở sheet quản lý nhóm). */
     onManageGroups?: () => void
-    onSubmit: (name: string, unit: string, groupId: string) => void
+    onSubmit: (name: string, unit: string, groupId: string, unitCost: number) => void
 }
 
 // groups = null (guest/template, chưa có bảng nhóm) → ẩn ô chọn nhóm.
@@ -18,8 +21,9 @@ export default function CreateIngredientForm({ groups, saving, onManageGroups, o
     const [name, setName] = useState('')
     const [unit, setUnit] = useState('')
     const [groupId, setGroupId] = useState('')
+    const [cost, setCost] = useState('')
     const canSubmit = name.trim() && !saving
-    const submit = () => { if (canSubmit) onSubmit(name.trim(), unit, groupId) }
+    const submit = () => { if (canSubmit) onSubmit(name.trim(), unit, groupId, parseVNDInput(cost)) }
 
     return (
         <div className="flex flex-col gap-3">
@@ -28,23 +32,32 @@ export default function CreateIngredientForm({ groups, saving, onManageGroups, o
                     <input
                         type="text"
                         autoFocus
-                        placeholder="VD: Cà phê hạt"
+                        placeholder="Cà phê hạt"
                         value={name}
                         onChange={e => setName(e.target.value)}
                         className={`w-full ${FIELD_INPUT}`}
                     />
                 </FormField>
-                <FormField label="Đơn vị" className="shrink-0 w-[100px]">
+                <FormField label="Đơn vị" className="shrink-0 w-[100px] text-right">
                     <input
                         type="text"
-                        placeholder="VD: g"
+                        placeholder="g"
                         value={unit}
                         onChange={e => setUnit(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter') submit() }}
-                        className={`w-full ${FIELD_INPUT}`}
+                        className={`w-full text-right ${FIELD_INPUT}`}
                     />
                 </FormField>
             </div>
+            <FormField label={`Giá vốn / ${unit.trim() || 'đơn vị'}`}>
+                <MoneyInput
+                    value={cost}
+                    onChange={setCost}
+                    onKeyDown={e => { if (e.key === 'Enter') submit() }}
+                    placeholder="0"
+                    className="!bg-bg"
+                />
+            </FormField>
             {groups && (groups.length > 0 || onManageGroups) && (
                 <div className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between">
@@ -61,10 +74,9 @@ export default function CreateIngredientForm({ groups, saving, onManageGroups, o
                         triggerLabel={groups.find(g => g.id === groupId)?.name || 'Chưa phân nhóm'}
                         onChange={setGroupId}
                         align="left"
-                        up // sheet sát đáy màn hình: mở xuống sẽ bị cắt mất dòng cuối
                         className="w-full"
                         items={[{ value: '', label: 'Chưa phân nhóm' }, ...groups.map(g => ({ value: g.id, label: g.name }))]}
-                        triggerClassName="w-full h-11 px-3 rounded-[12px] bg-surface-light border border-border/60 text-[14px]"
+                        triggerClassName="w-full h-11 px-3 rounded-[12px] bg-bg border border-border/60 text-[14px]"
                     />
                 </div>
             )}
@@ -72,7 +84,7 @@ export default function CreateIngredientForm({ groups, saving, onManageGroups, o
             <button
                 onClick={submit}
                 disabled={!canSubmit}
-                className="w-full py-3 rounded-[12px] bg-primary text-bg text-[14px] font-black hover:bg-primary/90 active:bg-primary/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed uppercase"
+                className={SUBMIT_BTN}
             >
                 {saving ? 'Đang tạo...' : 'Tạo'}
             </button>

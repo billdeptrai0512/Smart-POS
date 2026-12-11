@@ -1,19 +1,19 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, Fragment, lazy, Suspense, type ReactNode } from 'react'
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
-import { Trash2, GripVertical, Search } from 'lucide-react'
+import { Trash2, GripVertical, Search, FileSpreadsheet } from 'lucide-react'
 import {
     type DragEndEvent,
     DndContext, DragOverlay, MouseSensor, TouchSensor,
     closestCenter, pointerWithin, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection,
 } from '@dnd-kit/core'
-import { BottomSheet, Dialog, SheetHeader, SHEET_PANEL } from '../components/common/ModalShell'
+import { BottomSheet, Dialog, SheetHeader, SHEET_PANEL, FORM_DIALOG_PANEL } from '../components/common/ModalShell'
 import MenuDivider from '../components/common/MenuDivider'
 import Dropdown from '../components/common/Dropdown'
-import { normalizeSearchText, normalizeIngredientKey, sortIngredients, getIngredientUnit } from '../utils/ingredients'
+import { normalizeSearchText, normalizeIngredientKey, sortIngredients, getIngredientUnit, makeCategoryOf, registerNewIngredients } from '../utils/ingredients'
 import { useProducts } from '../contexts/ProductContext'
 import { useAddress } from '../contexts/AddressContext'
 import { useAuth } from '../contexts/AuthContext'
-import { upsertProductPrice, insertProduct, updateProductSortOrder, updateProductName, removeProductFromAddress, upsertIngredientCost, setIngredientsGroup } from '../services/orderService'
+import { upsertProductPrice, insertProduct, updateProductSortOrder, updateProductName, removeProductFromAddress, upsertIngredientCost, setIngredientsGroup, upsertRecipes } from '../services/orderService'
 import { parseVNDInput } from '../utils'
 import { useToast } from '../hooks/useToast'
 import { useSavingAction } from '../hooks/useSavingAction'
@@ -21,7 +21,7 @@ import { useConfirm } from '../contexts/ConfirmContext'
 import Toast from '../components/POSPage/Toast'
 import MenuPageHeader from '../components/common/MenuPageHeader'
 import ProductCard from '../components/RecipeMenuPage/ProductCard'
-import CreateProductForm from '../components/RecipeMenuPage/CreateProductForm'
+import CreateProductForm, { type DraftRecipe } from '../components/RecipeMenuPage/CreateProductForm'
 import CreateBatchForm from '../components/RecipeMenuPage/CreateBatchForm'
 import CreateToppingForm from '../components/RecipeMenuPage/CreateToppingForm'
 import { insertTopping, fetchToppingIngredients, toppingSourcesOf, type ToppingSource } from '../services/toppingService'
@@ -87,7 +87,7 @@ export default function RecipeMenuPage() {
     const navigate = useNavigate()
     const location = useLocation()
     const backTo = location.state?.from || '/history/sales'
-    const { products, batchProducts, toppings, recipes, ingredientCosts, ingredientUnits, ingredientGroups, refreshProducts, loading } = useProducts()
+    const { products, batchProducts, toppings, recipes, ingredientCosts, ingredientUnits, ingredientGroups, ingredientConfigs, refreshProducts, loading } = useProducts()
     const { addressId, selectedAddress } = useAddress()
     const { isManager, isAdmin, isGuest } = useAuth()
     const canEdit = isManager || isAdmin
@@ -180,11 +180,15 @@ export default function RecipeMenuPage() {
 
     const openDetail = (id: string) => { rememberList(); navigate(`/category/recipes/${id}`, { state: location.state }) }
 
-    const handleCreateProduct = (name: string, price: string, categoryId: string) => withSaving('Tạo món mới', async () => {
+    const handleCreateProduct = (name: string, price: string, categoryId: string, recipe: DraftRecipe[]) => withSaving('Tạo món mới', async () => {
         const parsedPrice = parseVNDInput(price)
         const newProd = await insertProduct(name, parsedPrice, addressId)
         if (newProd && addressId) {
             await upsertProductPrice(newProd.id, parsedPrice)
+        }
+        if (newProd && recipe.length) {
+            await registerNewIngredients(recipe.flatMap(r => r.custom ? [r.custom] : []), { existingKeys: new Set(), ingredientCosts, addressId, upsertIngredientCost })
+            await upsertRecipes(recipe.map(r => ({ productId: newProd.id, ingredient: r.ingredient, amount: r.amount, addressId, unit: r.unit })))
         }
         // Món mới luôn vào đầu danh sách (sort_order nhỏ nhất) → chọn danh mục thì dời xuống cuối mục đó.
         const ids = newProd && categoryId ? idsWithProductIn(orderedProducts, newProd.id, categoryId) : null
@@ -196,6 +200,19 @@ export default function RecipeMenuPage() {
 
     // Thành phẩm = 1 dòng products (is_batch) + 1 nguyên liệu cùng tên trong ingredient_costs: nhờ vậy nó tự hiện ở bộ chọn
     // nguyên liệu của công thức món và ở Kiểm kê. Công thức mẻ là các dòng recipes của chính dòng products đó.
+    // Bộ chọn nguyên liệu cho modal tạo món — cùng cấu hình với trang công thức.
+    const ingredientFillProps = useMemo(() => {
+        const groupOf = new Map(ingredientConfigs.map(c => [c.ingredient, c.group_id]))
+        return {
+            dbIngredients: Object.keys(ingredientCosts).sort((a, b) => sortIngredients(a, b, selectedAddress?.ingredient_sort_order)),
+            getUnit: (k: string) => getIngredientUnit(k, ingredientUnits?.[k], ingredientUnits),
+            categoryOf: makeCategoryOf(ingredientConfigs),
+            groups: ingredientGroups,
+            groupIdOf: (k: string) => groupOf.get(k),
+            ingredientCosts,
+        }
+    }, [ingredientCosts, ingredientUnits, ingredientConfigs, ingredientGroups, selectedAddress?.ingredient_sort_order])
+
     const handleCreateBatch = (name: string, unit: string, batchYield: number) => withSaving('Tạo thành phẩm', async () => {
         const key = normalizeIngredientKey(name)
         if (key in ingredientCosts) { showToast(`Đã có nguyên liệu "${name}"`, 'warning'); return }
@@ -394,8 +411,18 @@ export default function RecipeMenuPage() {
                                 value={search}
                                 onChange={e => setSearch(e.target.value)}
                                 aria-label={`Tìm ${KINDS.find(k => k.key === kind)!.label.toLowerCase()}`}
-                                className="w-full h-full pl-9 pr-3 rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20"
+                                className={`w-full h-full pl-9 ${canEdit ? 'pr-12' : 'pr-3'} rounded-[12px] bg-surface border border-border/60 text-text text-[14px] focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/20`}
                             />
+                            {canEdit && (
+                                <button
+                                    onClick={() => setShowImportModal(true)}
+                                    aria-label="Tạo hàng loạt từ Excel"
+                                    title="Tạo hàng loạt từ Excel"
+                                    className="absolute right-0 top-0 bottom-0 w-11 flex items-center justify-center rounded-r-[12px] bg-info/15 text-info active:scale-95 transition-all hover:bg-info/25"
+                                >
+                                    <FileSpreadsheet size={18} />
+                                </button>
+                            )}
                         </div>
                         {canEdit && (
                             <button
@@ -490,14 +517,15 @@ export default function RecipeMenuPage() {
             </main>
 
             {createOpen && (
-                <Dialog onClose={() => !saving && setCreateOpen(false)} panelClassName="w-full max-w-lg mx-4 bg-surface rounded-[24px] border border-border/60 shadow-2xl p-5 flex flex-col gap-4">
+                <Dialog onClose={() => !saving && setCreateOpen(false)} panelClassName={FORM_DIALOG_PANEL}>
                     <SheetHeader
                         title={{ main: 'Tạo món chính', batch: 'Tạo bán thành phẩm', topping: 'Tạo topping' }[kind]}
                         onClose={() => setCreateOpen(false)}
                         closeDisabled={saving}
+                        className="uppercase"
                     />
                     <hr className="-mx-5 border-border/60" />
-                    {kind === 'main' && <CreateProductForm saving={saving} categories={categoryChips.filter(c => c.id !== 'none')} defaultCategory={effectiveFilter === 'all' || effectiveFilter === 'none' ? '' : effectiveFilter} onManageCategories={openManage} onSubmit={handleCreateProduct} />}
+                    {kind === 'main' && <CreateProductForm saving={saving} categories={categoryChips.filter(c => c.id !== 'none')} defaultCategory={effectiveFilter === 'all' || effectiveFilter === 'none' ? '' : effectiveFilter} onManageCategories={openManage} ingredientProps={ingredientFillProps} onSubmit={handleCreateProduct} />}
                     {kind === 'batch' && (
                         <>
                             <p className="text-[13px] text-text-secondary">Làm từ nguyên liệu theo mẻ (nước cốt, trân châu nấu…), có tồn riêng và dùng được trong công thức món.</p>
@@ -515,19 +543,10 @@ export default function RecipeMenuPage() {
                             />
                         </>
                     )}
-                    <hr className="-mx-5 border-border/60" />
-                    <button
-                        type="button"
-                        onClick={() => { setCreateOpen(false); setShowImportModal(true) }}
-                        disabled={saving}
-                        className="w-full py-3 rounded-[12px] bg-success/10 text-success text-[14px] font-black hover:bg-success/15 active:bg-success/20 transition-colors disabled:opacity-50 uppercase"
-                    >
-                        Tạo hàng loạt
-                    </button>
                 </Dialog>
             )}
 
-            {showImportModal && <Suspense fallback={null}><ExcelImportModal onClose={() => setShowImportModal(false)} onBack={() => { setShowImportModal(false); setCreateOpen(true) }} /></Suspense>}
+            {showImportModal && <Suspense fallback={null}><ExcelImportModal onClose={() => setShowImportModal(false)} /></Suspense>}
 
             {manageOpen && (
                 <BottomSheet onClose={() => setManageOpen(false)} panelClassName={SHEET_PANEL}>

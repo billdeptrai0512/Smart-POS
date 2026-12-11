@@ -3,7 +3,7 @@ import { useAddress } from '../contexts/AddressContext'
 import { useAddressStats } from '../contexts/AddressStatsContext'
 import { useAuth } from '../contexts/AuthContext'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { fetchDefaultIngredientSort } from '../services/authService'
+import { fetchDefaultIngredientSort, softDeleteOwnAddresses } from '../services/authService'
 import { fetchProducts, fetchAllRecipes, fetchIngredientCostsAndUnits, fetchProductExtras, fetchExtraIngredients } from '../services/orderService'
 import { fetchRangeTotals, type RangeTotals } from '../services/branchCashService'
 import { cloneFromShareCode, getSharedConfig } from '../services/backupService'
@@ -230,8 +230,11 @@ export default function AddressSelectPage() {
     }
 
     async function handleSignOut() {
-        // Quán ẩn danh (Đăng ký → Tạo quán): đăng xuất là mất quán vĩnh viễn → đưa sang Lưu tài khoản thay vì đăng xuất.
-        if (isAnonymous) { navigate('/signup'); return }
+        // Quán dùng thử chưa lưu tài khoản: đăng xuất = không dùng tiếp → xoá mềm chi nhánh rồi đăng xuất (như "Bỏ quán" ở SignUpPage).
+        if (isAnonymous && profile?.id) {
+            try { await softDeleteOwnAddresses(profile.id) }
+            catch (err) { setError(errorMessage(err, 'Chưa đăng xuất được, thử lại sau')); return }
+        }
         await signOut()
         navigate('/login', { replace: true })
     }
