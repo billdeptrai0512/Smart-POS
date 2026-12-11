@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { dateStringVN } from '../../utils/dateVN'
 import { useClickOutside } from '../../hooks/useClickOutside'
+import { keepInViewport } from '../../utils/keepInViewport'
 import {
     getMonthGrid, shiftMonth, monthTitle, formatIsoDisplay, formatIsoShort,
     isIsoBefore, isIsoAfter, isIsoEqual, presetRanges, parseIsoDay, type PresetRange,
@@ -161,6 +162,7 @@ export default function DatePicker({
 
             {open && (
                 <div
+                    ref={keepInViewport}
                     className={`absolute top-full mt-2 ${alignCls} z-50 bg-surface border border-border/60 rounded-[16px] shadow-2xl p-3 w-[280px] max-w-[calc(100vw-1.5rem)]`}
                     onClick={(e) => e.stopPropagation()}
                 >

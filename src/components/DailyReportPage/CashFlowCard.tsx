@@ -10,6 +10,7 @@ import { ingredientLabel, INGREDIENT_CATEGORIES, normalizeIngredientCategory } f
 import { capitalizeWords } from '../../utils/text'
 import { groupMeta } from '../../constants/expenseGroups'
 import { useClickOutside } from '../../hooks/useClickOutside'
+import { keepInViewport } from '../../utils/keepInViewport'
 import { computeCashFlowTotals } from '../../utils/reportStats'
 import { useProducts } from '../../contexts/ProductContext'
 import { onboardingHintClass } from '../../utils/onboardingHint'
@@ -621,6 +622,7 @@ function PhaseDot({ phase }: { phase: Phase }) {
             </button>
             {open && (
                 <span
+                    ref={keepInViewport}
                     role="tooltip"
                     className="absolute left-0 bottom-full mb-1 z-30 whitespace-nowrap rounded-lg bg-surface-light border border-border/60 shadow-lg px-2 py-1 text-[10px] font-bold text-text-secondary"
                 >

@@ -1,6 +1,7 @@
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { useClickOutside } from '../../hooks/useClickOutside'
+import { keepInViewport } from '../../utils/keepInViewport'
 
 // Dropdown tự vẽ thay <select> native (option/optgroup native không style được — nền trắng,
 // căn lệch). Cùng phong cách SelectRow/OptionRow ở AddExpenseModal, panel mở XUỐNG dưới.
@@ -48,7 +49,7 @@ export default function Dropdown({ value, items, onChange, triggerLabel, disable
                 <ChevronDown size={16} className={`text-text-secondary shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
             </button>
             {open && (
-                <div className={`absolute ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'left' ? 'left-0' : align === 'center' ? 'left-1/2 -translate-x-1/2' : 'right-0'} z-30 min-w-full w-max max-w-[80vw] ${panelClassName} bg-surface border border-border/60 rounded-[12px] shadow-xl p-1.5 flex flex-col gap-0.5 max-h-[60vh] overflow-y-auto hide-scrollbar`}>
+                <div ref={keepInViewport} className={`absolute ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'left' ? 'left-0' : align === 'center' ? 'left-1/2 -translate-x-1/2' : 'right-0'} z-30 min-w-full w-max max-w-[80vw] ${panelClassName} bg-surface border border-border/60 rounded-[12px] shadow-xl p-1.5 flex flex-col gap-0.5 max-h-[60vh] overflow-y-auto hide-scrollbar`}>
                     {items.map(it => 'action' in it ? (
                         <Fragment key={it.action}>
                         {it.divider && <div className="my-1 border-t border-border/40" />}
