@@ -11,6 +11,7 @@ import { PLAN } from '../constants/monetization'
 import { errorMessage } from '../utils/errorMessage'
 import { isStrongPassword } from '../utils/password'
 import { getGuestShopName } from '../services/localRepository'
+import { softDeleteOwnAddresses } from '../services/authService'
 import { trackSignupPageVisit } from '../services/onboardingFunnelService'
 
 // ponytail: bảng typo cứng thay vì thư viện (mailcheck) — email chỉ dùng để reset
@@ -27,7 +28,7 @@ const suggestEmailFix = (value: string) => {
 }
 
 export default function SignUpPage() {
-    const { signUp, isGuest, isAnonymous, saveAccount, signOut } = useAuth()
+    const { signUp, isGuest, isAnonymous, saveAccount, signOut, profile } = useAuth()
     // Quán tạo bằng Đăng ký → Tạo quán (tài khoản ẩn danh): trang này thành "Lưu tài khoản" — không hỏi tên quán,
     // không tạo tài khoản mới, gắn tài khoản + mật khẩu vào đúng quán đang dùng (AuthContext.saveAccount).
     const saving = isAnonymous
@@ -50,6 +51,13 @@ export default function SignUpPage() {
     const [confirmDiscard, setConfirmDiscard] = useState(false)
     async function discardAndSignOut() {
         if (!confirmDiscard) return setConfirmDiscard(true)
+        setLoading(true)
+        try {
+            if (profile?.id) await softDeleteOwnAddresses(profile.id)
+        } catch (err) {
+            setLoading(false)
+            return setError({ msg: errorMessage(err, 'Chưa bỏ được quán, thử lại sau') })
+        }
         await signOut()
         navigate('/login', { replace: true })
     }

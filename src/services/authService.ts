@@ -446,6 +446,14 @@ export async function deleteAddress(id: UUID) {
     return true
 }
 
+// "Bỏ quán" của quán chưa lưu tài khoản (SignUpPage): xoá mềm mọi chi nhánh của chủ trước khi đăng xuất —
+// đăng xuất rồi thì không ai vào lại được, để sống thì admin đếm nhầm là đang dùng thử. Admin vẫn khôi phục được.
+export async function softDeleteOwnAddresses(managerId: UUID) {
+    const { error } = await supabase.from('addresses').update({ deleted_at: new Date().toISOString() })
+        .eq('manager_id', managerId).is('deleted_at', null)
+    if (error) throw error
+}
+
 // Kho tổng dùng chung nhiều địa chỉ — nhóm thuộc về 1 manager (RLS lọc theo manager_id/user_address_access).
 export async function fetchWarehouseGroups(managerId: UUID | 'ALL') {
     let query = supabase.from('warehouse_groups').select('*').order('created_at')
