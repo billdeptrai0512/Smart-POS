@@ -9,9 +9,9 @@ export interface SetupProgress { counter?: boolean; warehouse?: boolean }
 const KEY = 'setup_checklist:'
 const EVENT = 'setup-checklist-change'
 
-function read(addressId: string): SetupProgress | null {
-    try { return JSON.parse(localStorage.getItem(KEY + addressId) ?? 'null') } catch { return null }
-}
+// Hỏng → như không có.
+const parse = (raw: string | null): SetupProgress | null => { try { return JSON.parse(raw ?? 'null') } catch { return null } }
+const read = (addressId: string) => parse(localStorage.getItem(KEY + addressId))
 
 export function startSetupChecklist(addressId: string) {
     localStorage.setItem(KEY + addressId, '{}')
@@ -35,8 +35,7 @@ const subscribe = (cb: () => void) => {
 // null = không có checklist (quán cũ, hoặc đã xong cả 2 việc). Còn lại: việc nào đã xong + số việc còn lại.
 export function useSetupChecklist(addressId: string | null | undefined, isAnonymous: boolean) {
     const raw = useSyncExternalStore(subscribe, () => (addressId ? localStorage.getItem(KEY + addressId) : null))
-    let progress: SetupProgress | null = null
-    if (raw) { try { progress = JSON.parse(raw) } catch { /* hỏng → như không có */ } }
+    const progress = parse(raw)
     if (!progress && !isAnonymous) return null
     const audit = !!(progress?.counter && progress?.warehouse)
     const remaining = (audit ? 0 : 1) + (isAnonymous ? 1 : 0)

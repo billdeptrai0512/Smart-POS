@@ -39,8 +39,8 @@ const filled = (v?: string) => v !== undefined && v !== '' && v !== '.'
 interface Counted { before: number; value: string; applied?: boolean }
 // ponytail: nháp nằm ở localStorage của máy này — cần đếm chung nhiều máy thì đưa vào DB.
 // Qua ngày: lượt đã xác nhận xong thì bỏ, còn dòng chưa xác nhận thì giữ và báo ngày đếm.
-// confirmed: giờ xác nhận theo id nhóm. confirmedAt: bản cũ xác nhận cả tab một lần — coi như mọi nhóm.
-interface Count { date: string; items: Record<string, Counted>; confirmed?: Record<string, string>; confirmedAt?: string }
+// confirmed: giờ xác nhận theo id nhóm.
+interface Count { date: string; items: Record<string, Counted>; confirmed?: Record<string, string> }
 
 export default function WarehouseAuditTab({ addressId, ingredients, stockByIngredient, configByIngredient, ingredientUnits, ingredientCosts, reload, showToast, showError }: Props) {
     const { profile } = useAuth()
@@ -85,7 +85,7 @@ export default function WarehouseAuditTab({ addressId, ingredients, stockByIngre
         .map(g => ({ id: g.id, name: g.name, items: ingredients.filter(ing => gid(ing) === g.id) }))
         .filter(sec => sec.items.length)
     const defaultOpenId = sections.find(sec => sec.items.some(i => !filled(count.items[i]?.value)))?.id
-    const confirmedAtOf = (c: Count, id: string) => c.confirmed?.[id] ?? c.confirmedAt
+    const confirmedAtOf = (c: Count, id: string) => c.confirmed?.[id]
     const isConfirmed = (c: Count, sec: typeof sections[number]) => !!confirmedAtOf(c, sec.id) && !sec.items.some(i => isPending(c.items[i]))
 
     const confirmSection = (sec: typeof sections[number]) => withSaving('Xác nhận kiểm kho', async () => {

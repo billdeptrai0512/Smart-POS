@@ -71,8 +71,7 @@ export default function TopNav() {
     // Ngoài /pos: số đã tính gần nhất trong hôm nay (sheet này hoặc /addresses ghi cache) — không tải gì thêm.
     const cached = canRestock && addressId ? readStockStats()[restockCacheKey(warehouseRole === 'hub', addressId, selectedAddress?.warehouse_group_id)]?.need ?? 0 : 0
     // Quán mới (Tạo quán) còn việc setup → chuông chỉ là checklist 2 việc (Kiểm kê, Tạo tài khoản), số = việc còn lại.
-    const setupChecklist = useSetupChecklist(addressId, isAnonymous)
-    const setup = isGuest ? null : setupChecklist
+    const setup = useSetupChecklist(addressId, isAnonymous)
     const n = setup ? setup.remaining : onPos ? prepCount : restockSpot ? (restock.bought ? 0 : restockCount) : cached
     const prep = useOnboardingProgress('prepProgress', { isGuest, addressId })
     // spot: còn trong bước 1 (tới khi khách bấm ✓ chốt prep.done). Chuông nhấp nháy khi sheet đóng; lớp tối giữ nguyên cả lúc sheet mở.
