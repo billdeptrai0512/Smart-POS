@@ -69,7 +69,8 @@ export default function NoticeSheet({ icon, title, count, onClose, children, hin
                     </button>
                 )}
                 {saveOpen && <SaveAccountModal onClose={() => setSaveOpen(false)} />}
-                {body('pb-3')}
+                {/* Dòng cuối là SECTION_BAND có border-b: không pb, -mb-px giấu border đó dưới viền panel (overflow-hidden). */}
+                {body('-mb-px')}
                 {hintClose && (
                     <button onClick={onClose} className={`shrink-0 mx-5 mb-3 min-h-[44px] rounded-[12px] bg-bg border border-border/60 text-[13px] font-black uppercase text-text ${onboardingHintClass(true, 'solid')}`}>
                         Xong
