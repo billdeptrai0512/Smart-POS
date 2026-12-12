@@ -13,7 +13,7 @@ export default function SetupChecklistSheet({ setup, onClose }: { setup: Setup; 
     const [saveOpen, setSaveOpen] = useState(false)
     const rows = [
         { label: 'Tạo tài khoản', done: setup.account, count: `${setup.account ? 1 : 0}/1`, go: () => setSaveOpen(true) },
-        { label: 'Kiểm kê', done: setup.audit, count: `${+setup.counter + +setup.warehouse}/2`, go: () => { onClose(); navigate(`/inventory/${setup.counter ? 'warehouse' : 'management'}`) } },
+        { label: 'Kiểm kê', done: setup.audit, count: `${+setup.counter + +setup.warehouse}/2`, go: () => { onClose(); navigate(`/inventory/${setup.warehouse ? 'management' : 'warehouse'}`) } },
     ]
     return (
         <NoticeSheet
@@ -22,7 +22,8 @@ export default function SetupChecklistSheet({ setup, onClose }: { setup: Setup; 
             onClose={onClose}
             hideAccountRow
         >
-            {/* Cùng khuôn bảng "Bạn cần chuẩn bị" (PrepPinBar/ShiftPrepCard): mỗi việc một dải nhóm, x/y bên phải. Kiểm kê: x/2 = Tồn quầy, Tồn kho. */}
+            {/* Cùng khuôn bảng "Bạn cần chuẩn bị" (PrepPinBar/ShiftPrepCard): mỗi việc một dải nhóm, x/y bên phải. Kiểm kê: x/2 = Tồn kho, Tồn quầy;
+                bấm vào mở Tồn kho trước (khai tồn ban đầu), xác nhận xong Tồn kho mới sang Tồn quầy. */}
             {rows.map((r, i) => (
                 <button key={r.label} type="button" disabled={r.done} onClick={r.go} className={`${SECTION_BAND} ${i === 0 ? '-mt-1' : 'mt-2'} bg-surface-light text-text-secondary`}>
                     <span className={`flex-1 ${r.done ? 'line-through' : ''}`}>{r.label}</span>
