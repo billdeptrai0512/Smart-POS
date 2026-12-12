@@ -9,10 +9,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const rpc = vi.fn()
 vi.mock('../../src/lib/supabaseClient', () => ({ supabase: { rpc: (...a) => rpc(...a) } }))
-vi.mock('../../src/services/localRepository', () => ({
-    isGuest: () => false,
-    fetchLocalOrders: () => [],
-}))
 vi.mock('../../src/services/cache', () => ({
     reportCache: new Map(), historicalCache: new Map(), invalidateReportCache: vi.fn(),
 }))

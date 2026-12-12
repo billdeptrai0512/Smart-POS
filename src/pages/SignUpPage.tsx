@@ -10,14 +10,13 @@ import { formatVND } from '../utils'
 import { PLAN } from '../constants/monetization'
 import { errorMessage } from '../utils/errorMessage'
 import { isStrongPassword } from '../utils/password'
-import { getGuestShopName } from '../services/localRepository'
 import { trackSignupPageVisit } from '../services/onboardingFunnelService'
 
 export default function SignUpPage() {
-    const { signUp, isGuest, isAnonymous } = useAuth()
+    const { signUp, isAnonymous } = useAuth()
     const navigate = useNavigate()
     // Khách dùng thử đã nhập tên quán ở bước đầu → điền sẵn, vẫn cho sửa.
-    const [branch, setBranch] = useState(getGuestShopName)
+    const [branch, setBranch] = useState('')
     // Có link ?clone=MÃ → chi nhánh đầu tiên do modal "Tạo địa chỉ" ở /addresses lo (chép cấu hình
     // từ mã), nên ở đây không hỏi tên quán.
     const hasCloneCode = !!sessionStorage.getItem('pending_clone_code')
@@ -121,10 +120,7 @@ export default function SignUpPage() {
                         {loading ? 'Đang tạo...' : 'Tạo tài khoản'}
                     </button>
 
-                    {/* Khách dùng thử: không có lối "Tiếp tục dùng thử" — trang này là CTA cuối của demo (phiên dùng thử vẫn
-                        còn nguyên tới khi đăng ký thành công, nút Back của máy vẫn quay lại được). */}
-                    {/* !loading: đăng ký xong isGuest tắt TRƯỚC khi chuyển trang — khỏi chớp dòng này. */}
-                    {!isGuest && !loading && (
+                    {!loading && (
                         <p className="text-center text-text-secondary text-xs mt-2">
                             <Link to="/login" className="text-primary font-bold hover:underline">Quay lại</Link> trang đăng nhập
                         </p>

@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabaseClient'
-import * as localRepo from './localRepository'
 import { startOfDayVN, addDaysVN, rangeDayCount } from '../utils/dateVN'
 import { computeCashFlowTotals } from '../utils/reportStats'
 import { fetchAllPages } from './fetchAllPages'
@@ -60,7 +59,7 @@ async function fetchDailyActuals(addressIds: UUID[], since: string, dayOf: (iso:
 // nên không có "cùng giờ" như doanh thu).
 export async function fetchBranchesTodayActualTotals(addressIds: UUID[]): Promise<BranchActualTotals> {
     const out: BranchActualTotals = { today: {}, prev: {} }
-    if (localRepo.isGuest() || !addressIds.length) return out
+    if (!addressIds.length) return out
     const todayStart = startOfDayVN()
     const rows = await fetchDailyActuals(addressIds, addDaysVN(todayStart, -1).toISOString(), iso => (new Date(iso) >= todayStart ? 1 : 0))
     for (const r of rows) out[r.day ? 'today' : 'prev'][r.addressId] = r.value
@@ -70,7 +69,7 @@ export async function fetchBranchesTodayActualTotals(addressIds: UUID[]): Promis
 // Thẻ tổng header khi lọc khoảng [startISO, endISO] (ngày VN, gồm 2 đầu) so với kỳ liền trước cùng độ dài.
 // Ly/doanh thu: RPC get_range_stats_totals. Thực thu: cộng theo ngày, actual=null nếu kỳ hiện tại chưa nhập ngày nào.
 export async function fetchRangeTotals(addressIds: UUID[], startISO: string, endISO: string): Promise<RangeTotals | null> {
-    if (localRepo.isGuest() || !addressIds.length) return null
+    if (!addressIds.length) return null
     const days = rangeDayCount(startISO, endISO)
     const base = addDaysVN(new Date(`${startISO}T00:00:00+07:00`), -days) // đầu kỳ liền trước
     const [stats, rows] = await Promise.all([

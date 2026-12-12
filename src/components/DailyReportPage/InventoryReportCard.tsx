@@ -1,18 +1,15 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react'
+import { Fragment, memo, useCallback, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react'
 import { Check, ChevronDown, ChevronUp, ClipboardList, Info } from 'lucide-react'
 import { ingredientLabel, getIngredientUnit, lookupByLabel, normalizeIngredientCategory, INGREDIENT_CATEGORIES } from '../../utils/ingredients'
 import { computeBalance, computeHaoHut, r1, type UsageMap, type buildIngredientToProduct, type calculateConsumptionBreakdown } from '../../utils/inventory'
 import type { IngredientConfig } from '../../types/domain'
 import type { Inputs } from '../../utils/prepToday'
 import { formatVND } from '../../utils'
-import { onboardingHintClass } from '../../utils/onboardingHint'
 import { countedLabelVN } from '../../utils/dateVN'
 import { useProducts } from '../../contexts/ProductContext'
-import { useAuth } from '../../contexts/AuthContext'
 import { useAddress } from '../../contexts/AddressContext'
 import type { OpeningPeriods, OpeningNotes } from '../../services/counterEstimate'
 import CollapsibleCard from './CollapsibleCard'
-import FocusMask from '../common/FocusMask'
 import { FOOT_BTN } from '../../constants/navStyles'
 import NoticeSheet from '../common/NoticeSheet'
 import PrintPreview, { PrintRow, PrintRule } from '../common/PrintPreview'
@@ -54,26 +51,16 @@ interface Props {
     onRestockChange: FieldChange
     onInventoryChange: FieldChange
     onFieldBlur?: () => void // rời ô Cuối kỳ → cha tự lưu (phải ổn định: IngredientRow là memo)
-    hintIngredient?: string | null
-    // Onboarding bước Tồn kho: sáng ô Cuối kỳ của dòng được gợi ý (xem onboarding/steps.ts).
-    hintStep?: HintStep | null
-    // Số gợi ý hiện vào ô Cuối kỳ của dòng được gợi ý NGAY LÚC khách bấm vào (không điền sẵn — khách chưa hiểu số từ đâu ra).
-    hintFill?: number
     // Chen ngay trên "Tổng hao hụt" (vd dòng Xác nhận kiểm kê của tab).
     beforeTotal?: ReactNode
-    guide?: ReactNode // dải guide khách, nằm trong dòng nguyên liệu đang được gợi ý (hintIngredient), dưới ô Cuối kỳ
     // Màu viền thẻ bọc các nhóm + dải trạng thái (beforeTotal) ở đầu thẻ: success = đã xác nhận kiểm kê, primary = chưa.
     statusTone?: "success" | "primary"
     // Dưới Tổng hao hụt, cùng cột (laptop: cột phải dính).
     afterTotal?: ReactNode
-    // Guide khách (chỉ layout chia nhóm): dải trên thẻ Tổng hao hụt; focusSummary = làm tối trang, chừa dải + thẻ.
-    summaryBefore?: ReactNode
-    focusSummary?: boolean
     // Có = hiện nút "In kiểm kê" cuối bảng.
     printInfo?: InventoryPrintInfo
 }
 export interface InventoryPrintInfo { addressName?: string | null; dateLabel: string; printerIp?: string | null; onError: (err: unknown) => void }
-export type HintStep = 'count'
 
 function computeRowStatus(args: Parameters<typeof computeHaoHut>[0]) {
     const haoHut = computeHaoHut(args)
@@ -118,10 +105,7 @@ export default function InventoryReportCard({
     baselineInputs, baselineVersion = 0,
     open = true, onToggleOpen,
     onOpeningChange, onRestockChange, onInventoryChange, onFieldBlur,
-    // Nguyên liệu đang được onboarding phase 4 gợi ý bấm vào — xem DailyReportPage.tsx
-    // (hintCoffeeIngredient) + onboarding/steps.ts.
-    hintIngredient = null,
-    hintStep = null, hintFill, beforeTotal, guide, afterTotal, summaryBefore, focusSummary = false, statusTone = "primary", printInfo,
+    beforeTotal, afterTotal, statusTone = "primary", printInfo,
 }: Props) {
     const [printing, setPrinting] = useState(false)
     // Sort by status priority so staff sees "Chưa nhập" first, then anomalies,
@@ -144,12 +128,11 @@ export default function InventoryReportCard({
         openingFallback: openingStock[ing.ingredient],
         used: lookupByLabel(ing.ingredient, usedMap),
     }), [sortOpening, sortRestock, sortInventory, openingStock, usedMap])
-    // Demo (guest) và Mẫu mặc định (addressId null) không có bảng ingredient_groups → chia theo 2 danh mục
+    // Mẫu mặc định (addressId null) không có bảng ingredient_groups → chia theo 2 danh mục
     // (Nguyên liệu chính / Bao bì) và theo thứ tự ingredient_sort_order. Địa chỉ thật giữ nguyên: nhóm DB + A→Z.
     const { ingredientGroups: dbGroups } = useProducts()
-    const { isGuest } = useAuth()
     const { addressId } = useAddress()
-    const byCategory = isGuest || !addressId
+    const byCategory = !addressId
     const sortedList = useMemo(() => [...ingredientsList].sort((a, b) => {
         const pa = STATUS_PRIORITY[baseStatus(a)]
         const pb = STATUS_PRIORITY[baseStatus(b)]
@@ -159,8 +142,7 @@ export default function InventoryReportCard({
     }), [ingredientsList, baseStatus, byCategory])
 
     // Chia section theo nhóm nguyên liệu (ingredient_groups). Địa chỉ chưa chia nhóm → sections null = danh sách phẳng như cũ.
-    // Mặc định chỉ mở 1 section (nhân viên đếm theo từng kệ): section chứa NVL onboarding đang gợi ý, không thì
-    // section đầu tiên còn "Chưa nhập". Tính theo baseline nên gõ số không làm section tự đóng giữa chừng;
+    // Mặc định chỉ mở 1 section (nhân viên đếm theo từng kệ): section đầu tiên còn "Chưa nhập". Tính theo baseline nên gõ số không làm section tự đóng giữa chừng;
     // lưu xong baseline đổi → mở sang section kế. `toggled` là phần người dùng bấm tay, đè mặc định.
     const [toggled, setToggled] = useState<Record<string, boolean>>({})
     const [lossOpen, setLossOpen] = useState(true) // thu gọn thẻ Tổng hao hụt (chỉ còn dòng tổng)
@@ -172,10 +154,9 @@ export default function InventoryReportCard({
         const none: Section = { id: 'none', name: 'Chưa phân nhóm', items: [] }
         for (const ing of sortedList) (byId.get(dbGroups?.length ? ing.group_id : normalizeIngredientCategory(ing.category)) || none).items.push(ing)
         const sections = [...byId.values(), none].filter(sec => sec.items.length)
-        const target = (hintIngredient && sections.find(sec => sec.items.some(i => i.ingredient === hintIngredient)))
-            || sections.find(sec => sec.items.some(i => baseStatus(i) === 'pending'))
+        const target = sections.find(sec => sec.items.some(i => baseStatus(i) === 'pending'))
         return { sections, defaultOpenId: target?.id ?? null }
-    }, [dbGroups, byCategory, sortedList, baseStatus, hintIngredient])
+    }, [dbGroups, byCategory, sortedList, baseStatus])
 
     // Tổng giá trị hao hụt — sum |Hao hụt × unit_cost| over rows that came up short,
     // computed against LIVE inputs so the header summary tracks what staff is counting now.
@@ -207,16 +188,6 @@ export default function InventoryReportCard({
         }
         return { totalLossValue: loss, countedCount: counted, uncounted, losses: losses.sort((a, b) => b.value - a.value) }
     }, [sortedList, inventoryInputs, haoHutOf, ingredientUnits])
-
-    // Guide: lưu xong NVL đang gợi ý (hintIngredient về null) → dòng đó tự thu (InventoryRow), cuộn xuống Tổng hao hụt
-    // + thẻ Nghi vấn bán thiếu ngay dưới — phần "kết luận" của bước Kiểm kê.
-    const totalRef = useRef<HTMLDivElement>(null)
-    const summaryRef = useRef<HTMLDivElement>(null)
-    const prevHintRef = useRef(hintIngredient)
-    useEffect(() => {
-        if (prevHintRef.current && !hintIngredient) setTimeout(() => (summaryRef.current ?? totalRef.current)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 700) // thu dòng → ngừng 1 nhịp → mới cuộn
-        prevHintRef.current = hintIngredient
-    }, [hintIngredient])
 
     if (isLoading) {
         return (
@@ -253,10 +224,6 @@ export default function InventoryReportCard({
             onRestockChange={onRestockChange}
             onInventoryChange={onInventoryChange}
             onFieldBlur={onFieldBlur}
-            hint={ing.ingredient === hintIngredient}
-            hintStep={ing.ingredient === hintIngredient ? hintStep : null}
-            hintFill={ing.ingredient === hintIngredient ? hintFill : undefined}
-            guide={ing.ingredient === hintIngredient ? guide : undefined}
         />
     )
 
@@ -264,7 +231,7 @@ export default function InventoryReportCard({
 
     // Footer tổng — tiền hao hụt cộng dồn, chỉ hiện khi đã kiểm ít nhất 1 NVL.
     const totalRow = countedCount > 0 && (
-        <div ref={totalRef} className="scroll-mt-4">
+        <div className="scroll-mt-4">
             <button type="button" onClick={() => setLossOpen(o => !o)} className="w-full flex items-center justify-between gap-2">
                 <span className="text-[14px] font-black text-text uppercase">Tổng hao hụt</span>
                 <span className="flex items-center gap-2">
@@ -362,9 +329,7 @@ export default function InventoryReportCard({
                 </div>
                 {/* Laptop+: cột phải dính đầu khung cuộn — Tổng hao hụt luôn thấy khi đếm. */}
                 {(totalRow || afterTotal) && (
-                    <div ref={summaryRef} className="flex flex-col gap-3 scroll-mt-4 lg:sticky lg:top-0">
-                        {focusSummary && <FocusMask target={summaryRef} radius={20} delay={1250} />}
-                        {summaryBefore && <div className="-mb-3">{summaryBefore}</div>}
+                    <div className="flex flex-col gap-3 scroll-mt-4 lg:sticky lg:top-0">
                         {/* Một thẻ: Tổng hao hụt + afterTotal (khả năng bấm thiếu). empty:hidden: chưa đếm gì thì không để lại khung rỗng. */}
                         <div className="bg-surface rounded-[20px] border border-border/60 shadow-sm empty:hidden">
                             {totalRow && <div className="px-3 py-3">{totalRow}</div>}
@@ -423,10 +388,6 @@ interface RowProps {
     onRestockChange: FieldChange
     onInventoryChange: FieldChange
     onFieldBlur?: () => void
-    hint: boolean
-    hintStep: HintStep | null
-    hintFill?: number
-    guide?: ReactNode
 }
 
 const IngredientRow = memo(function IngredientRow({
@@ -434,18 +395,13 @@ const IngredientRow = memo(function IngredientRow({
     warehouseAvailable, used, made, usedAfter, madeAfter, periodMade, breakdown, period, openingNote,
     lockWarehouseInputs, readOnly,
     onOpeningChange, onRestockChange, onInventoryChange, onFieldBlur,
-    hint, hintStep, hintFill, guide,
 }: RowProps) {
     // Whole-row collapse: default closed so staff can scroll the list of NVL fast and
     // open just the ones they're counting. Status badge in the header tells them
     // which rows still need "+ Cuối kỳ" input vs. already counted.
-    const [open, setOpen] = useState(hint)
-    // Onboarding: dòng đang được gợi ý tự mở sẵn — khỏi 1 lần bấm đi tìm ô Cuối kỳ.
-    const [seenHint, setSeenHint] = useState(hint)
+    const [open, setOpen] = useState(false)
     const typedRef = useRef(false) // đã gõ vào ô Cuối kỳ từ lần rời ô trước — chỉ chạm rồi rời thì không thu dòng
     const [listOpen, setListOpen] = useState(false) // sheet "Xem đủ N món" của bảng chi tiết Sử dụng
-    // Hết gợi ý (đã lưu Cuối kỳ) → tự thu lại, nhường chỗ cho Tổng hao hụt bên dưới.
-    if (hint !== seenHint) { setSeenHint(hint); setOpen(hint) }
     // Inline help bubble for the Lý thuyết formula — tap the (i) to toggle.
     const hasBreakdown = breakdown && Object.keys(breakdown).length > 0
 
@@ -471,7 +427,6 @@ const IngredientRow = memo(function IngredientRow({
     const p = isLocked ? undefined : period
     const showBreakdown = hasBreakdown
     const todayUsed = `${r1(used + usedAfter + made + madeAfter)} ${unit}` // used là ròng của mẻ; cộng lại phần làm ra = phần bán, khớp bảng. bảng chi tiết chỉ có hôm nay; kỳ nhiều ngày thì khác ô Sử dụng (cộng dồn)
-    const hintCount = hint && open && hintStep === 'count'
     const restockTotal = p ? restockNum + p.restock : restockNum
     const { usedNum, lyThuyet, haoHut } = p
         ? computeBalance({ inventoryValue, restockValue: restockTotal, openingValue: p.counted, used: r1(used) + p.used })
@@ -499,8 +454,7 @@ const IngredientRow = memo(function IngredientRow({
     // 'pending' uses a quiet secondary tone — "Chưa nhập" is the default state of
     // every row before staff opens chốt ca, not a problem to flag.
     let badge: { text: string; tone: 'pending' | 'good' | 'bad' | 'warn' }
-    // Guide: ô Cuối kỳ cà phê được móm sẵn số gợi ý, khách chưa bấm xác nhận → coi như chưa nhập (khỏi lộ "Hụt" trước khi khách đếm).
-    if (haoHut == null || (hint && hintStep === 'count')) {
+    if (haoHut == null) {
         badge = { text: 'Chưa nhập', tone: 'pending' }
     } else if (haoHut === 0) {
         badge = { text: 'Khớp', tone: 'good' }
@@ -530,7 +484,7 @@ const IngredientRow = memo(function IngredientRow({
     )
     const cellNhap = (
         <ColumnInput
-            label={p ? 'Nhập hôm nay' : 'Nhập thêm'}
+            label={p ? 'Nhập hôm nay' : 'Lấy thêm ra'}
             value={madeNum > 0 ? String(r1(restockNum + madeNum)) : restockValue || ''}
             unit={unit}
             disabled={lockWarehouseInputs || readOnly || madeNum > 0}
@@ -540,7 +494,7 @@ const IngredientRow = memo(function IngredientRow({
             locked={lockWarehouseInputs || readOnly || madeNum > 0}
         />
     )
-    const cellSuDung = <TextCell label="Sử dụng" text={`${usedShown} ${unit}`} />
+    const cellSuDung = <TextCell label="Tổng sử dụng" text={`${usedShown} ${unit}`} />
     const cellLyThuyet = <ColumnInput label="Lý thuyết còn" value={r1(lyThuyet - usedAfter)} unit={unit} disabled />
     const cellCuoiKy = (
         <ColumnInput
@@ -554,11 +508,9 @@ const IngredientRow = memo(function IngredientRow({
                 onFieldBlur?.()
                 const typed = typedRef.current
                 typedRef.current = false
-                // Vừa đếm xong → thu dòng lại (trừ khi focus chuyển sang ô khác cùng dòng, hoặc đang trong guide có hint riêng).
-                if (typed && !hint && e.currentTarget.value !== '' && !(e.relatedTarget as Element | null)?.closest('[data-ing-row]')) setOpen(false)
+                // Vừa đếm xong → thu dòng lại (trừ khi focus chuyển sang ô khác cùng dòng).
+                if (typed && e.currentTarget.value !== '' && !(e.relatedTarget as Element | null)?.closest('[data-ing-row]')) setOpen(false)
             }}
-            hint={hintCount}
-            onHintFill={hintCount && hintFill ? () => onInventoryChange(ing.ingredient, String(hintFill)) : undefined}
             emphasis
         />
     )
@@ -605,7 +557,7 @@ const IngredientRow = memo(function IngredientRow({
             >
                 <span className="text-[14px] font-bold text-text text-left">{ingredientLabel(ing.ingredient)}</span>
                 <div className="flex items-center gap-2 shrink-0">
-                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border tabular-nums ${badgeToneCls} ${onboardingHintClass(hint && !open)}`}>
+                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border tabular-nums ${badgeToneCls}`}>
                         {badge.text}
                     </span>
                     {open
@@ -644,7 +596,6 @@ const IngredientRow = memo(function IngredientRow({
                         <div className="col-span-2">{cellCuoiKy}</div>
                     </div>
                 </>)}
-                {guide /* dải guide khách: ngay dưới ô Cuối kỳ, trong dòng đang mở */}
             </div>)}
             {listOpen && (
                 <NoticeSheet fromBottom icon={<ClipboardList size={18} className="text-primary shrink-0" />} title={`${ingredientLabel(ing.ingredient)} · Sử dụng`} count={p ? todayUsed : `${usedShown} ${unit}`} onClose={() => setListOpen(false)}>
@@ -677,12 +628,10 @@ interface ColumnInputProps {
     overflow?: boolean
     tone?: string
     onBoxClick?: () => void
-    hint?: boolean | 'soft'
-    onHintFill?: () => void // guide: ô đang sáng còn trống → bấm vào mới hiện số gợi ý, ~0,7s sau tự rời ô (= lưu)
     emphasis?: boolean // ô chính của thao tác (Cuối kỳ): viền + nền cam nhạt, số đậm hơn
 }
 
-function ColumnInput({ label, value, unit, disabled, locked, onChange, onBlur, overflow, tone = 'neutral', onBoxClick, hint = false, onHintFill, emphasis = false }: ColumnInputProps) {
+function ColumnInput({ label, value, unit, disabled, locked, onChange, onBlur, overflow, tone = 'neutral', onBoxClick, emphasis = false }: ColumnInputProps) {
     // tone overrides the default disabled coloring for read-only diff cells.
     const t: Partial<ToneCls> = TONE[tone] || {}
 
@@ -698,7 +647,6 @@ function ColumnInput({ label, value, unit, disabled, locked, onChange, onBlur, o
     const inputCls = overflow ? 'text-danger' : t.text || (locked ? 'text-primary cursor-not-allowed' : 'text-text')
     const unitCls = overflow ? 'text-danger/70' : t.unit || (locked ? 'text-primary/70' : 'text-text-dim')
     const Box = onBoxClick ? 'div' : 'label'
-    const guided = hint === true && !!onBlur && (value !== '' || !!onHintFill)
 
     return (
         <div className="flex flex-col">
@@ -711,7 +659,7 @@ function ColumnInput({ label, value, unit, disabled, locked, onChange, onBlur, o
                 Ô bấm được phải là <div>: Chrome nuốt click trên <label> khi input bên trong disabled. */}
             <Box
                 onClick={onBoxClick}
-                className={`relative flex items-center justify-center rounded-[10px] overflow-hidden transition-all gap-1 px-1.5 py-1.5 ${wrapCls} ${onBoxClick ? 'pr-3 cursor-pointer' : ''} ${onboardingHintClass(hint === true)}`}
+                className={`relative flex items-center justify-center rounded-[10px] overflow-hidden transition-all gap-1 px-1.5 py-1.5 ${wrapCls} ${onBoxClick ? 'pr-3 cursor-pointer' : ''}`}
             >
                 <input
                     type="number"
@@ -719,20 +667,13 @@ function ColumnInput({ label, value, unit, disabled, locked, onChange, onBlur, o
                     value={value}
                     onChange={e => onChange?.(e.target.value)}
                     onBlur={onBlur}
-                    // Guide khách dùng thử: ô đang sáng — trống thì hiện số gợi ý rồi tự rời ô (blur = lưu); đã có số thì bấm vào là xác nhận.
-                    // readOnly: vẫn nhận tap/focus nhưng không bật bàn phím.
-                    readOnly={guided}
-                    onFocus={guided ? e => {
-                        const el = e.currentTarget
-                        if (value === '') { onHintFill?.(); setTimeout(() => el.blur(), 700) } else el.blur()
-                    } : undefined}
                     onKeyDown={onBlur ? e => { if (e.key === 'Enter') e.currentTarget.blur() } : undefined} // Enter/"Đi" không mất focus → tự blur để kích hoạt lưu
                     disabled={disabled}
                     style={{ width: `${Math.max(String(value ?? '').length, 1)}ch` }}
                     className={`min-w-0 bg-transparent text-[13px] ${emphasis ? 'font-black' : 'font-bold'} text-center placeholder:text-text-secondary/40 focus:outline-none no-spin ${tone === 'neutral' ? 'disabled:opacity-50' : ''} ${inputCls}`}
                 />
                 <span className={`text-[10px] font-medium shrink-0 ${unitCls}`}>{unit}</span>
-                {onBoxClick && <Info size={10} className={`absolute right-1.5 text-text-dim pointer-events-none ${onboardingHintClass(hint === 'soft', 'soft')}`} />}
+                {onBoxClick && <Info size={10} className={`absolute right-1.5 text-text-dim pointer-events-none`} />}
             </Box>
         </div>
     )
@@ -740,7 +681,7 @@ function ColumnInput({ label, value, unit, disabled, locked, onChange, onBlur, o
 
 // Read-only text cell that visually matches ColumnInput (same label+box rhythm) but
 // renders a string instead of a number input. Used for "Tương đương N ly <product>".
-function TextCell({ label, text, tone = 'neutral', onClick, expanded = false, hint = false }: { label: string; text: ReactNode; tone?: string; onClick?: () => void; expanded?: boolean; hint?: boolean | 'soft' }) {
+function TextCell({ label, text, tone = 'neutral', onClick, expanded = false }: { label: string; text: ReactNode; tone?: string; onClick?: () => void; expanded?: boolean }) {
     const t: Partial<ToneCls> = TONE[tone] || { wrap: 'bg-surface-light border-border/60', text: 'text-text-secondary' }
     const interactive = typeof onClick === 'function'
     const boxClasses = `w-full rounded-[10px] py-1.5 px-2 text-[13px] text-center font-bold border ${t.wrap} ${t.text}${interactive ? ' relative flex items-center justify-center hover:brightness-110 active:scale-[0.99] transition' : ''}`
@@ -750,9 +691,9 @@ function TextCell({ label, text, tone = 'neutral', onClick, expanded = false, hi
                 <span className="text-[10px] font-black uppercase text-text-secondary">{label}</span>
             </div>
             {interactive ? (
-                <button type="button" onClick={onClick} className={`${boxClasses} ${onboardingHintClass(hint === true)}`}>
+                <button type="button" onClick={onClick} className={boxClasses}>
                     <span className="truncate">{text}</span>
-                    <ChevronDown size={11} className={`absolute right-2 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''} ${onboardingHintClass(hint === 'soft', 'soft')}`} />
+                    <ChevronDown size={11} className={`absolute right-2 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} />
                 </button>
             ) : (
                 <div className={boxClasses}>{text}</div>

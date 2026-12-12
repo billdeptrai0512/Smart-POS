@@ -1,13 +1,12 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useHistory } from '../contexts/HistoryContext'
 import { useProducts } from '../contexts/ProductContext'
-import { useNavigate, useLocation, Navigate, Link } from 'react-router-dom'
+import { useLocation, Navigate, Link } from 'react-router-dom'
 import { formatVNDInput, parseVNDInput } from '../utils'
-import { aggregateOrderStats, buildExtraMaps, splitExpenses, inShiftCashTotal } from '../utils/reportStats'
+import { aggregateOrderStats, buildExtraMaps, splitExpenses } from '../utils/reportStats'
 import { getPendingOrders } from '../hooks/useOfflineSync'
 import { fetchDailyReportContext, fetchIngredientStocks, invalidateDailyContext, fetchIngredientRestockHistory, insertShiftClosing, updateShiftClosing } from '../services/orderService'
 import { buildCashPayload } from '../services/reportService'
-import { getGuestUnbilled } from '../services/localRepository'
 import { useIngredientCatalog } from '../hooks/useIngredientCatalog'
 import { useDailyReportData } from '../hooks/useDailyReportData'
 import { calculateEstimatedConsumption, splitCogsByCategory, calculateLossValue, buildRecipeIngredientSet, isLiveOrder, openingSeed, pack2Of, orderItemsOf, sumLiveRevenue } from '../utils/inventory'
@@ -18,22 +17,13 @@ import { restockInitialFrom } from '../utils/restockInitial'
 import { saveRestockEdit } from '../services/restockService'
 import { useCashClosedToday } from '../hooks/useCashClosedToday'
 import { ingredientLabel, getIngredientUnit } from '../utils/ingredients'
-import { readOnboardingState, writeOnboardingState, DEFAULT_ONBOARDING_STATE, isCashFlowProgressDone, isInventoryProgressDone } from '../utils/onboardingStorage'
-import { useOnboardingProgressPersist } from '../hooks/useOnboardingProgressPersist'
-import { useOnboardingProgress } from '../hooks/useOnboardingProgress'
-import { onboardingHintClass } from '../utils/onboardingHint'
-import { useForwardReady } from '../hooks/useForwardReady'
 import Typewriter from '../components/common/Typewriter'
 import { dateStringVN, isSameDayVN } from '../utils/dateVN'
 import { overlayProduction } from '../utils/production'
 import { useDateScope } from '../hooks/useDateScope'
-import { goToMenuStep } from '../utils/menuSequence'
 import { useTabRoute } from '../hooks/useTabRoute'
 import HistoryHeader from '../components/HistoryPage/HistoryHeader'
 import CashFlowCard from '../components/DailyReportPage/CashFlowCard'
-import OnboardingGuide from '../components/common/onboarding/OnboardingGuide'
-import GuideTapRow from '../components/common/onboarding/GuideTapRow'
-import { slowScrollTo } from '../utils/slowScroll'
 import FocusMask from '../components/common/FocusMask'
 import ExpenseEditorModal from '../components/DailyReportPage/ExpenseEditorModal'
 import FinanceCards from '../components/DailyReportPage/FinanceCards'
@@ -50,6 +40,8 @@ import { useShiftFinalized } from '../hooks/useShiftFinalized'
 import RestockModal, { type RestockPayload } from '../components/IngredientManagementPage/RestockModal'
 import { FOOT_BTN } from '../constants/navStyles'
 import type { ExpenseCategory, Row, UUID } from '../types/domain'
+import { usePageTour, type TourStep } from '../components/common/onboarding/usePageTour'
+import { markSetupStep } from '../utils/setupChecklist'
 
 // Tiền mặt / chuyển khoản dự kiến từ đơn khi chưa có phiếu chốt ca: payment_method khác 'cash' tính là chuyển khoản.
 const splitByMethod = (orders: Row[]) => {
@@ -96,12 +88,10 @@ function calculateSyncedCashFlow(isDay: boolean, singleClosing: Row | null | und
 }
 
 export default function DailyReportPage() {
-    const navigate = useNavigate()
     const location = useLocation()
-    const backTo = location.state?.from || '/history/sales'
     const { products, recipes, ingredientCosts, extraIngredients, productExtras, ingredientUnits, ingredientConfigs, productionRows, refreshProducts } = useProducts()
     const { todayOrders, todayExpenses, isLoadingHistory, handleLoadHistory, refreshTodayExpenses } = useHistory()
-    const { isStaff, profile, isGuest } = useAuth()
+    const { isStaff, profile } = useAuth()
     const { hasAccess, loading: entitlementLoading, enabled: monetizationEnabled } = useEntitlement()
     const { toast, showToast, showError } = useToast()
     const confirm = useConfirm()
@@ -121,7 +111,7 @@ export default function DailyReportPage() {
     // nav state so a week/month/custom window survives the Nhật ký ↔ Báo cáo switch.
     const {
         scope, offset, customRange,
-        dayInputValue, canGoForwardDay, canGoForwardPeriod, navState: dateNavState,
+        dayInputValue, canGoForwardDay, canGoForwardPeriod,
         goPrevDay, goNextDay, goOffsetPrev, goOffsetNext,
         applyRange, shiftRange, canShiftRangeForward, applyPreset, goToDate,
     } = useDateScope(location.state)
@@ -167,15 +157,6 @@ export default function DailyReportPage() {
     // and only synced to localStorage for HistoryPage to classify subsequent expenses
     // as "Sau ca".
 
-    // Guide khách dùng thử bước 4 "Kết ca" — xem onboarding/steps.ts. cash/transfer set trong handleSaveCashflow;
-    // cờ chỉ set true (không revert) nên không tái xuất hiện khi dữ liệu hôm sau reset.
-    const [cashFlowProgress, setCashFlowProgress] = useState(() =>
-        (isGuest && addressId ? readOnboardingState(addressId) : DEFAULT_ONBOARDING_STATE).cashFlowProgress
-    )
-    // journalProgress (HistoryPage ghi) + inventoryProgress (tab Kiểm kê ghi) — ở đây chỉ đọc để biết lúc nào hint.
-    const journalProgress = useOnboardingProgress('journalProgress', { isGuest, addressId })
-    const inventoryProgress = useOnboardingProgress('inventoryProgress', { isGuest, addressId })
-    useOnboardingProgressPersist('cashFlowProgress', cashFlowProgress, { isGuest, addressId })
 
     // Báo cáo chỉ còn nhập thực thu (tiền mặt + chuyển khoản) nên không mở kênh realtime kiểm kê —
     // realtime thuộc tab Kiểm kê của /inventory. Catalog NVL chỉ để biết ca đã đếm đủ chưa (cờ "Sau ca").
@@ -207,7 +188,7 @@ export default function DailyReportPage() {
         && dateStringVN(new Date(shiftClosing.closed_at)) === todayISO
     // Chỉ CHỦ quán (manager_id của địa chỉ) sửa được Thực thu ngày quá khứ (chỉ khi đã có phiếu);
     // đồng quản lý và nhân viên chỉ sửa hôm nay.
-    const isOwner = isGuest || (!!profile?.id && selectedAddress?.manager_id === profile.id)
+    const isOwner = !!profile?.id && selectedAddress?.manager_id === profile.id
     // Phiếu phải đúng ngày đang xem (lúc đổi ngày shiftClosing còn là phiếu ngày trước → blur ghi nhầm);
     // hôm nay lấy từ todayISO vì rangeStart không tự nhích qua nửa đêm.
     const cashClosing = !!shiftClosing?.id && dateStringVN(new Date(shiftClosing.closed_at)) === (isTodayScope ? todayISO : dateStringVN(rangeStart))
@@ -237,38 +218,6 @@ export default function DailyReportPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [cashEditable, cashClosing, todayISO, shiftClosing?.id, shiftClosing?.closed_at])
 
-    // Hint Kết ca (CashFlowCard) — sau khi đi từ Nhật ký sang (viewedReport). Sáng ô còn thiếu; CashFlowCard tự cuộn
-    // thẻ Thực thu vào màn hình. Xong thì sáng mũi tên "tiến" sang Tồn kho (bước 5 Kiểm kê).
-    const showOnboardingHints = isGuest && !!addressId && journalProgress.viewedReport
-    const hintCash = showOnboardingHints && !cashFlowProgress.cash
-    const hintTransfer = showOnboardingHints && !cashFlowProgress.transfer
-    // Số gợi ý (expectCash/expectTransfer) KHÔNG điền sẵn — khách chưa hiểu số từ đâu ra. Bấm vào 1 ô đang sáng thì cả hai
-    // ô cùng hiện số (CashFlowCard → MoneyInputRow), ~0,7s sau ô tự rời = lưu cả hai (progress tick theo ô có số lúc lưu).
-    const fillHint = () => {
-        if (hintCash && !cashInput && cashFlowProgress.expectCash) setCashInput(formatVNDInput(String(cashFlowProgress.expectCash)))
-        if (hintTransfer && !transferInput && cashFlowProgress.expectTransfer) setTransferInput(formatVNDInput(String(cashFlowProgress.expectTransfer)))
-    }
-    const hintGoToInventory = showOnboardingHints && isCashFlowProgressDone(cashFlowProgress) && !isInventoryProgressDone(inventoryProgress)
-    // Cùng nhịp với Nhật ký: làm tối ngay (chừa dải trên + thẻ Đối chiếu) → useForwardReady đổi sang dải dưới thẻ, bấm để sang Kiểm kê.
-    const goInventoryCta = useForwardReady(hintGoToInventory)
-    // Bước cuối: nhập kho xong quay về đây → cuộn tới Thực chi, mở nhóm Tồn kho (CashFlowCard, ~1,4s); 2,4s sau đó
-    // đánh dấu viewedNet → bỏ lớp tối, cuộn chậm xuống nút Đăng ký.
-    const restockProgress = useOnboardingProgress('restockProgress', { isGuest, addressId })
-    const hintNet = isGuest && !!addressId && restockProgress.bought && !restockProgress.viewedNet
-    useEffect(() => {
-        if (!hintNet || !addressId) return
-        // 4s: lớp tối hiện ở 1,25s, nhóm Tồn kho mở ở 1,4s → còn ~2,5s để đọc (không có dải bấm giữ lại như Đối chiếu).
-        const t = setTimeout(() => writeOnboardingState(addressId, { restockProgress: { bought: true, viewedNet: true, ctaDismissed: false } }), 4000)
-        return () => clearTimeout(t)
-    }, [hintNet, addressId])
-    // Đã xem Thực chi (lần này sau ~2,5s, hoặc quay lại từ trang khác) → cuộn xuống CTA đăng ký ở cuối trang.
-    const ctaRef = useRef<HTMLDivElement>(null)
-    const scrollToCta = isGuest && restockProgress.bought && restockProgress.viewedNet
-    useEffect(() => {
-        if (!scrollToCta) return
-        const t = setTimeout(() => ctaRef.current && slowScrollTo(ctaRef.current, 'end', 1200), 500)
-        return () => clearTimeout(t)
-    }, [scrollToCta])
 
     const [printPreview, setPrintPreview] = useState(false)
     const [sharePreview, setSharePreview] = useState(false)
@@ -374,17 +323,6 @@ export default function DailyReportPage() {
         [displayExpenses]
     )
 
-    // Guide Kết ca: số tiền đọc cho khách nhập sao cho Chênh lệch (CashFlowCard) = +tiền mấy ly pha không bấm bill
-    // (getGuestUnbilled — khách trả tiền vào két nhưng không có đơn → két dư). Kiểm kê sẽ hụt đúng mấy ly đó.
-    // CK ≈ 40% doanh thu; tiền mặt = phần còn lại − chi trong ca + tiền ly không bill.
-    useEffect(() => {
-        if (!isGuest || !isTodayScope || isCashFlowProgressDone(cashFlowProgress) || totalRevenue <= 0) return
-        const inShift = inShiftCashTotal(todayPayments, todayExpenses)
-        const expectTransfer = Math.round(totalRevenue * 0.4 / 1000) * 1000
-        const expectCash = totalRevenue - expectTransfer - inShift + (getGuestUnbilled()?.value || 0)
-        if (expectCash <= 0 || (expectCash === cashFlowProgress.expectCash && expectTransfer === cashFlowProgress.expectTransfer)) return
-        setCashFlowProgress(prev => ({ ...prev, expectCash, expectTransfer }))
-    }, [isGuest, isTodayScope, cashFlowProgress, totalRevenue, todayPayments, todayExpenses])
     // Chi phí gắn nhãn nhóm "Ngoài kinh doanh" — KHÔNG vào lợi nhuận (tiền ra ngoài
     // hoạt động KD). Phải trừ khỏi P&L. Bỏ qua đúng theo luật của buildCategoryBreakdown:
     // NVL refill (is_refill & !free_form) + adjustment; free-form refill (sau ca) VẪN xét
@@ -603,16 +541,7 @@ export default function DailyReportPage() {
                 : await insertShiftClosing(payload)
             invalidateDailyContext(addressId)
             showToast('Đã lưu thực thu', 'success')
-            // Onboarding phase 3: cash/transfer done độc lập theo ô có gõ gì hay không lúc bấm
-            // lưu — "trigger không theo thứ tự" (không đọc actual_cash/actual_transfer trong
-            // payload: trống quy về 0 nên không phân biệt được "chưa nhập" vs "nhập 0").
-            if (isGuest) {
-                setCashFlowProgress(prev => ({
-                    ...prev,
-                    cash: prev.cash || cashInput.trim() !== '',
-                    transfer: prev.transfer || transferInput.trim() !== '',
-                }))
-            }
+            if (cashInput && transferInput) markSetupStep(addressId, 'cash') // checklist quán mới: đã nhập cả 2 ô
             // Refetch shift_closing so display + pre-fill sync. invalidateDailyContext
             // inside the hook already cleared the cache, so the network is hit fresh.
             // Fallback về `saved` (row vừa ghi, có id) để giữ id phòng refetch trễ/null →
@@ -629,6 +558,13 @@ export default function DailyReportPage() {
             setSavingCashflow(false)
         }
     }
+
+    // Guide trang Báo cáo (tài khoản thật — usePageTour): sáng cả thẻ Thực thu, nhấp nháy 2 ô Tiền mặt + Chuyển khoản, dải dưới thẻ (một bước).
+    // Chỉ ở Dòng tiền — tab Lợi nhuận không có guide. Không sửa được thực thu thì bỏ bước 1.
+    const cashView = view === VIEW_ALL || view === VIEW_CASHFLOW
+    const tour = usePageTour('report', ([
+        cashView && cashEditable && { key: 'cash', text: 'Nhập tiền mặt và chuyển khoản', targets: () => [document.querySelector('[data-panel="Thực thu"]')], inline: true, hint: 'onboarding-hint', hintOn: () => [...document.querySelectorAll('[data-guide="money-input"]')] },
+    ] as (TourStep | false)[]).filter((t): t is TourStep => !!t))
 
     // Gate: 1 gói all-access mở CẢ 3 view báo cáo. View nào trong nhóm báo cáo
     // (Dòng tiền / Lợi nhuận / Tồn kho) mà address chưa có sub active → early-return
@@ -650,23 +586,7 @@ export default function DailyReportPage() {
     const restockCfg = editingRestock && (ingredientsList || []).find(i => i.ingredient === editingRestock.ingredient)
 
     // Cuối trang; tab Dòng tiền đặt trong CashFlowCard (cột phải, dưới Thực nhận).
-    // Guide: CTA cuối của demo nằm cuối trang — khách cuộn qua Thực chi/Thực nhận là gặp (dải trên đỉnh ẩn ở
-    // trang này, OnboardingGuide). Chỉ hiện sau khi xem xong Thực chi (viewedNet) — hiện sớm là chen trước dải "Xem tổng thực chi"; thế chỗ nút In cuối trang.
-    const footer = scrollToCta ? (
-        // div đệm: lỗ của FocusMask ôm cả viền nhấp nháy của nút. Tối chỉ chừa nút Đăng ký; chạm vùng tối là tắt hẳn.
-        <div ref={ctaRef} className="m-1 p-2">
-        {scrollToCta && !restockProgress.ctaDismissed && addressId && (
-            <FocusMask target={ctaRef} radius={22} delay={100} onDismiss={() => writeOnboardingState(addressId, { restockProgress: { bought: true, viewedNet: true, ctaDismissed: true } })} />
-        )}
-        <Link to="/signup" className={`h-10 px-4 flex items-center rounded-[14px] bg-primary/15 text-text text-[12px] font-black uppercase tracking-wider active:scale-[0.98] transition ${onboardingHintClass(true, 'solid')}`}>
-            {/* Cùng kiểu dải guide: chữ gõ dần, canh giữa; bản ẩn giữ chỗ để chữ không trôi khi đang gõ. */}
-            <span className="flex-1 relative text-center">
-                <span className="invisible">Đăng ký tài khoản</span>
-                <span className="absolute inset-0"><Typewriter text="Đăng ký tài khoản" /></span>
-            </span>
-        </Link>
-        </div>
-    ) : view === VIEW_CASHFLOW && (
+    const footer = view === VIEW_CASHFLOW && (
         <div className="flex justify-center gap-2 p-3">
             {/* In / chia sẻ (ảnh gửi Zalo) báo cáo dòng tiền — tờ in + ảnh dựng trong CashFlowCard nên chỉ có khi tab đang hiện Dòng tiền. */}
             <button onClick={() => setPrintPreview(true)} className={FOOT_BTN}>In báo cáo</button>
@@ -676,6 +596,7 @@ export default function DailyReportPage() {
 
     return (
         <div className="flex flex-col h-full max-w-lg lg:max-w-none mx-auto bg-bg relative">
+            {tour.element}
             <HistoryHeader
                 title="Báo cáo"
                 rangeLabel={rangeLabel}
@@ -733,12 +654,7 @@ export default function DailyReportPage() {
                             không rời tab Báo cáo (xem ExpenseEditorModal ở cuối trang). */}
                         {(view === VIEW_ALL || view === VIEW_CASHFLOW) && (
                             <CashFlowCard
-                                guide={<OnboardingGuide inline hide={isCashFlowProgressDone(cashFlowProgress) || goInventoryCta} />}
-                                guideBeforeDiff={<OnboardingGuide inline hide={!hintGoToInventory || goInventoryCta} />}
-                                guideBeforeNet={isGuest && <OnboardingGuide inline hide={!hintNet} />}
-                                focusDiff={hintGoToInventory}
-                                focusWatch={goInventoryCta}
-                                guideAfterDiff={<GuideTapRow show={goInventoryCta} text="Sau đó kiểm kê nguyên vật liệu" onTap={() => goToMenuStep('report', +1, { navigate, backTo, scopeState: dateNavState, wizard: location.state?.wizard })} />}
+                                guideBeforeDiff={tour.step === 'cash' && <div className="pb-4">{tour.inlineBar}</div>}
                                 actualCash={actualCash}
                                 actualTransfer={actualTransfer}
                                 dailyExpense={dailyExpense}
@@ -755,11 +671,6 @@ export default function DailyReportPage() {
                                 onCashChange={(v) => setCashInput(formatVNDInput(v))}
                                 onTransferChange={(v) => setTransferInput(formatVNDInput(v))}
                                 onInputBlur={handleSaveCashflow}
-                                hintCash={hintCash}
-                                hintTransfer={hintTransfer}
-                                onHintFill={fillHint}
-                                hintNet={hintNet}
-                                hintDiff={hintGoToInventory}
                                 onEditExpense={setEditingExpense}
                                 onEditRestockPayment={handleEditRestockPayment}
                                 printInfo={{ addressName: selectedAddress?.name, dateLabel: rangeLabel, revenue: totalRevenue, cups: totalCups, printerIp: selectedAddress?.counter_printer_ip }}

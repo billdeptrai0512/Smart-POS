@@ -84,13 +84,13 @@ function CloneCapture() {
   return null
 }
 
-// Protected route: allows both authenticated users and active guest sessions
+// Protected route: authenticated users only
 function ProtectedRoute() {
-  const { user, isGuest, loading } = useAuth()
+  const { user, loading } = useAuth()
   // Chỉ preload khi đã đăng nhập — khách chưa login bị đẩy sang /login không phải tải chunk POS.
-  useEffect(() => { if (user || isGuest) loadPosShell() }, [user, isGuest])
+  useEffect(() => { if (user) loadPosShell() }, [user])
   if (loading) return <PageLoading />
-  if (!user && !isGuest) return <Navigate to="/login" replace />
+  if (!user) return <Navigate to="/login" replace />
   return <Outlet />
 }
 
@@ -128,7 +128,7 @@ export default function App() {
                       <Route element={<POSProvider />}>
                         <Route element={<OnboardingLayout />}>
                           <Route path="/pos" element={<POSPage />} />
-                          {/* Nhật ký · Báo cáo · Tồn kho · Danh mục: 4 điểm dừng của mũi tên ‹ › (utils/menuSequence.ts), mỗi trang 2 tab trên URL */}
+                          {/* Nhật ký · Báo cáo · Tồn kho · Danh mục: mỗi trang 2 tab trên URL */}
                           <Route path="/history/:tab?" element={<TabGuard base="/history" tabs={['sales', 'expense']}><HistoryPage /></TabGuard>} />
                           <Route path="/report/:tab?" element={<TabGuard base="/report" tabs={['cashflow', 'revenue']}><DailyReportPage /></TabGuard>} />
                           {/* Feature-level permission routes (anyone can view, managers can edit) */}

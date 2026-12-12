@@ -1,12 +1,8 @@
 import * as XLSX from 'xlsx'
 import { normalizeIngredientKey } from '../utils/ingredients'
-import { insertProduct, upsertProductPrice, insertProductExtra, updateProductExtraPrice, updateProductExtraSticky, upsertExtraIngredient } from './productService'
-import { upsertIngredientCost } from './ingredientCostService'
-import { insertTopping, updateToppingPrice, updateToppingSource, upsertToppingIngredient, setToppingProductLinks } from './toppingService'
-import { upsertRecipes } from './recipeService'
+import { updateToppingSource } from './toppingService'
 import { insertDiscountProgram, updateDiscountProgram, deleteDiscountProgram, setDiscountProgramProducts } from './discountService'
 import { supabase } from '../lib/supabaseClient'
-import * as localRepo from './localRepository'
 import type { UUID } from '../types/domain'
 
 // Nhập liệu hàng loạt từ 1 file Excel (.xlsx) do CHÚNG TA thiết kế layout — khách chỉ điền
@@ -506,95 +502,11 @@ async function runWithConcurrency<T>(items: T[], limit: number, fn: (item: T) =>
 
 const CONCURRENCY = 8
 
-// Chạy đúng thứ tự phụ thuộc FK: Sản phẩm → Nguyên liệu → Topping → Tùy chọn thêm → Công thức
-// (1 lệnh batch duy nhất) → Công thức Topping → Công thức tùy chọn → Topping áp dụng món. Chỉ
-// dùng service function có sẵn, KHÔNG viết logic ghi DB mới — mỗi hàm đã tự lo cả Supabase lẫn
-// guest/local mode. Sheet trùng tên (Sản phẩm/Nguyên liệu/Topping/Tùy chọn thêm) đi theo nhánh
-// update riêng — cùng map tên→id với nhánh tạo mới nên bước sau (Công thức...) không cần biết
-// dòng nào mới/cũ. Mọi so khớp tên dùng chung normKey (NFC + lowercase) với resolveImportPlan.
 // Dòng tồn kho của topping mới: có "Nguồn tồn kho" → chính nguồn đó (đã có sẵn, RPC chèn ON CONFLICT DO NOTHING nên
 // không sinh dòng trùng tên topping); không nguồn → dòng cùng tên topping như cũ.
 // ponytail: mượn ingredientKey thay vì sửa RPC bulk_import_menu (khỏi migration); RPC đổi cách chèn thì xem lại chỗ này.
 function toppingStockKey(plan: ImportPlan, toppingName: string): string {
     return plan.toppingSources.find(s => normKey(s.toppingName) === normKey(toppingName))?.ingredient ?? normalizeIngredientKey(toppingName)
-}
-
-async function commitImportPlanSequential(plan: ImportPlan, addressId: UUID | null, existing: ExistingData) {
-    const productByName = new Map(existing.products.map(p => [normKey(p.name), p.id]))
-    const toppingByName = new Map(existing.toppings.map(t => [normKey(t.name), t.id]))
-
-    await runWithConcurrency(plan.products, CONCURRENCY, async (p) => {
-        const row = await insertProduct(p.name, p.price, addressId)
-        productByName.set(normKey(p.name), row.id)
-    })
-    await runWithConcurrency(plan.productUpdates, CONCURRENCY, async (p) => {
-        await upsertProductPrice(productByName.get(normKey(p.name))!, p.price)
-    })
-
-    await runWithConcurrency([...plan.ingredients, ...plan.ingredientUpdates], CONCURRENCY, async (ing) => {
-        await upsertIngredientCost(ing.key, ing.unitCost, addressId, ing.unit, { category: ing.category, displayName: ing.displayName, ...ing.attrs })
-    })
-
-    await runWithConcurrency(plan.toppings, CONCURRENCY, async (t) => {
-        const key = normalizeIngredientKey(t.name)
-        if (toppingStockKey(plan, t.name) === key) await upsertIngredientCost(key, 0, addressId, t.unit, { displayName: t.name }) // có nguồn → không tạo tồn riêng
-        const row = await insertTopping(t.name, t.price, addressId)
-        toppingByName.set(normKey(t.name), row.id)
-    })
-    await runWithConcurrency(plan.toppingUpdates, CONCURRENCY, async (t) => {
-        await updateToppingPrice(toppingByName.get(normKey(t.name))!, t.price)
-    })
-
-    // key = `${productId}|${normKey(tên tùy chọn)}` — dùng chung cho extras/extraUpdates/
-    // extraIngredients bên dưới, seed từ dữ liệu đã có trước khi tạo/sửa thêm.
-    const extraByKey = new Map<string, UUID>()
-    for (const ex of existing.extras) {
-        const productId = productByName.get(normKey(ex.productName))
-        if (productId) extraByKey.set(`${productId}|${normKey(ex.name)}`, ex.id)
-    }
-    await runWithConcurrency(plan.extras, CONCURRENCY, async (ex) => {
-        const productId = productByName.get(normKey(ex.productName))
-        const row = await insertProductExtra(productId!, ex.name, ex.price, addressId)
-        extraByKey.set(`${productId}|${normKey(ex.name)}`, row.id)
-        if (ex.sticky) await updateProductExtraSticky(row.id, true)
-    })
-    await runWithConcurrency(plan.extraUpdates, CONCURRENCY, async (ex) => {
-        const productId = productByName.get(normKey(ex.productName))
-        const extraId = extraByKey.get(`${productId}|${normKey(ex.name)}`)
-        await updateProductExtraPrice(extraId!, ex.price)
-        await updateProductExtraSticky(extraId!, ex.sticky)
-    })
-
-    if (plan.recipes.length > 0) {
-        await upsertRecipes(plan.recipes.map(r => ({
-            productId: productByName.get(normKey(r.productName))!,
-            ingredient: r.ingredient,
-            amount: r.amount,
-            addressId,
-            unit: r.unit,
-        })))
-    }
-
-    await runWithConcurrency(plan.toppingIngredients, CONCURRENCY, async (ti) => {
-        const toppingId = toppingByName.get(normKey(ti.toppingName))!
-        await upsertToppingIngredient(toppingId, ti.ingredient, ti.amount, ti.unit)
-    })
-
-    await runWithConcurrency(plan.extraIngredients, CONCURRENCY, async (ei) => {
-        const productId = productByName.get(normKey(ei.productName))
-        const extraId = extraByKey.get(`${productId}|${normKey(ei.extraName)}`)
-        await upsertExtraIngredient(extraId!, ei.ingredient, ei.amount, ei.unit)
-    })
-
-    await runWithConcurrency(plan.toppingLinks, CONCURRENCY, async (link) => {
-        const toppingId = toppingByName.get(normKey(link.toppingName))!
-        const productIds = link.productNames.map(n => productByName.get(normKey(n))!)
-        await setToppingProductLinks(toppingId, productIds)
-    })
-
-    await commitDiscounts(plan, addressId, existing, plan.discountLinks.map(l => ({
-        programName: l.programName, productIds: l.productNames.map(n => productByName.get(normKey(n))!),
-    })))
 }
 
 // Quy cách / tồn tối thiểu không nằm trong RPC bulk_import_menu → 1 lệnh upsert theo lô sau khi RPC xong
@@ -626,7 +538,7 @@ async function commitIngredientDisplayNames(plan: ImportPlan, addressId: UUID | 
 
 // Giảm giá ghi qua discountService (không nằm trong RPC bulk_import_menu) — chạy SAU khi món đã có
 // id thật. Idempotent theo tên: lỗi giữa chừng thì nhập lại file, phần đã ghi rơi vào nhánh cập nhật.
-// links đã resolve sang id món (RPC path lấy từ buildBulkPayload, sequential path tự dựng).
+// links đã resolve sang id món (lấy từ buildBulkPayload).
 async function commitDiscounts(
     plan: ImportPlan, addressId: UUID | null, existing: ExistingData,
     links: Array<{ programName: string; productIds: UUID[] }>,
@@ -707,10 +619,8 @@ export function buildBulkPayload(plan: ImportPlan, existing: ExistingData) {
     }
 }
 
-// Ghi cả plan bằng 1 RPC (1 transaction — lỗi thì không ghi gì, khác bản tuần tự cũ). Guest mode
-// (localStorage, không có mạng) vẫn đi đường tuần tự cũ.
+// Ghi cả plan bằng 1 RPC (1 transaction — lỗi thì không ghi gì).
 export async function commitImportPlan(plan: ImportPlan, addressId: UUID | null, existing: ExistingData) {
-    if (localRepo.isGuest()) return commitImportPlanSequential(plan, addressId, existing)
     const payload = buildBulkPayload(plan, existing)
     const { error } = await supabase.rpc('bulk_import_menu', { p_address_id: addressId, p_plan: payload })
     if (error) throw error

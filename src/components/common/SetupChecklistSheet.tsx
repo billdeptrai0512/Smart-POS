@@ -7,17 +7,20 @@ import type { useSetupChecklist } from '../../utils/setupChecklist'
 
 type Setup = NonNullable<ReturnType<typeof useSetupChecklist>>
 
-// Bảng chuông của quán mới: chỉ 2 việc theo thứ tự — Tạo tài khoản (nhanh, giữ được thực đơn đã nhập) rồi Kiểm kê (Tồn quầy + Tồn kho). Việc xong thì gạch + ✓.
+// Bảng chuông của quán mới: 4 việc theo thứ tự ngày đầu — Tạo tài khoản (nhanh, giữ được thực đơn đã nhập), Kiểm kê (Tồn quầy + Tồn kho),
+// Bán đơn đầu tiên, Nhập thực thu lúc đóng ca. Việc xong thì gạch + ✓.
 export default function SetupChecklistSheet({ setup, onClose }: { setup: Setup; onClose: () => void }) {
     const navigate = useNavigate()
     const [saveOpen, setSaveOpen] = useState(false)
     const rows = [
         { label: 'Tạo tài khoản', done: setup.account, count: `${setup.account ? 1 : 0}/1`, go: () => setSaveOpen(true) },
         { label: 'Kiểm kê', done: setup.audit, count: `${+setup.counter + +setup.warehouse}/2`, go: () => { onClose(); navigate(`/inventory/${setup.warehouse ? 'management' : 'warehouse'}`) } },
+        { label: 'Bán đơn đầu tiên', done: setup.order, count: `${+setup.order}/1`, go: () => { onClose(); navigate('/pos') } },
+        { label: 'Nhập thực thu', done: setup.cash, count: `${+setup.cash}/1`, go: () => { onClose(); navigate('/report/cashflow') } },
     ]
     return (
         <NoticeSheet
-            icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{2 - setup.remaining}/2 đã xong</span>}
+            icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{rows.length - setup.remaining}/{rows.length} đã xong</span>}
             title="Việc cần làm"
             onClose={onClose}
             hideAccountRow

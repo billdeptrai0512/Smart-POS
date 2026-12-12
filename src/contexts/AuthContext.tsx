@@ -2,9 +2,8 @@ import { createContext, useContext, useState, useEffect, useRef, useCallback, us
 import type { Session, User } from '@supabase/supabase-js'
 import type { Profile, Row } from '../types/domain'
 import { supabase } from '../lib/supabaseClient'
-import { signIn as authSignIn, signOut as authSignOut, signUp as authSignUp, signUpAnonymous as authSignUpAnonymous, linkAnonymousAccount, createAddress, fetchProfileByAuthId, removeSession, fetchDefaultIngredientSort } from '../services/authService'
-import { isGuest as getLocalIsGuest, setIsGuest as setLocalIsGuest, initializeGuestFromGlobal, clearGuestData, setGuestIngredientSortOrder } from '../services/localRepository'
-import { trackGuestOnboardingStage, markGuestFunnelSignup, markLoginPageMember } from '../services/onboardingFunnelService'
+import { signIn as authSignIn, signOut as authSignOut, signUp as authSignUp, signUpAnonymous as authSignUpAnonymous, linkAnonymousAccount, createAddress, fetchProfileByAuthId, removeSession } from '../services/authService'
+import { markGuestFunnelSignup, markLoginPageMember } from '../services/onboardingFunnelService'
 import { STORAGE_KEYS } from '../constants/storageKeys'
 import { readJSON, writeJSON } from '../utils/storage'
 
@@ -12,11 +11,8 @@ export interface AuthContextValue {
     user: User | null
     profile: Profile | null
     loading: boolean
-    isGuest: boolean
     /** Có token Supabase thật (khác user/profile đọc từ cache lúc cold start). */
     hasSession: boolean
-    setIsGuest: (val: boolean) => void
-    initGuestMode: () => Promise<void>
     signIn: (username: string, password: string) => ReturnType<typeof authSignIn>
     /** addressName (tuỳ chọn): tạo luôn chi nhánh đầu tiên và chọn sẵn; `address` null nếu không có/không tạo được. */
     signUp: (username: string, password: string, name: string, email?: string | null, addressName?: string) => Promise<Awaited<ReturnType<typeof authSignUp>> & { address: Row | null }>
@@ -56,102 +52,15 @@ export function useAuth() {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-    const [user, setUser] = useState<User | null>(() => getLocalIsGuest() ? null : readJSON<User | null>(STORAGE_KEYS.AUTH_USER, null))       // Supabase auth user (hydrated from cache on cold start)
-    const [profile, setProfile] = useState<Profile | null>(() => getLocalIsGuest() ? null : readJSON<Profile | null>(STORAGE_KEYS.AUTH_PROFILE, null))  // User profile row (from 'users' table)
+    const [user, setUser] = useState<User | null>(() => readJSON<User | null>(STORAGE_KEYS.AUTH_USER, null))       // Supabase auth user (hydrated from cache on cold start)
+    const [profile, setProfile] = useState<Profile | null>(() => readJSON<Profile | null>(STORAGE_KEYS.AUTH_PROFILE, null))  // User profile row (from 'users' table)
     const [loading, setLoading] = useState(true)
-    const [isGuest, setIsGuestState] = useState(() => getLocalIsGuest())
     // Chỉ true khi supabase-js THỰC SỰ có session. user/profile hydrate từ cache nên vẫn
     // truthy khi launch token refresh hỏng/chậm (safety valve bên dưới) — lúc đó mọi query
     // bảng bay đi bằng anon key và RLS gọi auth_owner_id() mà anon không có EXECUTE → 42501.
     const [hasSession, setHasSession] = useState(false)
     // auth_id đã nạp profile rồi — xem loadProfileOnce trong effect khởi tạo bên dưới.
     const loadedProfileForRef = useRef<string | null>(null)
-
-    // initGuestMode: called from LoginPage when user clicks "Dùng thử miễn phí"
-    // Fetches the global default setup from Supabase (address_id IS NULL) and seeds localStorage
-    const initGuestMode = useCallback(async () => {
-        setLoading(true)
-        try {
-            // IMPORTANT: Clear guest flag temporarily to ensure orderService fetches from Supabase
-            // instead of trying to read from an empty localStorage
-            setLocalIsGuest(false)
-
-            const {
-                fetchProducts,
-                fetchAllRecipes,
-                fetchIngredientCostsAndUnits,
-                fetchProductExtras,
-                fetchExtraIngredients,
-                fetchIngredientStocks
-            } = await import('../services/orderService')
-
-            // Step 1 — fetch products/recipes/ingredients/extras/stocks/sort in parallel.
-            // Stocks come from the default address (address_id IS NULL) so the playground
-            // starts with realistic on-hand quantities instead of zero. The ingredient sort
-            // order comes from app_settings so the playground respects admin-curated order.
-            const [products, recipes, ingredientData, extrasMap, stocks, defaultSort] = await Promise.all([
-                fetchProducts(null),
-                fetchAllRecipes(null),
-                fetchIngredientCostsAndUnits(null),
-                fetchProductExtras(null),
-                fetchIngredientStocks(null),
-                fetchDefaultIngredientSort(),
-            ])
-
-            // Seed the guest's persisted ingredient sort_order so getDemoAddress() returns it.
-            if (Array.isArray(defaultSort) && defaultSort.length) {
-                setGuestIngredientSortOrder(defaultSort)
-            }
-
-            // Step 2 — only fetch extra_ingredients for the default extras we just got.
-            // (Previously this called fetchExtraIngredients(null) which scans the whole
-            // table — gets slower as more addresses/extras are added.)
-            // extrasMap is keyed by product_id (fetchProductExtras groups by it for direct
-            // POS lookup use, so each item omits the now-redundant field) — re-attach it here
-            // before flattening, or every seeded guest extra loses its product association.
-            // sort_order = vị trí trong list (đã sort theo DB) — fetchProductExtras không trả
-            // sort_order, thiếu nó thì fetchLocalProductExtras rơi về sort theo tên ("hơi Ngọt"
-            // đứng trước "Lớn" dù mẫu mặc định xếp ngược lại).
-            const extras = Object.entries(extrasMap).flatMap(([productId, list]) =>
-                list.map((e, i): Row => ({ ...e, product_id: productId, sort_order: i }))
-            )
-            const extraIds = extras.map(e => e.id)
-            const extraIngsMap = extraIds.length ? await fetchExtraIngredients(extraIds) : {}
-            const extraIngredients = Object.values(extraIngsMap).flat()
-
-            // Seed localStorage with the fetched global data
-            initializeGuestFromGlobal({
-                products,
-                recipes,
-                ingredients: ingredientData.rows,
-                extras,
-                extraIngredients,
-                stocks
-            })
-        } catch (err) {
-            console.error('[Guest] Failed to fetch global setup, using empty sandbox:', err)
-        } finally {
-            // Only NOW flip the guest flag — data is already in localStorage.
-            // Also set a synthetic manager profile so role-gated UI (canEdit, isManager)
-            // unlocks immediately — guest data lives in localStorage so full edit access
-            // is safe. Without this, profile stayed null until the next page reload
-            // (when the restoration branch in the auth useEffect sets it).
-            setLocalIsGuest(true)
-            setIsGuestState(true)
-            setProfile({ id: 'guest', name: 'Nhân viên A', role: 'manager', email: 'guest@demo.local' })
-            // Phễu onboarding: mốc 0 "Vào dùng thử". Chỉ chạy khi user thật sự bấm "Dùng thử
-            // miễn phí" (initGuestMode), không chạy ở nhánh khôi phục sau khi refresh trang —
-            // đúng ngữ nghĩa "có bao nhiêu người vào dùng thử". Fire-and-forget, không chặn.
-            trackGuestOnboardingStage(0)
-            setLoading(false)
-        }
-    }, [])
-
-    // setIsGuest(false) resets guest state without fetching
-    const setIsGuest = useCallback((val: boolean) => {
-        setIsGuestState(val)
-        setLocalIsGuest(val)
-    }, [])
 
     // Load profile when auth user changes
     const loadProfile = useCallback(async (authUser: User | null) => {
@@ -202,7 +111,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 setUser(authUser)
                 setHasSession(true)
                 writeJSON(STORAGE_KEYS.AUTH_USER, authUser)
-                setIsGuest(false)
                 // Profile is already hydrated from cache (see useState init), so the UI
                 // can render immediately. Don't gate PageLoading on the refetch: on
                 // peak-hours / flaky wifi loadProfile retries fetchProfileByAuthId up to
@@ -215,11 +123,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 } else {
                     loadProfileOnce(authUser).finally(() => setLoading(false))
                 }
-            } else if (getLocalIsGuest()) {
-                // Returning guest (page refresh) — restore guest profile without fetching
-                setIsGuestState(true)
-                setProfile({ id: 'guest', name: 'Nhân viên A', role: 'manager', email: 'guest@demo.local' })
-                setLoading(false)
             } else if (readJSON(STORAGE_KEYS.AUTH_USER, null)) {
                 // We had a real session but getSession came back empty (or too slow) —
                 // on a flaky launch that's a failed/hung token refresh, NOT a sign-out.
@@ -257,31 +160,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 setUser(authUser)
                 setHasSession(true)
                 writeJSON(STORAGE_KEYS.AUTH_USER, authUser)
-                setIsGuest(false)
-                // Có session thật → profile sentinel {id:'guest'} hết đúng, mà setIsGuest(false)
-                // vừa tắt guard isGuest() trong authService. Giữ lại dù chỉ 1 nhịp là đủ để các
-                // context bắn query với managerId='guest' → 22P02. Bỏ ngay; loadProfile điền thật.
-                setProfile(p => (p?.id === 'guest' ? null : p))
                 loadProfileOnce(authUser)
             }
         })
 
         return () => { clearTimeout(valve); subscription.unsubscribe() }
-    }, [loadProfile, setIsGuest])
+    }, [loadProfile])
 
     const signIn = useCallback(async (username: string, password: string) => {
         const data = await authSignIn(username, password)
-        markLoginPageMember() // trước clearGuestData() — không phụ thuộc visitor id còn hay không
+        markLoginPageMember()
         // Auth state change listener will handle setting user/profile.
-        // Transition from guest sandbox → real account: clear local guest data so stale
-        // guest_* keys don't linger (signUp / signUpWithInvite already do this). Only after
-        // a SUCCESSFUL sign-in, so a failed attempt doesn't wipe an active guest session.
-        clearGuestData()
         // Account switch on a shared device → drop the previous user's cached address.
         localStorage.removeItem(STORAGE_KEYS.SELECTED_ADDRESS_OBJ)
-        setIsGuest(false)
         return data
-    }, [setIsGuest])
+    }, [])
 
     const signOut = useCallback(async () => {
         if (profile?.id) await removeSession(profile.id)
@@ -295,7 +188,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(null)
     }, [profile])
 
-    // Phần chung của đăng ký và "Tạo quán": tạo chi nhánh đầu tiên, nạp profile, bỏ dữ liệu khách dùng thử.
+    // Phần chung của đăng ký và "Tạo quán": tạo chi nhánh đầu tiên, nạp profile.
     const finishOwnerSetup = useCallback(async (data: { user: User; profile: Profile }, addressName: string) => {
         // Chi nhánh đầu tiên tạo TRƯỚC setProfile: setProfile kích AddressContext tải danh sách địa chỉ,
         // tạo sau thì danh sách đó rỗng và phải tự chọn lại. Tài khoản đã tạo xong — lỗi ở đây không
@@ -316,13 +209,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         writeJSON(STORAGE_KEYS.AUTH_USER, data.user)
         writeJSON(STORAGE_KEYS.AUTH_PROFILE, data.profile)
         // Phễu onboarding: mốc cuối "Đăng ký tài khoản". No-op nếu máy này chưa từng dùng thử.
-        // Gọi trước clearGuestData() để không phụ thuộc việc hàm đó có xoá visitor id hay không.
         markGuestFunnelSignup()
-        // Transition from guest to real user — clear sandbox
-        clearGuestData()
-        setIsGuest(false)
         return address
-    }, [setIsGuest])
+    }, [])
 
     const signUp = useCallback(async (username: string, password: string, name: string, email: string | null = null, addressName = '') => {
         const data = await authSignUp(username, password, name, email)
@@ -354,8 +243,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const isAnonymous = !!user?.is_anonymous
     const value = useMemo(() => ({
-        user, profile, loading, isGuest, hasSession, setIsGuest, initGuestMode, signIn, signUp, startShop, isAnonymous, saveAccount, signOut, refreshProfile, isManager, isStaff, isAdmin
-    }), [user, profile, loading, isGuest, hasSession, setIsGuest, initGuestMode, signIn, signUp, startShop, isAnonymous, saveAccount, signOut, refreshProfile, isManager, isStaff, isAdmin])
+        user, profile, loading, hasSession, signIn, signUp, startShop, isAnonymous, saveAccount, signOut, refreshProfile, isManager, isStaff, isAdmin
+    }), [user, profile, loading, hasSession, signIn, signUp, startShop, isAnonymous, saveAccount, signOut, refreshProfile, isManager, isStaff, isAdmin])
 
     return (
         <AuthContext.Provider value={value}>

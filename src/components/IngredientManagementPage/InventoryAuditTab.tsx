@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Check } from 'lucide-react'
 import { useHistory } from '../../contexts/HistoryContext'
 import { useProducts } from '../../contexts/ProductContext'
@@ -13,23 +13,16 @@ import { useShiftFinalized } from '../../hooks/useShiftFinalized'
 import { useMissingCupSuspicion } from '../../hooks/useMissingCupSuspicion'
 import type { useDateScope } from '../../hooks/useDateScope'
 import type { useToast } from '../../hooks/useToast'
-import type { OnboardingState } from '../../utils/onboardingStorage'
 import type { Row } from '../../types/domain'
-import { useOnboardingProgress } from '../../hooks/useOnboardingProgress'
 import { getPendingOrders } from '../../hooks/useOfflineSync'
-import { calculateEstimatedConsumption, calculateConsumptionBreakdown, buildIngredientToProduct, orderItemsOf, isLiveOrder, sumLiveRevenue, usedOf, computeBalance, r1 } from '../../utils/inventory'
+import { calculateEstimatedConsumption, calculateConsumptionBreakdown, buildIngredientToProduct, orderItemsOf, isLiveOrder, sumLiveRevenue, usedOf, r1 } from '../../utils/inventory'
 import { ingredientLabel } from '../../utils/ingredients'
-import { findIngredientByLabel } from '../../utils/onboardingHint'
-import { useForwardReady } from '../../hooks/useForwardReady'
 import { inShiftCashTotal } from '../../utils/reportStats'
-import { getGuestUnbilled } from '../../services/localRepository'
-import OnboardingGuide from '../common/onboarding/OnboardingGuide'
-import { isInventoryProgressDone, isCashFlowProgressDone } from '../../utils/onboardingStorage'
 import { dateStringVN, dateFullVN, isSameDayVN, timeStringVN } from '../../utils/dateVN'
 import { calcRangeWithPrev } from '../../utils/rangeCalc'
 import { productionOnDay, mergeUsage, madeOf, madeInPeriods } from '../../utils/production'
 import TodayProduction from './TodayProduction'
-import InventoryReportCard, { type HintStep } from '../DailyReportPage/InventoryReportCard'
+import InventoryReportCard from '../DailyReportPage/InventoryReportCard'
 import PastInventoryEditor from '../DailyReportPage/PastInventoryEditor'
 import RangeLossCard from '../DailyReportPage/RangeLossCard'
 import MissingCupSuspicionCard from '../DailyReportPage/MissingCupSuspicionCard'
@@ -43,16 +36,14 @@ import { markSetupStep } from '../../utils/setupChecklist'
 // tab báo lên bằng chuỗi mô tả (null = sạch).
 interface Props {
     dateScope: Pick<ReturnType<typeof useDateScope>, 'scope' | 'offset' | 'customRange'>
-    inventoryProgress: OnboardingState['inventoryProgress']
-    setInventoryProgress: Dispatch<SetStateAction<OnboardingState['inventoryProgress']>>
     onUnsavedChange: (summary: string | null) => void
     showToast: ReturnType<typeof useToast>['showToast']
     showError: ReturnType<typeof useToast>['showError']
 }
 
-export default function InventoryAuditTab({ dateScope, inventoryProgress, setInventoryProgress, onUnsavedChange, showToast, showError }: Props) {
+export default function InventoryAuditTab({ dateScope, onUnsavedChange, showToast, showError }: Props) {
     const { addressId, selectedAddress } = useAddress()
-    const { isStaff, profile, isGuest } = useAuth()
+    const { isStaff, profile } = useAuth()
     const { products, recipes, extraIngredients, productExtras, ingredientUnits, productionRows } = useProducts()
     const { todayOrders, todayExpenses, isLoadingHistory, handleLoadHistory } = useHistory()
     const confirm = useConfirm()
@@ -207,51 +198,6 @@ export default function InventoryAuditTab({ dateScope, inventoryProgress, setInv
         usedMap, recipes, extraIngredients, products, productExtras, cashDiff,
     })
 
-    // ── Guide bước 5 (Kiểm kê): hint dòng cà phê, tick khi bấm Lưu. Bắt đầu sau Kết ca (bước 4, /report). ──
-    const cashFlowProgress = useOnboardingProgress('cashFlowProgress', { isGuest, addressId })
-    const hintInventory = isGuest && !!addressId && isCashFlowProgressDone(cashFlowProgress) && !isInventoryProgressDone(inventoryProgress)
-    // Sáng ô Cuối kỳ của dòng cà phê (chi tiết Sử dụng đã hiện sẵn, không còn việc bấm xem).
-    const hintStep: HintStep = 'count'
-    // NVL của bước onboarding: chỉ cà phê (đếm ly/nắp là cùng một thao tác).
-    const coffee = isGuest ? findIngredientByLabel(inventory.ingredientsList, 'cà phê')?.ingredient : undefined
-    const coffeeTyped = !!coffee && (inventory.inventoryInputs[coffee] ?? '') !== ''
-    const hintInventoryIngredient = hintInventory ? coffee ?? null : null
-
-    // Demo: khách chỉ tự đếm cà phê; các NVL/bao bì khác điền sẵn "số nhân viên đếm" = Lý thuyết − đúng phần của mấy
-    // ly pha không bấm bill (getGuestUnbilled) → Tổng hao hụt + thẻ "Khả năng bấm thiếu" chỉ đúng món/số ly,
-    // khớp với số két dư ở Kết ca. Guide gợi ý số cà phê nhập = Lý thuyết − phần cà phê của mấy ly đó. 1 lần mỗi lần mở tab, ô đã có số thì giữ.
-    const prefilledRef = useRef(false)
-    useEffect(() => {
-        if (!hintInventory || !isTodayScope || prefilledRef.current || !inventory.stocksLoaded || !inventory.closingLoaded || !ordersToday.length) return
-        prefilledRef.current = true
-        const unbilled = getGuestUnbilled()?.usage || {}
-        for (const ing of inventory.ingredientsList) {
-            const key = ing.ingredient
-            const used = usedOf(usedMap, key)
-            if (used <= 0) continue
-            const o = inventory.openingInputs[key]
-            const { lyThuyet } = computeBalance({ restockValue: inventory.restockInputs[key], openingValue: o === '' ? undefined : o, openingFallback: inventory.openingStock[key] ?? 0, used })
-            const counted = String(Math.max(0, Math.round(lyThuyet - (unbilled[key] || 0))))
-            if (key === coffee) setInventoryProgress(prev => ({ ...prev, suggest: Number(counted) }))
-            else if ((inventory.inventoryInputs[key] ?? '') === '') inventory.onInventoryChange(key, counted)
-        }
-        setTimeout(() => blurSaveRef.current(), 0) // lưu luôn như rời ô — khỏi dải "chưa lưu" khi khách chưa kịp nhập cà phê
-    }, [hintInventory, isTodayScope, inventory, ordersToday.length, usedMap, coffee, setInventoryProgress])
-
-    // Cà phê đã có số và đã lưu → tick bước sau ~1,2s (toast "Đã lưu" + số vừa lưu còn trên dòng) → dòng thu lại, cuộn
-    // xuống Tổng hao hụt. Effect (không setTimeout trong handleSave): rời trang giữa chừng thì lần sau vào vẫn tick được.
-    useEffect(() => {
-        if (!hintInventory || !coffeeTyped || inventory.isDirty) return
-        const t = setTimeout(() => setInventoryProgress(prev => ({ ...prev, coffee: true })), 1200)
-        return () => clearTimeout(t)
-    }, [hintInventory, coffeeTyped, inventory.isDirty, setInventoryProgress])
-
-    // Đếm xong → cho xem kết luận (Tổng hao hụt + Khả năng bấm thiếu), lát sau tự bỏ lớp tối và bật chuông bổ sung kho (TopNav).
-    const lossStep = isGuest && !!addressId && isInventoryProgressDone(inventoryProgress) && !inventoryProgress.viewedLoss
-    const lossSeen = useForwardReady(lossStep)
-    useEffect(() => {
-        if (lossSeen) setInventoryProgress(prev => ({ ...prev, viewedLoss: true }))
-    }, [lossSeen, setInventoryProgress])
 
     const [isSaving, setIsSaving] = useState(false)
     const [openAudit, setOpenAudit] = useState(true)
@@ -363,11 +309,8 @@ export default function InventoryAuditTab({ dateScope, inventoryProgress, setInv
             ) : isTodayScope ? (
                 <div className="flex flex-col gap-3 animate-fade-in">
                     {/* setTimeout: calcRef (useCounterCalc) cập nhật mẻ mới ở effect sau render — tải lại tồn quầy phải đợi nó. */}
-                    {!isGuest && <TodayProduction onChanged={() => setTimeout(() => inventory.reloadStocks(), 50)} onError={showError} />}
+                    <TodayProduction onChanged={() => setTimeout(() => inventory.reloadStocks(), 50)} onError={showError} />
                     <InventoryReportCard
-                        guide={<OnboardingGuide inline="below" />}
-                        focusSummary={lossStep}
-                        summaryBefore={isGuest && <OnboardingGuide inline hide={!lossStep} />}
                         ingredientsList={inventory.ingredientsList}
                         isLoading={inventory.isLoadingIngredients}
                         openingStock={inventory.openingStock}
@@ -395,13 +338,9 @@ export default function InventoryAuditTab({ dateScope, inventoryProgress, setInv
                         printInfo={printInfo}
                         open={openAudit}
                         onToggleOpen={() => setOpenAudit(o => !o)}
-                        hintIngredient={hintInventoryIngredient}
-                        hintFill={inventoryProgress.suggest}
-                        // Cà phê đã lưu → tắt nhấp nháy ngay (dòng vẫn mở ~1,2s chờ tick, xem effect tick coffee) — khỏi tưởng chưa xong.
-                        hintStep={coffeeTyped && !inventory.isDirty ? null : hintStep}
                         // Viền thẻ bọc: xanh khi đã xác nhận và chưa có số mới, còn lại màu chủ đạo. Dòng trạng thái làm dải đầu thẻ (InventoryReportCard vẽ khung).
-                        statusTone={!isGuest ? (confirmedAt && !changedSince ? 'success' : 'primary') : undefined}
-                        beforeTotal={!isGuest && (
+                        statusTone={confirmedAt && !changedSince ? 'success' : 'primary'}
+                        beforeTotal={(
                             // Đã xác nhận mà chưa có số mới: chỉ báo ✓ + giờ, không nút (bấm lại sẽ dời mốc trừ đơn, tồn quầy nhảy ngược). Còn lại: tiến độ đếm + nút.
                             confirmedAt && !changedSince ? (
                                 <p className="flex items-center gap-1.5 text-[12px] font-bold text-success">

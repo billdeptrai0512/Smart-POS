@@ -14,12 +14,12 @@ const RECHECK_MS = 10 * 60_000
 // khoá cứng → về /addresses. Lỗi mạng → bỏ qua (fail-open).
 export default function SubscriptionGuard() {
     const { addressId } = useAddress()
-    const { isAdmin, isGuest } = useAuth()
+    const { isAdmin } = useAuth()
     const { enabled } = useMonetizationEnabled()
     const navigate = useNavigate()
 
     useEffect(() => {
-        if (!enabled || isAdmin || isGuest || !addressId) return // addressId null = "Mẫu mặc định"
+        if (!enabled || isAdmin || !addressId) return // addressId null = "Mẫu mặc định"
         let cancelled = false
         const check = async () => {
             const res = await fetchSubscriptionStatuses([addressId])
@@ -30,7 +30,7 @@ export default function SubscriptionGuard() {
         const id = setInterval(check, RECHECK_MS)
         const offTabReturn = onTabReturn(check)
         return () => { cancelled = true; clearInterval(id); offTabReturn() }
-    }, [enabled, isAdmin, isGuest, addressId, navigate])
+    }, [enabled, isAdmin, addressId, navigate])
 
     return null
 }

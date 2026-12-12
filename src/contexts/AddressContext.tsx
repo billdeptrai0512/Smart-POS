@@ -10,7 +10,6 @@ import {
     deleteWarehouseGroup as apiDeleteWarehouseGroup, setAddressWarehouseGroup as apiSetAddressWarehouseGroup,
     setWarehouseGroupHub as apiSetWarehouseGroupHub
 } from '../services/authService'
-import { getDemoAddress } from '../services/localRepository'
 import { STORAGE_KEYS } from '../constants/storageKeys'
 import { readJSON, writeJSON } from '../utils/storage'
 import { Outlet } from 'react-router-dom'
@@ -68,30 +67,20 @@ const addressOwnerIdOf = (profile: { id: UUID; role?: string; manager_id?: UUID 
 const readCachedAddress = () => readJSON<SelectedAddress | null>(STORAGE_KEYS.SELECTED_ADDRESS_OBJ, null)
 
 export function AddressProvider() {
-    const { profile, isGuest, hasSession } = useAuth()
+    const { profile, hasSession } = useAuth()
     const cachedAddress = readCachedAddress()
     const [addresses, setAddresses] = useState<Address[]>([])
     const [warehouseGroups, setWarehouseGroups] = useState<WarehouseGroup[]>([])
     const [groupsLoaded, setGroupsLoaded] = useState(false) // false = chưa biết nhóm/kho tổng (xem warehouseRole 'pending')
-    const [selectedAddress, setSelectedAddressState] = useState<SelectedAddress | null>(() => (isGuest ? null : cachedAddress))
+    const [selectedAddress, setSelectedAddressState] = useState<SelectedAddress | null>(cachedAddress)
     // Start unblocked when we already have a cached address — RequireAddress lets
     // POS through immediately and the real list refetches in the background.
-    const [loading, setLoading] = useState(() => isGuest ? true : !cachedAddress)
+    const [loading, setLoading] = useState(!cachedAddress)
     const [fetchError, setFetchError] = useState<string | null>(null)
 
     // Load addresses when profile is available. Synchronous setState in the
-    // guest/no-profile branches is an intentional init reset, not a cascade hazard.
+    // no-profile branch is an intentional init reset, not a cascade hazard.
     useEffect(() => {
-        if (isGuest) {
-            const demo = getDemoAddress()
-            setAddresses([demo])
-            setSelectedAddressState(demo)
-            setWarehouseGroups([]) // grouping không áp dụng guest/local mode
-            setGroupsLoaded(true)
-            setLoading(false)
-            return
-        }
-
         if (!profile?.id) {
             setAddresses([])
             setWarehouseGroups([])
@@ -163,10 +152,8 @@ export function AddressProvider() {
 
             setLoading(false)
         })
-        // ponytail: isGuest/cachedAddress/selectedAddress are read once as this-render
-        // snapshots (gating UI / one-time stale-cache cleanup), not live reactive state —
-        // every path that flips isGuest also updates `profile` (sync or one async hop via
-        // loadProfile), which already re-triggers this effect.
+        // ponytail: cachedAddress/selectedAddress are read once as this-render snapshots
+        // (one-time stale-cache cleanup), not live reactive state.
         //
         // Deps là 3 field nguyên thuỷ, KHÔNG phải object `profile`: loadProfile chạy vài lần
         // lúc khởi động (finish + onAuthStateChange) và mỗi lần setProfile ra object mới dù
@@ -178,7 +165,7 @@ export function AddressProvider() {
     // Máy khác (điện thoại ↔ máy tính) đổi nhóm kho/địa chỉ thì máy này chỉ biết khi tải lại — tải lại nhẹ mỗi lần quay về tab
     // (tối đa 30s/lần). selectedAddress là bản sao riêng nên cũng phải thay bằng bản mới (warehouse_group_id quyết định warehouseRole).
     useEffect(() => {
-        const ownerId = profile?.id && hasSession && !isGuest ? addressOwnerIdOf(profile) : null
+        const ownerId = profile?.id && hasSession ? addressOwnerIdOf(profile) : null
         if (!ownerId) return
         let last = Date.now()
         const refresh = () => {
@@ -200,7 +187,7 @@ export function AddressProvider() {
         window.addEventListener('focus', refresh)
         return () => { document.removeEventListener('visibilitychange', refresh); window.removeEventListener('focus', refresh) }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [profile?.id, profile?.role, profile?.manager_id, hasSession, isGuest])
+    }, [profile?.id, profile?.role, profile?.manager_id, hasSession])
 
     const setSelectedAddress = useCallback((addr: SelectedAddress | null) => {
         setSelectedAddressState(addr)
@@ -222,7 +209,6 @@ export function AddressProvider() {
     }, [profile])
 
     const createNewAddress = useCallback(async (name: string) => {
-        if (isGuest) throw new Error('Vui lòng đăng ký tài khoản để tạo quán mới!')
         if (!profile?.id || (profile.role !== 'manager' && profile.role !== 'admin')) throw new Error('Chỉ quản lý mới có thể tạo địa chỉ')
         const cleanName = (name || '').trim().replace(/\s+/g, ' ')
         if (!cleanName) throw new Error('Tên địa chỉ không được để trống')
@@ -235,7 +221,7 @@ export function AddressProvider() {
         const newAddr = await apiCreateAddress(ownerId, cleanName)
         setAddresses(prev => [...prev, newAddr])
         return newAddr
-    }, [profile, addresses, isGuest])
+    }, [profile, addresses])
 
     // Khuôn chung "ghi API xong, phản chiếu vào addresses + selectedAddress (nếu đang chọn
     // đúng địa chỉ đó) + cache localStorage" — rename/setTables/setPrinters/poll IP
@@ -252,7 +238,6 @@ export function AddressProvider() {
     }, [])
 
     const renameAddress = useCallback(async (addressId: UUID, newName: string) => {
-        if (isGuest) throw new Error('Tính năng này chỉ dành cho tài khoản chính thức!')
         if (!profile?.id || (profile.role !== 'manager' && profile.role !== 'admin')) throw new Error('Chỉ quản lý mới có thể sửa địa chỉ')
         const cleanName = (newName || '').trim().replace(/\s+/g, ' ')
         if (!cleanName) throw new Error('Tên địa chỉ không được để trống')
@@ -263,7 +248,7 @@ export function AddressProvider() {
         const updatedAddr = await apiUpdateAddress(addressId, cleanName)
         syncAddressPatch(addressId, updatedAddr)
         return updatedAddr
-    }, [profile, addresses, isGuest, syncAddressPatch])
+    }, [profile, addresses, syncAddressPatch])
 
     // Danh sách bàn cố định. Mirror renameAddress: cùng guard quản lý — POS đọc
     // addresses.tables từ cache localStorage nên lưới bàn vẽ được ngay lúc cold-start.
@@ -278,12 +263,11 @@ export function AddressProvider() {
     // IP máy in ESC/POS (quầy + bếp) cho app native. Cùng guard/cách đồng bộ như
     // setTables ở trên.
     const setPrinters = useCallback(async (addressId: UUID, printers: { counterPrinterIp?: string | null; kitchenPrinterIp?: string | null }) => {
-        if (isGuest) throw new Error('Tính năng này chỉ dành cho tài khoản chính thức!')
         if (!profile?.id || (profile.role !== 'manager' && profile.role !== 'admin')) throw new Error('Chỉ quản lý mới có thể sửa địa chỉ')
         const updatedAddr = await apiSetAddressPrinters(addressId, printers)
         syncAddressPatch(addressId, updatedAddr)
         return updatedAddr
-    }, [profile, isGuest, syncAddressPatch])
+    }, [profile, syncAddressPatch])
 
     // Đổi IP máy in ở máy A chỉ tự cập nhật selectedAddress ở CHÍNH máy A (xem setPrinters
     // ở trên) — máy B ngồi cùng địa chỉ không có gì đẩy realtime, chỉ thấy IP mới sau khi
@@ -291,7 +275,7 @@ export function AddressProvider() {
     // bắt kịp trong lúc vẫn đang mở app, không cần khởi động lại. Chỉ 3 cột, rẻ hơn hẳn
     // fetchAddresses (select * toàn bộ danh sách) — xem fetchAddressPrinters.
     useEffect(() => {
-        if (isGuest || !selectedAddress?.id) return
+        if (!selectedAddress?.id) return
         const id = selectedAddress.id
         const tick = async () => {
             if (document.hidden) return
@@ -302,10 +286,9 @@ export function AddressProvider() {
         }
         const interval = setInterval(tick, 20000)
         return () => clearInterval(interval)
-    }, [isGuest, selectedAddress?.id, selectedAddress?.counter_printer_ip, selectedAddress?.kitchen_printer_ip, syncAddressPatch])
+    }, [selectedAddress?.id, selectedAddress?.counter_printer_ip, selectedAddress?.kitchen_printer_ip, syncAddressPatch])
 
     const removeAddress = useCallback(async (addressId: UUID) => {
-        if (isGuest) throw new Error('Tính năng này chỉ dành cho tài khoản chính thức!')
         if (!profile?.id || (profile.role !== 'manager' && profile.role !== 'admin')) throw new Error('Chỉ quản lý mới có thể xóa địa chỉ')
         await apiDeleteAddress(addressId)
         setAddresses(prev => prev.filter(a => a.id !== addressId))
@@ -314,11 +297,10 @@ export function AddressProvider() {
             localStorage.removeItem(STORAGE_KEYS.SELECTED_ADDRESS)
             localStorage.removeItem(STORAGE_KEYS.SELECTED_ADDRESS_OBJ)
         }
-    }, [profile, selectedAddress, isGuest])
+    }, [profile, selectedAddress])
 
     // Kho tổng dùng chung nhiều địa chỉ — 1 địa chỉ chỉ thuộc tối đa 1 nhóm (groupId=null = rời nhóm).
     const createWarehouseGroup = useCallback(async (addressId: UUID, name: string) => {
-        if (isGuest) throw new Error('Tính năng này chỉ dành cho tài khoản chính thức!')
         if (!profile?.id || (profile.role !== 'manager' && profile.role !== 'admin')) throw new Error('Chỉ quản lý mới có thể tạo nhóm kho tổng')
         const cleanName = (name || '').trim()
         if (!cleanName) throw new Error('Tên nhóm không được để trống')
@@ -327,38 +309,34 @@ export function AddressProvider() {
         setWarehouseGroups(prev => [...prev, { id: groupId, manager_id: managerId, name: cleanName, created_at: new Date().toISOString() }])
         syncAddressPatch(addressId, { warehouse_group_id: groupId })
         return groupId
-    }, [profile, isGuest, addresses, syncAddressPatch])
+    }, [profile, addresses, syncAddressPatch])
 
     const renameWarehouseGroup = useCallback(async (groupId: UUID, name: string) => {
-        if (isGuest) throw new Error('Tính năng này chỉ dành cho tài khoản chính thức!')
         const cleanName = (name || '').trim()
         if (!cleanName) throw new Error('Tên nhóm không được để trống')
         await apiUpsertWarehouseGroup(groupId, cleanName)
         setWarehouseGroups(prev => prev.map(g => g.id === groupId ? { ...g, name: cleanName } : g))
-    }, [isGuest])
+    }, [])
 
     const removeWarehouseGroup = useCallback(async (groupId: UUID) => {
-        if (isGuest) throw new Error('Tính năng này chỉ dành cho tài khoản chính thức!')
         await apiDeleteWarehouseGroup(groupId)
         setWarehouseGroups(prev => prev.filter(g => g.id !== groupId))
         setAddresses(prev => prev.map(a => a.warehouse_group_id === groupId ? { ...a, warehouse_group_id: null } : a))
-    }, [isGuest])
+    }, [])
 
     // groupId=null → rời nhóm, kho tổng của địa chỉ này trở lại độc lập.
     const setAddressGroup = useCallback(async (addressId: UUID, groupId?: UUID | null) => {
-        if (isGuest) throw new Error('Tính năng này chỉ dành cho tài khoản chính thức!')
         await apiSetAddressWarehouseGroup(addressId, groupId ?? null)
         syncAddressPatch(addressId, { warehouse_group_id: groupId ?? null })
         // Server gỡ hub khi địa chỉ hub rời nhóm — phản chiếu ở client.
         setWarehouseGroups(prev => prev.map(g => g.hub_address_id === addressId && g.id !== groupId ? { ...g, hub_address_id: null } : g))
-    }, [isGuest, syncAddressPatch])
+    }, [syncAddressPatch])
 
     // addressId null → bỏ đặt kho tổng của nhóm.
     const setGroupHub = useCallback(async (groupId: UUID, addressId: UUID | null) => {
-        if (isGuest) throw new Error('Tính năng này chỉ dành cho tài khoản chính thức!')
         await apiSetWarehouseGroupHub(groupId, addressId)
         setWarehouseGroups(prev => prev.map(g => g.id === groupId ? { ...g, hub_address_id: addressId } : g))
-    }, [isGuest])
+    }, [])
 
     // Vai trò của địa chỉ ĐANG CHỌN trong nhóm kho chung:
     //   'none'  = không thuộc nhóm · 'hub' = kho tổng (nơi giữ hàng, chia hàng, nhập kho) · 'member' = chi nhánh nhận hàng

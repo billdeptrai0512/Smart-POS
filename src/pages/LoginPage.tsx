@@ -21,7 +21,7 @@ const GUEST_BTN =
     'w-full py-3.5 rounded-[14px] bg-primary/5 uppercase border border-primary/40 text-primary font-black text-sm hover:bg-primary/10 hover:border-primary/60 focus-visible:outline-2 focus-visible:outline-primary/50 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed'
 
 export default function LoginPage() {
-    const { signIn, startShop, signOut, user, isGuest } = useAuth()
+    const { signIn, startShop, signOut, user } = useAuth()
     const navigate = useNavigate()
     const [username, setUsername] = useState('')
     const [password, setPassword] = useState('')
@@ -32,12 +32,11 @@ export default function LoginPage() {
     const [shopName, setShopName] = useState('')
 
     useEffect(() => { trackLoginPageVisit() }, [])
-    // Đã đăng nhập thì không cho vào đây: bấm "Dùng thử" khi còn phiên thật, supabase báo lại SIGNED_IN giữa chừng → app tự thoát chế độ khách (AuthContext).
+    // Đã đăng nhập thì không cho vào đây.
     // guestLoading: đang tạo quán — có session ẩn danh trước khi chi nhánh xong, đừng đá sang /addresses giữa chừng.
-    const signedIn = !!user && !isGuest && !guestLoading
+    const signedIn = !!user && !guestLoading
 
     // "Tạo quán": tài khoản ẩn danh + chi nhánh thật ngay (AuthContext.startShop), dữ liệu giữ nguyên khi lưu tài khoản sau.
-    // Demo "một ngày của quán" (initGuestMode) tạm ẩn — code còn nguyên, chưa xoá.
     // Vào thẳng trang Thực đơn: việc đầu tiên chủ quán làm khi setup.
     async function handleGuest(e: FormEvent) {
         e.preventDefault()

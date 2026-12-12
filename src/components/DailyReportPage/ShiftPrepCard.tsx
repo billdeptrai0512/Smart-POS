@@ -1,9 +1,8 @@
-import { Fragment, useState, useEffect, useRef, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import type { PrepItem } from '../../utils/prepToday'
 import { Check, X, RotateCcw, Pencil, Plus, Minus, ChevronUp, ChevronDown } from 'lucide-react'
 import { ingredientLabel } from '../../utils/ingredients'
 import { formatPackCount, formatPackedQty, unitTiersOf } from '../../utils/inventory'
-import { onboardingHintClass } from '../../utils/onboardingHint'
 import { SECTION_BAND } from '../common/NoticeSheet'
 
 // Viên thuốc CTA dùng chung cho cả 2 card (Lấy / Mua) — màu theo trạng thái do từng nơi ghép thêm.
@@ -30,8 +29,6 @@ interface Props {
     packVerb: string
     // Card Mua: gộp 4 ô (lưới 2×2) thành 1 hàng 3 nhãn — Tồn kho | Tối thiểu | Cần rút ra quầy (số = `have`).
     threeFields?: boolean
-    // Guide khách dùng thử: nút "Lấy"/"Mua" của món đầu tiên chưa xử lý nhấp nháy (và cuộn tới) — xong nhảy món kế.
-    hintNext?: boolean
     // Không gom món đã mua đủ vào dòng "Đã mua đủ (N)" — khách dùng thử vừa nhập kho phải thấy lại từng món.
     expandDone?: boolean
     // Card Soạn của /pos: tick = TRỪ kho dự trữ → kho = 0 thì không tick được (viên "Nhập kho" nếu có onOpen, không thì "Hết kho"), kho thiếu thì nhãn ghi số lấy được.
@@ -69,7 +66,6 @@ export default function ShiftPrepCard({
     // nếu có pack_size, không thì "<packVerb> X <đơn vị>".
     packVerb,
     threeFields = false,
-    hintNext = false,
     expandDone = false,
     stockGate = false,
 }: Props) {
@@ -97,11 +93,6 @@ export default function ShiftPrepCard({
     // đứng yên suốt ngày, chỉ không chiếm ~155px mỗi món. Bấm dòng đó để xem lại từng món.
     const [doneToggled, setDoneToggled] = useState(false)
     const doneOpen = expandDone || doneToggled
-    const nextKey = hintNext ? ordered.find(it => !checked[it.ingredient] && !skipped[it.ingredient] && !it.done)?.ingredient : undefined
-    const nextRef = useRef<HTMLElement | null>(null)
-    const refIfNext = (ingredient: string) => (el: HTMLElement | null) => { if (ingredient === nextKey) nextRef.current = el }
-    // Cuộn cả DÒNG (không chỉ viên thuốc) vào giữa — 'nearest' trên viên chỉ kéo tới mép viên, dòng cuối vẫn khuất dưới đáy sheet.
-    useEffect(() => { nextRef.current?.parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, [nextKey])
     const doneCount = skipMode ? 0 : ordered.filter(it => it.done).length
 
     return (
@@ -290,8 +281,7 @@ export default function ShiftPrepCard({
                                     ) : <>
                                     {/* Viên một khối [ ✎ | Lấy 2 bịch ]: ngăn ✎ dính mép trái, nhãn canh giữa phần còn lại. */}
                                     <span
-                                        ref={refIfNext(it.ingredient)}
-                                        className={`self-center ${PILL} w-[148px] ${editable ? 'pl-0' : ''} ${onboardingHintClass(it.ingredient === nextKey, 'solid')} ${
+                                        className={`self-center ${PILL} w-[148px] ${editable ? 'pl-0' : ''} ${
                                         isDone ? 'bg-success/15 text-success'
                                             : isSkipped ? 'bg-border/30 text-text-dim'
                                                 : noStock ? 'bg-danger/10 text-danger'
@@ -328,11 +318,10 @@ export default function ShiftPrepCard({
                             </span>
                         ) : (
                             <button
-                                ref={refIfNext(it.ingredient)}
                                 type="button"
                                 onClick={restock}
                                 title="Nhập kho"
-                                className={`self-center ${PILL} bg-primary/10 text-primary active:scale-95 ${onboardingHintClass(it.ingredient === nextKey, 'solid')}`}
+                                className={`self-center ${PILL} bg-primary/10 text-primary active:scale-95`}
                             >
                                 {ctaLabel}
                             </button>

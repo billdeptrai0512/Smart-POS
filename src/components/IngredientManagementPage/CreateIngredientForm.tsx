@@ -15,7 +15,7 @@ interface Props {
     onSubmit: (name: string, unit: string, groupId: string, unitCost: number) => void
 }
 
-// groups = null (guest/template, chưa có bảng nhóm) → ẩn ô chọn nhóm.
+// groups = null (Mẫu mặc định, chưa có bảng nhóm) → ẩn ô chọn nhóm.
 // Tự giữ name/unit/groupId: modal gỡ mount sau khi tạo xong nên state tự reset; lỗi thì form còn nguyên giá trị.
 export default function CreateIngredientForm({ groups, saving, onManageGroups, onSubmit }: Props) {
     const [name, setName] = useState('')

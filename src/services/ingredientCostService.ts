@@ -1,19 +1,8 @@
 import { supabase } from '../lib/supabaseClient'
-import * as localRepo from './localRepository'
 import type { UUID, Row } from '../types/domain'
 
 // Fetch ingredient costs + units in one query, return both shapes
 export async function fetchIngredientCostsAndUnits(addressId: UUID | null) {
-    if (localRepo.isGuest()) {
-        const rows = localRepo.fetchLocalIngredientCosts(addressId)
-        const costs: Row = {}, units: Row = {}
-        rows.forEach((r: Row) => {
-            costs[r.ingredient] = r.unit_cost
-            units[r.ingredient] = r.unit
-        })
-        // ponytail: guest không có nhóm nguyên liệu (groups null = không hỗ trợ) — thêm khi guest cần chia nhóm.
-        return { costs, units, rows, groups: null }
-    }
     // ingredient_costs is now per-address (like products/recipes). Default rows
     // (address_id IS NULL) are a one-time seed/template — copied to each new
     // address via the seed_address_ingredient_costs trigger and the backfill in
@@ -95,10 +84,6 @@ export async function setIngredientsGroup(ingredients: string[], addressId: UUID
 
 // Chỉ đổi tên hiển thị — UPDATE (không upsert) để không mang theo unit_cost cũ ghi đè giá do phiên khác vừa sửa.
 export async function setIngredientDisplayName(ingredient: string, addressId: UUID, displayName: string) {
-    if (localRepo.isGuest()) {
-        const cur = localRepo.fetchLocalIngredientCosts(addressId).find((r: Row) => r.ingredient === ingredient)
-        return localRepo.upsertLocalIngredientCost({ ingredient, address_id: addressId, unit_cost: cur?.unit_cost ?? 0, displayName })
-    }
     const { error } = await supabase.from('ingredient_costs').update({ display_name: displayName }).eq('address_id', addressId).eq('ingredient', ingredient)
     if (error) throw error
 }
@@ -106,10 +91,8 @@ export async function setIngredientDisplayName(ingredient: string, addressId: UU
 // Upsert an ingredient cost
 export async function upsertIngredientCost(ingredient: string, unitCost: number, addressId: UUID | null = null, unit: string | null = null, opts: Row = {}) {
     // unit defaults to null when the caller only wants to touch unit_cost (e.g.
-    // processIngredientRestock never passes it) — must stay OUT of the guest payload
-    // entirely (like the Supabase branch below already does via `if (unit) ...`), or
-    // upsertLocalIngredientCost's merge will wipe the ingredient's already-stored unit.
-    if (localRepo.isGuest()) return localRepo.upsertLocalIngredientCost({ ingredient, unit_cost: unitCost, address_id: addressId, ...(unit ? { unit } : {}), ...opts })
+    // processIngredientRestock never passes it) — keep it out of the payload, or the
+    // upsert wipes the ingredient's already-stored unit.
     const payload: Row = { ingredient, unit_cost: unitCost }
     if (unit) payload.unit = unit
     if (addressId) payload.address_id = addressId
@@ -139,9 +122,6 @@ export async function upsertIngredientCost(ingredient: string, unitCost: number,
 // Returns: { recipes_updated, closings_updated, expenses_updated, costs_action }
 //   costs_action ∈ 'renamed' | 'merged' | 'none' | 'noop'
 export async function syncIngredientKey(addressId: UUID, oldKey: string, newKey: string) {
-    if (localRepo.isGuest()) {
-        return localRepo.renameLocalIngredient(addressId, oldKey, newKey)
-    }
     if (!addressId) throw new Error('addressId required for syncIngredientKey')
     if (oldKey === newKey) return { recipes_updated: 0, closings_updated: 0, expenses_updated: 0, costs_action: 'noop' }
     const { data, error } = await supabase.rpc('sync_ingredient_key', {
@@ -156,7 +136,6 @@ export async function syncIngredientKey(addressId: UUID, oldKey: string, newKey:
 // Delete an ingredient cost entry — also cleans recipes + extra_ingredients for this address.
 // Uses the delete_ingredient RPC for atomic cleanup across all tables.
 export async function deleteIngredientCost(ingredient: string, addressId: UUID | null = null) {
-    if (localRepo.isGuest()) return localRepo.deleteLocalIngredientCost(ingredient)
 
     if (addressId) {
         // Use RPC for full cleanup (ingredient_costs + recipes + extra_ingredients)

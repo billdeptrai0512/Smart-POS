@@ -344,7 +344,7 @@ export default function IngredientDetailPage() {
     }
 
     async function handleRestock({ ingredient: ing, qty, subtotal, discount, extraCost, paid, paymentMethod, cashPhase, purchaseDate }: RestockPayload) {
-        // beforeStock only used by guest / default-address paths; the address RPC
+        // beforeStock only used by the default-address path; the address RPC
         // computes its own authoritative snapshot. Only include when stocks đã load.
         const snapshot = stockData ? { beforeStock: stockData.warehouse_stock } : {}
         const result = await processIngredientRestock(addressId, ing, qty, profile?.name ?? null, {

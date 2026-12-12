@@ -1,12 +1,11 @@
 import { supabase } from '../lib/supabaseClient'
-import * as localRepo from './localRepository'
 import { fetchAllPages } from './fetchAllPages'
 import type { Row, UUID } from '../types/domain'
 
 // Tổng hợp nhập kho của MỌI nguyên liệu trong 1 khoảng ngày (nhóm kho tổng chung = 1 kho), 1 dòng / (nguyên liệu, địa chỉ):
 //   qty/spent/owing — phiếu nhập còn hiệu lực (bỏ hủy + hiệu chỉnh); cùng cách tính với card tổng kết ở Nhật ký.
 //   withdrawnQty    — "Rút ra quầy" = Σ inventory_report[].restock của phiếu chốt ca.
-// Đường chính: RPC get_restock_summary (cộng ngay trong DB, migration 20261024). Rơi về cộng ở JS khi RPC chưa apply / guest.
+// Đường chính: RPC get_restock_summary (cộng ngay trong DB, migration 20261024). Rơi về cộng ở JS khi RPC chưa apply.
 export interface RestockSummaryRow {
     ingredient: string
     address_id: UUID
@@ -78,13 +77,6 @@ async function fetchSummaryInJs(addressIds: UUID[], fromDate: string, toDate: st
 }
 
 export async function fetchRestockSummary(addressIds: UUID[], fromDate: string, toDate: string): Promise<RestockSummaryRow[]> {
-    if (localRepo.isGuest()) {
-        const id = addressIds[0] // guest không có nhóm kho tổng
-        const payments = localRepo.fetchAllLocalExpensePayments(id)
-        const expenses = localRepo.fetchAllLocalExpenses(id).filter((e: Row) => e.is_refill)
-            .map((e: Row) => ({ ...e, payments: payments.filter((p: Row) => p.expense_id === e.id) }))
-        return aggregateRestockSummary(expenses, localRepo.fetchAllLocalShiftClosings(id), new Date(fromDate).getTime(), new Date(toDate).getTime())
-    }
     if (!addressIds.length) return []
     const { data, error } = await supabase.rpc('get_restock_summary', { p_address_ids: addressIds, p_from: fromDate, p_to: toDate })
     if (!error) {

@@ -82,6 +82,7 @@ export default function IngredientCostItem({
 
     return (
         <div
+            data-guide="ingredient-card"
             className={`bg-surface border rounded-[14px] p-3 flex flex-col gap-2 min-w-0 cursor-pointer hover:bg-surface-light/40 transition-colors ${borderClass}`}
             onClick={() => onOpen?.(ingredient)}
         >

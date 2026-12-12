@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Check, ChevronDown, Home, Search } from 'lucide-react'
 import { useAddress } from '../../contexts/AddressContext'
-import { useAuth } from '../../contexts/AuthContext'
 import { useAddressStats } from '../../contexts/AddressStatsContext'
 import { useCart } from '../../contexts/CartContext'
 import { useConfirm } from '../../contexts/ConfirmContext'
@@ -18,7 +17,6 @@ const fold =(s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/�
 // Ô địa chỉ trên thanh POS: chạm → danh sách địa chỉ, chọn là đổi ngay không qua /addresses.
 // Đổi địa chỉ = POSProvider remount (RequireAddress key theo id) nên giỏ hàng đang dựng sẽ mất → hỏi trước.
 export default function AddressSwitcher() {
-    const { isGuest } = useAuth()
     const { addresses, selectedAddress, setSelectedAddress } = useAddress()
     const { revenueMap, subscriptionRowsMap } = useAddressStats()
     const { enabled: monetization, loading: flagLoading } = useMonetizationEnabled()
@@ -52,7 +50,7 @@ export default function AddressSwitcher() {
             <button
                 type="button"
                 data-address-switcher
-                onClick={addresses.length > 1 ? () => { setQ(''); setOpen(true) } : () => navigate(isGuest ? '/login' : '/addresses')}
+                onClick={addresses.length > 1 ? () => { setQ(''); setOpen(true) } : () => navigate('/addresses')}
                 className="min-w-0 flex-1 h-10 px-3 flex items-center gap-2 rounded-[14px] bg-bg border border-border/60 active:bg-border/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
                 <span className="flex-1 min-w-0 truncate text-left text-[13px] font-black uppercase tracking-wide text-success">{selectedAddress?.name}</span>
@@ -71,11 +69,9 @@ export default function AddressSwitcher() {
                                 className="flex-1 min-w-0 bg-transparent text-[14px] font-bold text-text placeholder:text-text-dim focus:outline-none"
                             />
                         </label>
-                        {!isGuest && (
-                            <button type="button" aria-label="Về trang địa chỉ" onClick={() => { setOpen(false); navigate('/addresses') }} className={`${SHEET_BTN} text-success`}>
-                                <Home size={19} />
-                            </button>
-                        )}
+                        <button type="button" aria-label="Về trang địa chỉ" onClick={() => { setOpen(false); navigate('/addresses') }} className={`${SHEET_BTN} text-success`}>
+                            <Home size={19} />
+                        </button>
                     </div>
                     <div className="min-h-0 overflow-y-auto p-3 flex flex-col gap-1.5">
                         {shown.map(a => (

@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabaseClient'
-import * as localRepo from './localRepository'
 import { startOfDayVN } from '../utils/dateVN'
 import { fetchAllPages } from './fetchAllPages'
 import { reportCache, invalidateReportCache } from './cache'
@@ -9,7 +8,6 @@ import type { UUID, Row, ExpenseCategory } from '../types/domain'
 
 // Fetch today's expenses, newest first (optionally scoped by address)
 export async function fetchTodayExpenses(addressId: UUID | null) {
-    if (localRepo.isGuest()) return localRepo.fetchLocalExpenses(addressId)
     const today = startOfDayVN()
 
     let query = supabase
@@ -42,14 +40,6 @@ export async function insertExpense(
     paymentMethod = 'cash', metadata: Row = {}, categoryId: UUID | null = null, createdAt: string | null = null, extraCols: Row | null = null,
 ) {
     invalidateReportCache(addressId)
-    if (localRepo.isGuest()) {
-        // Only set created_at when explicitly backdating — an explicit `created_at:
-        // undefined` key would override insertLocalExpense's own now() default via
-        // object spread, producing an Invalid Date that fails every "today" filter.
-        const guestPayload: Row = { name, amount, address_id: addressId, is_fixed: isFixed, staff_name: staffName, is_refill: isRefill, payment_method: paymentMethod, metadata, category_id: categoryId, ...(extraCols || {}) }
-        if (createdAt) guestPayload.created_at = createdAt
-        return localRepo.insertLocalExpense(guestPayload)
-    }
     const payload: Row = { name, amount, is_fixed: isFixed, is_refill: isRefill, payment_method: paymentMethod, metadata }
     if (addressId) payload.address_id = addressId
     if (staffName) payload.staff_name = staffName
@@ -70,7 +60,6 @@ export async function insertExpense(
 // addressId unknown here so flush the whole report cache.
 export async function updateExpense(id: UUID, updates: Row) {
     invalidateReportCache(null)
-    if (localRepo.isGuest()) return localRepo.updateLocalExpense(id, updates)
     const payload: Row = {}
     if (updates.category_id !== undefined) payload.category_id = updates.category_id
     if (updates.name !== undefined) payload.name = updates.name
@@ -93,7 +82,6 @@ export async function updateExpense(id: UUID, updates: Row) {
 // Delete an expense — addressId unknown here so flush the whole report cache.
 export async function deleteExpense(expenseId: UUID) {
     invalidateReportCache(null)
-    if (localRepo.isGuest()) return localRepo.deleteLocalExpense(expenseId)
     const { error } = await supabase
         .from('expenses')
         .delete()
@@ -105,15 +93,6 @@ export async function deleteExpense(expenseId: UUID) {
 // Fetch expenses within a date range
 export async function fetchExpensesByRange(addressId: UUID | null, start: Date, end: Date) {
     return reportCache.through([addressId, 'expensesByRange', start.toISOString(), end.toISOString()], async () => {
-        if (localRepo.isGuest()) {
-            const sMs = start.getTime(), eMs = end.getTime()
-            return localRepo.fetchAllLocalExpenses(addressId)
-                .filter(x => {
-                    const t = new Date(x.created_at).getTime()
-                    return t >= sMs && t <= eMs
-                })
-                .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-        }
         try {
             return await fetchAllPages((from, to) => {
                 let query = supabase
@@ -137,23 +116,6 @@ export async function fetchIngredientRestockHistory(addressIds: (UUID | null)[] 
     // filter(Boolean): "Mẫu mặc định" (admin) có id null — không lọc thì .in() gửi "null"
     // và Postgres trả 22P02. Cùng cách xử lý với fetchIngredientWithdrawals.
     const ids = (Array.isArray(addressIds) ? addressIds : [addressIds]).filter(Boolean)
-    if (localRepo.isGuest()) {
-        const addressId = ids[0] // guest không hỗ trợ nhóm kho tổng
-        const expenses = localRepo.fetchAllLocalExpenses(addressId).filter(e =>
-            e.is_refill && e.metadata?.ingredient === ingredient &&
-            new Date(e.created_at) >= new Date(fromDate) &&
-            new Date(e.created_at) <= new Date(toDate)
-        )
-        const payments = localRepo.fetchAllLocalExpensePayments(addressId)
-        return expenses
-            .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-            .map(e => ({
-                ...e,
-                discount_amount: e.discount_amount || 0,
-                extra_cost: e.extra_cost || 0,
-                payments: payments.filter(p => p.expense_id === e.id),
-            }))
-    }
     if (!ids.length) return []
     // Nested select kéo luôn payments để FE tính owing & hiển thị badge mà không cần round-trip phụ.
     const { data, error } = await supabase
@@ -181,7 +143,6 @@ export async function fetchIngredientRestockHistory(addressIds: (UUID | null)[] 
 export async function fetchExpenseCategories(addressId?: UUID | null): Promise<ExpenseCategory[]> {
     if (!addressId) return []
     return reportCache.through<ExpenseCategory[]>([addressId, 'expenseCategories'], async () => {
-        if (localRepo.isGuest()) return localRepo.fetchLocalExpenseCategories(addressId) as ExpenseCategory[]
         const { data, error } = await supabase
             .from('expense_categories')
             .select('id, name, group_section, sort_order, is_active, is_default, created_at')
@@ -200,7 +161,6 @@ export async function fetchExpenseCategories(addressId?: UUID | null): Promise<E
 export async function insertExpenseCategory(addressId: UUID | null | undefined, { name, group_section, sort_order = 100 }: { name: string; group_section: string; sort_order?: number }): Promise<ExpenseCategory> {
     if (!addressId) throw new Error('addressId required')
     invalidateReportCache(addressId)
-    if (localRepo.isGuest()) return localRepo.insertLocalExpenseCategory({ address_id: addressId, name, group_section, sort_order }) as unknown as ExpenseCategory
     const { data, error } = await supabase
         .from('expense_categories')
         .insert({ address_id: addressId, name, group_section, sort_order })
@@ -213,7 +173,6 @@ export async function insertExpenseCategory(addressId: UUID | null | undefined, 
 // Partial update. addressId unknown — flush all.
 export async function updateExpenseCategory(id: UUID, updates: Row) {
     invalidateReportCache(null)
-    if (localRepo.isGuest()) return localRepo.updateLocalExpenseCategory(id, updates)
     const payload: Row = {}
     if (updates.name !== undefined) payload.name = updates.name
     if (updates.group_section !== undefined) payload.group_section = updates.group_section
@@ -233,7 +192,6 @@ export async function updateExpenseCategory(id: UUID, updates: Row) {
 // label in the manage sheet so managers see what they're about to delete.
 export async function fetchExpenseCategoryCounts(addressId?: UUID | null) {
     if (!addressId) return {}
-    if (localRepo.isGuest()) return localRepo.fetchLocalExpenseCategoryCounts(addressId)
     const { data, error } = await supabase
         .from('expenses')
         .select('category_id')
@@ -253,7 +211,6 @@ export async function fetchExpenseCategoryCounts(addressId?: UUID | null) {
 // deleteExpenseCategory; used by the "Hoàn tác" undo after a delete.
 export async function restoreExpenseCategory(id: UUID) {
     invalidateReportCache(null)
-    if (localRepo.isGuest()) return localRepo.restoreLocalExpenseCategory(id)
     const { error } = await supabase
         .from('expense_categories')
         .update({ is_active: true })
@@ -268,7 +225,6 @@ export async function restoreExpenseCategory(id: UUID) {
 // profit report never silently dumps them into "Chi phí khác". Newest first.
 export async function fetchExpensesByCategory(addressId?: UUID | null, categoryId?: UUID | null) {
     if (!addressId || !categoryId) return []
-    if (localRepo.isGuest()) return localRepo.fetchLocalExpensesByCategory(addressId, categoryId)
     const { data, error } = await supabase
         .from('expenses')
         .select('id, name, amount, category_id, created_at')
@@ -291,7 +247,6 @@ export async function fetchExpensesByCategory(addressId?: UUID | null, categoryI
 // (see fetchExpensesByCategory). Otherwise orphaned rows fall back to "Chi phí khác".
 export async function deleteExpenseCategory(id: UUID) {
     invalidateReportCache(null)
-    if (localRepo.isGuest()) return localRepo.deleteLocalExpenseCategory(id)
     const { error } = await supabase
         .from('expense_categories')
         .update({ is_active: false })

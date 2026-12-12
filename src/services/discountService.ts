@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabaseClient'
-import * as localRepo from './localRepository'
 import type { UUID, Row } from '../types/domain'
 import type { DiscountProgram } from '../utils/discountPrograms'
 
@@ -8,7 +7,6 @@ import type { DiscountProgram } from '../utils/discountPrograms'
 // product_toppings) — xem plan "Chương trình giảm giá tự động theo lịch".
 
 export async function fetchDiscountPrograms(addressId: UUID | null): Promise<DiscountProgram[]> {
-    if (localRepo.isGuest()) return localRepo.fetchLocalDiscountPrograms(addressId) as DiscountProgram[]
     if (!addressId) return []
     const { data, error } = await supabase
         .from('discount_programs')
@@ -23,20 +21,17 @@ export async function fetchDiscountPrograms(addressId: UUID | null): Promise<Dis
 }
 
 export async function insertDiscountProgram(payload: Row) {
-    if (localRepo.isGuest()) return localRepo.insertLocalDiscountProgram(payload)
     const { data, error } = await supabase.from('discount_programs').insert(payload).select().single()
     if (error) throw error
     return data
 }
 
 export async function updateDiscountProgram(programId: UUID, patch: Row) {
-    if (localRepo.isGuest()) return localRepo.updateLocalDiscountProgram(programId, patch)
     const { error } = await supabase.from('discount_programs').update(patch).eq('id', programId)
     if (error) throw error
 }
 
 export async function deleteDiscountProgram(programId: UUID) {
-    if (localRepo.isGuest()) return localRepo.deleteLocalDiscountProgram(programId)
     const { error } = await supabase.from('discount_programs').delete().eq('id', programId)
     if (error) throw error
     return true
@@ -45,7 +40,6 @@ export async function deleteDiscountProgram(programId: UUID) {
 // ---- Discount program <-> product links (nhiều-nhiều, mirrors product_toppings) ----
 
 export async function fetchDiscountProgramProductLinks(programIds: UUID[]) {
-    if (localRepo.isGuest()) return localRepo.fetchLocalDiscountProgramProductLinks(programIds)
     if (!programIds?.length) return []
     const { data, error } = await supabase
         .from('discount_program_products')
@@ -61,7 +55,6 @@ export async function fetchDiscountProgramProductLinks(programIds: UUID[]) {
 // Ghi đè toàn bộ danh sách món của 1 chương trình — xoá hết row cũ rồi insert lại theo danh
 // sách mới, mirrors setToppingProductLinks (số lượng nhỏ, đơn giản hơn tính diff).
 export async function setDiscountProgramProducts(programId: UUID, productIds: UUID[]) {
-    if (localRepo.isGuest()) return localRepo.setLocalDiscountProgramProducts(programId, productIds)
     const { error: delError } = await supabase.from('discount_program_products').delete().eq('discount_program_id', programId)
     if (delError) throw delError
     if (productIds.length === 0) return

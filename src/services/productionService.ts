@@ -1,12 +1,10 @@
 import { supabase } from '../lib/supabaseClient'
-import * as localRepo from './localRepository'
 import type { UUID, Row } from '../types/domain'
 import type { ProductionRow } from '../utils/production'
 
 // Các mẻ sản xuất còn hiệu lực từ 00:00 VN của `fromDay` ('YYYY-MM-DD') tới nay. Lỗi / bảng chưa migrate (20261027) → []:
 // trang tồn kho không được hỏng vì tính năng này. withCancelled: Nhật ký còn hiện cả mẻ đã hủy (mờ) để có dấu vết.
 export async function fetchProduction(addressId: UUID, fromDay: string, withCancelled = false): Promise<(ProductionRow & Row)[]> {
-    if (localRepo.isGuest()) return []
     let q = supabase.from('production_batches')
         .select('id, product_id, created_at, output_ingredient, batches, output_qty, inputs, staff_name, cancelled_at')
         .eq('address_id', addressId)

@@ -1,12 +1,11 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import Fab from '../components/common/Fab'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { calculateItemCost, parseVNDInput, formatVNDInput } from '../utils'
 import { aggregateOrderStats, buildExtraMaps, buildHourlyLineChart, inTimeWindow } from '../utils/reportStats'
 import { getPendingOrders, removePendingOrder } from '../hooks/useOfflineSync'
 import { dateStringVN, isSameDayVN } from '../utils/dateVN'
 import { calcRangeWithLabel } from '../utils/rangeCalc'
-import { goToMenuStep } from '../utils/menuSequence'
 import { useTabRoute } from '../hooks/useTabRoute'
 import { useDateScope } from '../hooks/useDateScope'
 import { useHistoryRangeFetch } from '../hooks/useHistoryRangeFetch'
@@ -18,15 +17,10 @@ import { useStats } from '../contexts/StatsContext'
 import { useHistory } from '../contexts/HistoryContext'
 import { useConfirm } from '../contexts/ConfirmContext'
 import { useAuth } from '../contexts/AuthContext'
-import { readOnboardingState, writeOnboardingState } from '../utils/onboardingStorage'
-import { useOnboardingProgress } from '../hooks/useOnboardingProgress'
 import HistoryHeader from '../components/HistoryPage/HistoryHeader'
 import TimeRangeSelect from '../components/HistoryPage/TimeRangeSelect'
 import OrdersList from '../components/HistoryPage/OrdersList'
-import OnboardingGuide from '../components/common/onboarding/OnboardingGuide'
-import GuideTapRow from '../components/common/onboarding/GuideTapRow'
-import FocusMask from '../components/common/FocusMask'
-import { useForwardReady } from '../hooks/useForwardReady'
+import { usePageTour, q } from '../components/common/onboarding/usePageTour'
 import SalesCard from '../components/DailyReportPage/SalesCard'
 import ExpensePanel from '../components/HistoryPage/ExpensePanel'
 import AddExpenseModal from '../components/HistoryPage/AddExpenseModal'
@@ -37,7 +31,6 @@ import Toast from '../components/POSPage/Toast'
 import type { CartExtra, Row } from '../types/domain'
 
 export default function HistoryPage() {
-    const navigate = useNavigate()
     const location = useLocation()
     const { addressId } = useAddress()
     const confirm = useConfirm()
@@ -48,41 +41,21 @@ export default function HistoryPage() {
     } = useHistory()
     const { retrySync } = useStats()
     const { toast, showToast } = useCart()
-    const { isGuest, profile } = useAuth()
+    const { profile } = useAuth()
 
     useEffect(() => {
         if (!isLoadingHistory) handleLoadHistory()
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
-    // Onboarding: "Xem nhật ký" only counts once step "Bán hàng" is done (order sent — see
-    // onboarding/steps.ts); visiting /history before that doesn't tick it, so the order
-    // matters, not just "has this page ever been opened".
-    useEffect(() => {
-        if (!isGuest || !addressId) return
-        const { orderProgress } = readOnboardingState(addressId)
-        if (!orderProgress.viewedHistory && orderProgress.sent >= 1) {
-            writeOnboardingState(addressId, { orderProgress: { ...orderProgress, viewedHistory: true } })
-        }
-    }, [isGuest, addressId])
-
     // ─── Navigation state ─────────────────────────────────────────────
     const expensesToView: Row[] | undefined = location.state?.expensesToView  // read-only past date list
     const isReadOnly = location.state?.isReadOnly || false
-    const backTo = location.state?.from || '/pos'
 
     // ─── UI state ─────────────────────────────────────────────────────
     // Tab nằm trên URL: /history/sales · /history/expense.
     const [activeTab, setActiveTab] = useTabRoute('/history')
     const [showAddModal, setShowAddModal] = useState(false)
-
-    // Onboarding phase 2 "Nhật ký": một việc duy nhất — sang Báo cáo (viewedReport, ghi ở nút "tiến" bên dưới). Chỉ tính khi bước "Bán hàng" đã xong.
-    const orderStored = useOnboardingProgress('orderProgress', { isGuest, addressId })
-    const orderDone = orderStored.sent >= 1
-    const journalProgress = useOnboardingProgress('journalProgress', { isGuest, addressId })
-    const journalGuide = isGuest && orderDone && !journalProgress.viewedReport
-    // Nhịp guide: dải trên giải thích số (làm tối, chỉ chừa dải + thẻ Tổng cộng) → useForwardReady đổi sang dải dưới thẻ, bấm để sang Báo cáo.
-    const reportCta = useForwardReady(journalGuide)
 
     // Date selection (scope/offset/customRange + handlers) lives in the shared
     // hook so /history and /report stay in lock-step. Seeded from nav state
@@ -90,7 +63,7 @@ export default function HistoryPage() {
     const date = useDateScope(location.state)
     const {
         scope, offset, customRange,
-        todayISO, dayInputValue, canGoForwardDay, canGoForwardPeriod, navState: dateNavState,
+        todayISO, dayInputValue, canGoForwardDay, canGoForwardPeriod,
         goPrevDay, goNextDay, goOffsetPrev, goOffsetNext,
         applyRange, shiftRange, canShiftRangeForward, applyPreset,
     } = date
@@ -369,23 +342,23 @@ export default function HistoryPage() {
         setShowAddModal(false)
     }
 
-    const handleForward = () => {
-        // Phase 2 "Nhật ký" hoàn tất khi user tự bấm mũi tên sang trang Báo cáo (điều hướng đi
-        // luôn nên không có effect nào bắt được như 2 tab kia — ghi thẳng ở đây).
-        // dateNavState ({ scope, offset, customRange }) carries the full window so
-        // /report opens on the same selection instead of resetting to "hôm nay".
-        if (isGuest && addressId && orderDone && !journalProgress.viewedReport) {
-            writeOnboardingState(addressId, { journalProgress: { ...journalProgress, viewedReport: true } })
-        }
-        goToMenuStep(activeTab, +1, { navigate, backTo, scopeState: dateNavState, wizard: location.state?.wizard })
-    }
 
-    // Vùng sáng của bước Nhật ký: dải guide + thẻ Tổng cộng (lớp làm tối chừa cả hai).
-    const summaryRef = useRef<HTMLDivElement>(null)
+    // Guide trang Nhật ký (tài khoản thật — usePageTour). Mỗi tab một guide riêng:
+    // Bán hàng: thẻ Tổng cộng (dải ngay trên thẻ) → thẻ ngày (dải ngay dưới, đổi được ngày xem).
+    // Chi phí: nút Tạo mới (dải ngay trên nút nổi).
+    const tour = usePageTour('history', activeTab !== 'sales' ? [] : [
+        { key: 'summary', text: 'Báo cáo tổng hợp bán hàng', targets: () => [q('[data-guide="sales-card"]')], inline: true, hint: 'onboarding-hint' },
+        { key: 'date', text: 'Bấm để chọn ngày khác', targets: () => [q('[data-guide="date"]')], inline: true, hint: 'onboarding-hint' },
+    ])
+    const expenseTour = usePageTour('history-expense', activeTab !== 'expense' || isReadOnly ? [] : [
+        { key: 'add', text: 'Bấm để tạo chi phí', targets: () => [q('[aria-label="Thêm chi phí"]')], inline: true, hint: 'onboarding-hint-solid' },
+    ])
 
     // ─── Render ───────────────────────────────────────────────────────
     return (
         <div className="flex flex-col h-full max-w-lg lg:max-w-none mx-auto bg-bg">
+            {tour.element}
+            {expenseTour.element}
             <HistoryHeader
                 rangeLabel={rangeLabel}
                 totalCups={totalCups}
@@ -398,6 +371,7 @@ export default function HistoryPage() {
                 onOffsetNext={goOffsetNext}
                 rangeStartISO={rangeStart ? dateStringVN(rangeStart) : undefined}
                 rangeEndISO={rangeEnd ? dateStringVN(rangeEnd) : undefined}
+                belowTitle={tour.step === 'date' && tour.inlineBar}
                 dayInputValue={dayInputValue}
                 todayISO={todayISO}
                 canGoForwardDay={canGoForwardDay}
@@ -421,10 +395,7 @@ export default function HistoryPage() {
             {activeTab === 'sales' && (
                 <OrdersList
                     orders={allOrders}
-                    summary={<div ref={summaryRef}>
-                        {journalGuide && <FocusMask target={summaryRef} radius={20} delay={1250} watch={reportCta} />}
-                        <OnboardingGuide inline hide={reportCta} />
-                        <SalesCard
+                    summary={<>{tour.step === 'summary' && <div className="pb-3">{tour.inlineBar}</div>}<SalesCard
                             totalCups={totalCups}
                             products={products}
                             soldProducts={soldProducts}
@@ -432,8 +403,7 @@ export default function HistoryPage() {
                             productStats={productStats}
                             lineChartData={isRangeScope ? weekdayChartData : lineChartData}
                         />
-                        <GuideTapRow show={reportCta} text="Bây giờ xem báo cáo dòng tiền" onTap={handleForward} />
-                    </div>}
+</>}
                     isLoading={isTodayScope ? isLoadingHistory : isLoadingRangeOrders}
                     isTodayScope={isTodayScope}
                     justArrivedIds={isTodayScope ? justArrivedIds : null}
@@ -464,6 +434,12 @@ export default function HistoryPage() {
                 <Fab onClick={() => { if (scope === 'day') setExpenseDate(dayInputValue); setShowAddModal(true) }} label="Thêm chi phí" tone="danger">
                     Tạo mới
                 </Fab>
+            )}
+            {/* Guide tab Chi phí: dải chữ nổi ngay trên nút Tạo mới (nút nổi đáy phải, cùng khung + đệm đáy như Fab). */}
+            {expenseTour.inlineBar && (
+                <div className="fixed left-0 right-0 max-w-lg lg:max-w-[1280px] mx-auto px-4 lg:px-8 z-50 bottom-[calc(max(env(safe-area-inset-bottom),16px)+56px)]">
+                    {expenseTour.inlineBar}
+                </div>
             )}
 
             {showAddModal && (

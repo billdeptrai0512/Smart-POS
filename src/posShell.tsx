@@ -2,7 +2,6 @@ import { Link, Outlet, useLocation } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { useProducts } from './contexts/ProductContext'
 import { recipeBackUrl } from './utils/recipeBackUrl'
-import OnboardingGuide from './components/common/onboarding/OnboardingGuide'
 import SubscriptionGuard from './components/common/SubscriptionGuard'
 import TopNav from './components/POSPage/TopNav'
 import { NAV_ICON_BTN } from './constants/navStyles'
@@ -13,10 +12,8 @@ import NavRow from './components/common/NavRow'
 export { ProductProvider } from './contexts/ProductContext'
 export { POSProvider } from './contexts/POSContext'
 
-// Mounts the "Bắt đầu bán hàng" onboarding guide once for every page inside
-// RequireAddress/ProductProvider, instead of each page wiring it in individually.
+// Khung chung cho mọi trang trong RequireAddress/ProductProvider: hàng TopNav (trừ /pos) + SubscriptionGuard.
 export function OnboardingLayout() {
-  // /pos tự đặt guide trong Header (dưới thẻ Địa chỉ + Nhật ký, cạnh "Chuẩn bị hôm nay").
   const { pathname, state } = useLocation()
   const onPos = pathname === '/pos'
   const { products, batchProducts, toppings } = useProducts()
@@ -39,7 +36,7 @@ export function OnboardingLayout() {
           {/* nền surface nằm trên khung đã giới hạn (cùng khung header trang) — để ngoài thì dải nền chạy full màn, lệch với header */}
           <div className={`max-w-lg ${lgMax} mx-auto pt-3 bg-surface`}>
             <NavRow>
-              {/* Nút ← bên trái ô địa chỉ: Nhật ký → POS (khách dùng thử đã có ← → của guide ở header trang); chi tiết nguyên liệu → Nguyên liệu (hoặc backTo của nơi đã đến). */}
+              {/* Nút ← bên trái ô địa chỉ: Nhật ký → POS; chi tiết nguyên liệu → Nguyên liệu (hoặc backTo của nơi đã đến). */}
               {back && (
                 <Link to={back.to} state={back.state} aria-label="Trở về" className={NAV_ICON_BTN}>
                   <ArrowLeft size={19} />
@@ -50,7 +47,6 @@ export function OnboardingLayout() {
           </div>
         </div>
       )}
-      {!onPos && !pathname.startsWith('/history') && !pathname.startsWith('/report') && <OnboardingGuide hide={pathname === '/inventory/management'} />} {/* Kiểm kê: dải nằm dưới thẻ nguyên liệu (InventoryReportCard) */}
       <div className="flex-1 min-h-0">
         <Outlet />
       </div>

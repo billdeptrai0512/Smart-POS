@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabaseClient'
-import * as localRepo from './localRepository'
 import { insertExpense } from './expenseService'
 import { invalidateReportCache } from './cache'
 import { upsertIngredientCost } from './ingredientCostService'
@@ -30,9 +29,6 @@ export async function adjustIngredientStock(addressId: UUID | null, ingredient: 
         meta.before_stock = before
         meta.after_stock = roundStock(before + delta)
     }
-    if (localRepo.isGuest()) {
-        return await insertExpense(displayName, 0, addressId, false, staffName, true, 'cash', meta)
-    }
     return await insertExpense(displayName, 0, addressId, false, staffName, true, 'cash', meta)
 }
 
@@ -61,31 +57,17 @@ export async function setCounterStock(addressId: UUID | null, ingredient: string
     if (addressId) {
         // Đọc phiếu hôm nay + (nếu chưa có) xem địa chỉ đã từng có phiếu nào chưa. NÉM khi lỗi: đọc hỏng mà vẫn ghi sẽ
         // làm mất restock/opening của entry, hoặc rơi nhầm sang nhánh setup (ghi Đầu kỳ khoá thay vì số đếm).
-        let todayReport: unknown = null
-        let hasToday = false
-        let hasAny = false
-        if (localRepo.isGuest()) {
-            const today = localRepo.fetchLocalShiftClosing(addressId, new Date().toISOString())
-            hasToday = !!today
-            todayReport = today?.inventory_report
-            hasAny = hasToday || localRepo.fetchAllLocalShiftClosings(addressId).some((c: Row) => c.inventory_report != null)
-        } else {
-            const { data: today, error: todayErr } = await supabase.from('shift_closings').select('inventory_report')
-                .eq('address_id', addressId).gte('closed_at', startOfDayVN().toISOString())
-                .order('closed_at', { ascending: false }).limit(1).maybeSingle()
-            if (todayErr) throw todayErr
-            hasToday = !!today
-            todayReport = today?.inventory_report
-            if (hasToday) {
-                hasAny = true
-            } else {
-                const { data: any, error: anyErr } = await supabase.from('shift_closings').select('id')
-                    .eq('address_id', addressId).not('inventory_report', 'is', null).limit(1).maybeSingle()
-                if (anyErr) throw anyErr
-                hasAny = !!any
-            }
+        const { data: today, error: todayErr } = await supabase.from('shift_closings').select('inventory_report')
+            .eq('address_id', addressId).gte('closed_at', startOfDayVN().toISOString())
+            .order('closed_at', { ascending: false }).limit(1).maybeSingle()
+        if (todayErr) throw todayErr
+        const todayReport = today?.inventory_report
+        if (!today) {
+            const { data: any, error: anyErr } = await supabase.from('shift_closings').select('id')
+                .eq('address_id', addressId).not('inventory_report', 'is', null).limit(1).maybeSingle()
+            if (anyErr) throw anyErr
+            if (!any) return null
         }
-        if (!hasAny) return null
         // Ghi qua merge RPC (khoá theo NVL, race-free với autosave của máy khác; tạo phiếu hôm nay nếu chưa có) thay vì
         // UPDATE cả mảng. Entry của NVL phải GIỮ đủ trường: RPC thay cả entry và tính delta rút theo restock cũ.
         const item = (parseInventoryReport(todayReport) || []).find((i: Row) => i?.ingredient === ingredient)
@@ -97,14 +79,6 @@ export async function setCounterStock(addressId: UUID | null, ingredient: string
         }], null)
     }
 
-    if (localRepo.isGuest()) {
-        const latest = localRepo.fetchAllLocalShiftClosings(addressId)
-            .filter((c: Row) => c.inventory_report != null)
-            .sort((a: Row, b: Row) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0]
-        if (!latest) return null
-        invalidateReportCache(addressId)
-        return localRepo.upsertLocalShiftClosing({ ...latest, inventory_report: applyToReport(latest.inventory_report) })
-    }
 
     // Từ đây chỉ còn Mẫu mặc định (address null) — địa chỉ thật đã return ở nhánh trên.
     const { data: latest, error } = await supabase.from('shift_closings').select('id, inventory_report')
@@ -163,7 +137,7 @@ export async function processIngredientRestock(addressId: UUID | null, ingredien
     const phase = cashPhase === 'in_shift' ? 'in_shift' : 'post_close'
     const amountDue = Math.max(0, Number(subtotal) - Number(discount) + Number(extraCost))
     const paidAmount = paid == null ? amountDue : Math.max(0, Math.min(Number(paid), amountDue))
-    // Snapshot only on non-RPC paths (guest / default-address). The address RPC
+    // Snapshot only on non-RPC paths (default-address). The address RPC
     // computes its own authoritative snapshot inside the same transaction.
     const buildSnapshotMeta = (base: Row) => {
         if (!Number.isFinite(Number(beforeStock))) return base
@@ -172,103 +146,56 @@ export async function processIngredientRestock(addressId: UUID | null, ingredien
     }
 
     let result
-    if (localRepo.isGuest()) {
-        // 1. Update unit cost (WAC dùng amountDue)
+    if (addressId) {
+        const params: Row = {
+            p_address_id: addressId,
+            p_ingredient: ingredient,
+            p_qty: qty,
+            p_subtotal: subtotal,
+            p_staff_name: staffName,
+            p_discount: discount,
+            p_extra_cost: extraCost,
+            p_initial_payment: paidAmount,
+            p_payment_method: paymentMethod,
+            p_cash_phase: phase,
+        }
+        if (purchaseDate) {
+            params.p_created_at = purchaseDate
+            params.p_paid_at = purchaseDate
+        }
+        const { data, error } = await supabase.rpc('process_ingredient_restock', params)
+        if (error) throw error
+        result = data
+    } else {
+        // Default address (template). RPC requires UUID — do the two writes manually so
+        // admins can exercise the full restock flow on the global template.
         const unitCost = Number(qty) > 0 ? Math.round(amountDue / Number(qty)) : 0
-        await upsertIngredientCost(ingredient, unitCost, addressId)
-        // 2. Insert invoice expense (giữ created_at = purchaseDate nếu có)
+        await upsertIngredientCost(ingredient, unitCost, null)
         const displayName = `Đi chợ: ${ingredient}`
         const invoice = await insertExpense(
-            displayName, amountDue, addressId, false, staffName, true, paymentMethod,
+            displayName, amountDue, null, false, staffName, true, paymentMethod,
             buildSnapshotMeta({ ingredient, qty, subtotal, cash_phase: phase }),
             null, purchaseDate,
             { discount_amount: discount, extra_cost: extraCost }
         )
-        // 3. Insert payment nếu có trả tiền
-        if (paidAmount > 0 && invoice?.id) {
-            await localRepo.insertLocalExpensePayment({
+        // Mirror the RPC contract: paid portion lands in expense_payments so the
+        // owing math reads the same on the template as on a real address.
+        if (paidAmount > 0 && invoice?.id && supabase) {
+            // Backdated restock: created_at must match paid_at, else the
+            // chk_payment_paid_at_not_before_created constraint rejects the row
+            // (created_at would default to NOW() while paid_at is in the past).
+            const paidAtISO = purchaseDate || new Date().toISOString()
+            await supabase.from('expense_payments').insert({
                 expense_id: invoice.id,
-                address_id: addressId,
+                address_id: null,
                 amount: paidAmount,
                 payment_method: paymentMethod,
                 staff_name: staffName,
-                paid_at: purchaseDate || new Date().toISOString(),
+                paid_at: paidAtISO,
+                created_at: paidAtISO,
             })
         }
-        // FIX: Cascade after_stock khi backdate — cộng qty vào before/after_stock
-        // của phiếu refill SAU phiếu vừa tạo (cùng ingredient, chưa cancelled).
-        if (purchaseDate && invoice?.id) {
-            const invoiceCreatedAt = new Date(purchaseDate).getTime()
-            const allAfter = localRepo.fetchAllLocalExpenses(addressId)
-                .filter((e: Row) => e.is_refill && e.metadata?.ingredient === ingredient
-                    && !e.metadata?.cancelled && e.metadata?.after_stock != null
-                    && e.id !== invoice.id
-                    && new Date(e.created_at).getTime() > invoiceCreatedAt)
-            for (const e of allAfter) {
-                const oldBefore = Number(e.metadata?.before_stock) || 0
-                const oldAfter = Number(e.metadata?.after_stock) || 0
-                localRepo.updateLocalExpense(e.id, {
-                    metadata: {
-                        ...e.metadata,
-                        before_stock: roundStock(oldBefore + Number(qty)),
-                        after_stock: roundStock(oldAfter + Number(qty)),
-                    },
-                })
-            }
-        }
         result = { success: true, expense_id: invoice?.id, amount: amountDue, paid: paidAmount, owing: amountDue - paidAmount }
-    } else {
-        if (addressId) {
-            const params: Row = {
-                p_address_id: addressId,
-                p_ingredient: ingredient,
-                p_qty: qty,
-                p_subtotal: subtotal,
-                p_staff_name: staffName,
-                p_discount: discount,
-                p_extra_cost: extraCost,
-                p_initial_payment: paidAmount,
-                p_payment_method: paymentMethod,
-                p_cash_phase: phase,
-            }
-            if (purchaseDate) {
-                params.p_created_at = purchaseDate
-                params.p_paid_at = purchaseDate
-            }
-            const { data, error } = await supabase.rpc('process_ingredient_restock', params)
-            if (error) throw error
-            result = data
-        } else {
-            // Default address (template). RPC requires UUID — do the two writes manually so
-            // admins can exercise the full restock flow on the global template.
-            const unitCost = Number(qty) > 0 ? Math.round(amountDue / Number(qty)) : 0
-            await upsertIngredientCost(ingredient, unitCost, null)
-            const displayName = `Đi chợ: ${ingredient}`
-            const invoice = await insertExpense(
-                displayName, amountDue, null, false, staffName, true, paymentMethod,
-                buildSnapshotMeta({ ingredient, qty, subtotal, cash_phase: phase }),
-                null, purchaseDate,
-                { discount_amount: discount, extra_cost: extraCost }
-            )
-            // Mirror the RPC contract: paid portion lands in expense_payments so the
-            // owing math reads the same on the template as on a real address.
-            if (paidAmount > 0 && invoice?.id && supabase) {
-                // Backdated restock: created_at must match paid_at, else the
-                // chk_payment_paid_at_not_before_created constraint rejects the row
-                // (created_at would default to NOW() while paid_at is in the past).
-                const paidAtISO = purchaseDate || new Date().toISOString()
-                await supabase.from('expense_payments').insert({
-                    expense_id: invoice.id,
-                    address_id: null,
-                    amount: paidAmount,
-                    payment_method: paymentMethod,
-                    staff_name: staffName,
-                    paid_at: paidAtISO,
-                    created_at: paidAtISO,
-                })
-            }
-            result = { success: true, expense_id: invoice?.id, amount: amountDue, paid: paidAmount, owing: amountDue - paidAmount }
-        }
     }
     invalidateReportCache(addressId)
     if (typeof window !== 'undefined') window.dispatchEvent(new Event(RESTOCK_EVENT))
@@ -296,122 +223,30 @@ export async function editIngredientRestock(addressId: UUID, expenseId: UUID, op
     const phase = cashPhase === 'in_shift' ? 'in_shift' : 'post_close'
 
     let result
-    if (localRepo.isGuest()) {
-        const all = localRepo.fetchAllLocalExpenses(addressId)
-        const target = all.find((e: Row) => e.id === expenseId)
-        if (!target || !target.is_refill) {
-            throw new Error('Không phải phiếu nhập kho hợp lệ')
-        }
-        if (target.metadata?.cancelled) throw new Error('Phiếu đã bị hủy')
-        if (target.metadata?.adjustment) throw new Error('Không thể sửa phiếu hiệu chỉnh')
-
-        const ingredient = target.metadata?.ingredient
-        const beforeStock = Number(target.metadata?.before_stock) || 0
-        const afterStock = beforeStock + Number(qty)
-        const qtyDelta = Number(qty) - (Number(target.metadata?.qty) || 0)
-
-        // 1. Update expense local
-        localRepo.updateLocalExpense(expenseId, {
-            amount: amountDue,
-            discount_amount: discount,
-            extra_cost: extraCost,
-            payment_method: paymentMethod,
-            created_at: purchaseDate || target.created_at,
-            metadata: {
-                ...target.metadata,
-                qty: Number(qty),
-                subtotal: Number(subtotal),
-                cash_phase: phase,
-                after_stock: afterStock
-            }
-        })
-
-        // Cascade delta to subsequent refills
-        if (qtyDelta !== 0) {
-            const targetCreatedAt = new Date(purchaseDate || target.created_at).getTime()
-            const allAfter = localRepo.fetchAllLocalExpenses(addressId)
-                .filter((e: Row) => e.is_refill && e.metadata?.ingredient === ingredient
-                    && !e.metadata?.cancelled && e.metadata?.after_stock != null
-                    && e.id !== expenseId
-                    && new Date(e.created_at).getTime() > targetCreatedAt)
-            for (const e of allAfter) {
-                const oldBefore = Number(e.metadata?.before_stock) || 0
-                const oldAfter = Number(e.metadata?.after_stock) || 0
-                localRepo.updateLocalExpense(e.id, {
-                    metadata: {
-                        ...e.metadata,
-                        before_stock: roundStock(oldBefore + qtyDelta),
-                        after_stock: roundStock(oldAfter + qtyDelta),
-                    },
-                })
-            }
-        }
-
-        // 2. Xóa & insert payments local
-        localRepo.deleteLocalExpensePaymentsByExpense(expenseId)
-        if (paidAmount > 0) {
-            await localRepo.insertLocalExpensePayment({
-                expense_id: expenseId,
-                address_id: addressId,
-                amount: paidAmount,
-                payment_method: paymentMethod,
-                staff_name: staffName,
-                paid_at: purchaseDate || target.created_at,
-                cash_phase: phase
-            })
-        }
-
-        // 3. Tính lại WAC local
-        const remaining = localRepo.fetchAllLocalExpenses(addressId)
-            .filter((e: Row) => e.is_refill && e.metadata?.ingredient === ingredient
-                && !e.metadata?.adjustment && !e.metadata?.cancelled)
-        const totalQty = remaining.reduce((s: number, e: Row) => s + (Number(e.metadata?.qty) || 0), 0)
-        const totalCost = remaining.reduce((s: number, e: Row) => s + (Number(e.amount) || 0), 0)
-
-        let newUnitCost = null
-        if (totalQty > 0) {
-            newUnitCost = Math.round(totalCost / totalQty)
-            await upsertIngredientCost(ingredient, newUnitCost, addressId)
-
-            // Cập nhật lại new_unit_cost trong metadata
-            const updatedTarget = localRepo.fetchAllLocalExpenses(addressId).find((e: Row) => e.id === expenseId)
-            if (updatedTarget) {
-                localRepo.updateLocalExpense(expenseId, {
-                    metadata: {
-                        ...updatedTarget.metadata,
-                        new_unit_cost: newUnitCost
-                    }
-                })
-            }
-        }
-
-        result = { success: true, expense_id: expenseId, amount: amountDue, paid: paidAmount, owing: amountDue - paidAmount, new_unit_cost: newUnitCost }
-    } else {
-        const params: Row = {
-            p_address_id: addressId,
-            p_expense_id: expenseId,
-            p_qty: qty,
-            p_subtotal: subtotal,
-            p_discount: discount,
-            p_extra_cost: extraCost,
-            p_initial_payment: paidAmount,
-            p_payment_method: paymentMethod,
-            p_cash_phase: phase,
-            p_created_at: purchaseDate || new Date().toISOString(),
-            p_staff_name: staffName
-        }
-
-        const { data, error } = await supabase.rpc('edit_ingredient_restock', params)
-        if (error) throw error
-        result = data
+    const params: Row = {
+        p_address_id: addressId,
+        p_expense_id: expenseId,
+        p_qty: qty,
+        p_subtotal: subtotal,
+        p_discount: discount,
+        p_extra_cost: extraCost,
+        p_initial_payment: paidAmount,
+        p_payment_method: paymentMethod,
+        p_cash_phase: phase,
+        p_created_at: purchaseDate || new Date().toISOString(),
+        p_staff_name: staffName
     }
+
+    const { data, error } = await supabase.rpc('edit_ingredient_restock', params)
+    if (error) throw error
+    result = data
     invalidateReportCache(addressId)
     return result
 }
 
 // Lưu form "Sửa phiếu nhập". Phần trả thêm ghi thành MỘT LẦN TRẢ MỚI đúng ngày trả (Dòng tiền tính theo paid_at),
 // không đi qua edit_ingredient_restock vì RPC đó ghi phần tăng thêm vào ngày mua. Các lần trả cũ RPC giữ nguyên
-// (migration 20261201). ponytail: guest (dữ liệu dùng thử) vẫn gộp lần trả cũ khi sửa phiếu.
+// (migration 20261201).
 export async function saveRestockEdit(addressId: UUID, expenseId: UUID, form: Row, staffName: string | null = null) {
     const { newPayment, paidBefore, ...invoice } = form
     // edit_ingredient_restock hiểu số đã trả thấp hơn là "bớt tiền" và xoá lần trả — nên nếu máy khác vừa ghi
@@ -426,13 +261,9 @@ export async function saveRestockEdit(addressId: UUID, expenseId: UUID, form: Ro
 
 async function fetchPaidTotal(addressId: UUID, expenseId: UUID) {
     let payments: Row[]
-    if (localRepo.isGuest()) {
-        payments = localRepo.fetchAllLocalExpensePayments(addressId).filter((p: Row) => p.expense_id === expenseId)
-    } else {
-        const { data, error } = await supabase.from('expense_payments').select('amount').eq('expense_id', expenseId)
-        if (error) throw error
-        payments = data || []
-    }
+    const { data, error } = await supabase.from('expense_payments').select('amount').eq('expense_id', expenseId)
+    if (error) throw error
+    payments = data || []
     return payments.reduce((s, p) => s + Number(p.amount || 0), 0)
 }
 
@@ -445,29 +276,17 @@ export async function recordInvoicePayment(addressId: UUID | null, expenseId: UU
         throw new Error('amount must be > 0')
     }
     let result
-    if (localRepo.isGuest()) {
-        result = await localRepo.insertLocalExpensePayment({
-            expense_id: expenseId,
-            address_id: addressId,
-            amount: Number(amount),
-            payment_method: paymentMethod,
-            staff_name: staffName,
-            paid_at: paidAt || new Date().toISOString(),
-            cash_phase: cashPhase,
-        })
-    } else {
-        const params: Row = {
-            p_expense_id: expenseId,
-            p_amount: amount,
-            p_payment_method: paymentMethod,
-        }
-        if (staffName) params.p_staff_name = staffName
-        if (paidAt) params.p_paid_at = paidAt
-        if (cashPhase) params.p_cash_phase = cashPhase
-        const { data, error } = await supabase.rpc('record_invoice_payment', params)
-        if (error) throw error
-        result = data
+    const params: Row = {
+        p_expense_id: expenseId,
+        p_amount: amount,
+        p_payment_method: paymentMethod,
     }
+    if (staffName) params.p_staff_name = staffName
+    if (paidAt) params.p_paid_at = paidAt
+    if (cashPhase) params.p_cash_phase = cashPhase
+    const { data, error } = await supabase.rpc('record_invoice_payment', params)
+    if (error) throw error
+    result = data
     invalidateReportCache(addressId)
     return result
 }
@@ -479,71 +298,11 @@ export async function recordInvoicePayment(addressId: UUID | null, expenseId: UU
 export async function cancelRestock(addressId: UUID | null, expenseId: UUID, staffName: string | null = null) {
     if (!expenseId) throw new Error('expenseId is required')
     let result
-    if (localRepo.isGuest()) {
-        const all = localRepo.fetchAllLocalExpenses(addressId)
-        const target = all.find((e: Row) => e.id === expenseId)
-        if (!target || !target.is_refill) {
-            throw new Error('Không phải phiếu nhập kho / hiệu chỉnh hợp lệ')
-        }
-        if (target.metadata?.cancelled) throw new Error('Phiếu đã bị hủy')
-        const ingredient = target.metadata?.ingredient
-        const cancelledQty = Number(target.metadata?.qty) || 0
-        const cancelledAmount = Number(target.amount) || 0
-        const wasAdjustment = !!target.metadata?.adjustment
-        // 1. Zero-out tại chỗ + cờ cancelled (giữ dòng trong nhật ký). Số gốc cất trong metadata.
-        //    FIX: xóa after_stock/before_stock để anchor không đọc neo "chết".
-        const { after_stock: _as, before_stock: _bs, ...metaWithoutSnapshot } = target.metadata || {}
-        localRepo.updateLocalExpense(expenseId, {
-            amount: 0,
-            metadata: {
-                ...metaWithoutSnapshot,
-                qty: 0,
-                cancelled: true,
-                cancelled_at: new Date().toISOString(),
-                cancelled_by: staffName,
-                cancelled_qty: cancelledQty,
-                cancelled_amount: cancelledAmount,
-            },
-        })
-        // FIX: Cascade trừ qty khỏi before_stock/after_stock của phiếu refill SAU phiếu bị hủy.
-        if (cancelledQty !== 0) {
-            const targetCreatedAt = new Date(target.created_at).getTime()
-            const allAfter = localRepo.fetchAllLocalExpenses(addressId)
-                .filter((e: Row) => e.is_refill && e.metadata?.ingredient === ingredient
-                    && !e.metadata?.cancelled && e.metadata?.after_stock != null
-                    && e.id !== expenseId
-                    && new Date(e.created_at).getTime() > targetCreatedAt)
-            for (const e of allAfter) {
-                const oldBefore = Number(e.metadata?.before_stock) || 0
-                const oldAfter = Number(e.metadata?.after_stock) || 0
-                localRepo.updateLocalExpense(e.id, {
-                    metadata: {
-                        ...e.metadata,
-                        before_stock: roundStock(oldBefore - cancelledQty),
-                        after_stock: roundStock(oldAfter - cancelledQty),
-                    },
-                })
-            }
-        }
-        // 2. Xóa payments của phiếu (đảo cash-out).
-        localRepo.deleteLocalExpensePaymentsByExpense(expenseId)
-        // 3. Tính lại WAC từ các phiếu mua thật còn lại (loại adjustment + cancelled + amount 0).
-        const remaining = localRepo.fetchAllLocalExpenses(addressId)
-            .filter((e: Row) => e.is_refill && e.metadata?.ingredient === ingredient
-                && !e.metadata?.adjustment && !e.metadata?.cancelled)
-        const totalQty = remaining.reduce((s: number, e: Row) => s + (Number(e.metadata?.qty) || 0), 0)
-        const totalCost = remaining.reduce((s: number, e: Row) => s + (Number(e.amount) || 0), 0)
-        if (totalQty > 0) {
-            await upsertIngredientCost(ingredient, Math.round(totalCost / totalQty), addressId)
-        }
-        result = { success: true, ingredient, cancelled_qty: cancelledQty, was_adjustment: wasAdjustment }
-    } else {
-        const params: Row = { p_address_id: addressId, p_expense_id: expenseId }
-        if (staffName) params.p_staff_name = staffName
-        const { data, error } = await supabase.rpc('cancel_restock', params)
-        if (error) throw error
-        result = data
-    }
+    const params: Row = { p_address_id: addressId, p_expense_id: expenseId }
+    if (staffName) params.p_staff_name = staffName
+    const { data, error } = await supabase.rpc('cancel_restock', params)
+    if (error) throw error
+    result = data
     invalidateReportCache(addressId)
     return result
 }

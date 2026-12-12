@@ -8,7 +8,6 @@ import MenuDivider from '../common/MenuDivider'
 import { computeExtrasAfterIdx } from '../../utils/menuGridLayout'
 import { resolveDiscountedPrice, type DiscountProgram } from '../../utils/discountPrograms'
 import type { CartExtra, CartItem, CartTopping, Row, UUID } from '../../types/domain'
-import { onboardingHintClass } from '../../utils/onboardingHint'
 
 // The WHOLE card is the tap surface.
 //   tap (any card)  → add one of that item to the cart (onAdd); extras bar opens
@@ -24,10 +23,9 @@ interface ProductCardProps {
     onAdd: (product: Row) => void
     onRemove: (product: Row) => void
     discountedPrice: number | null
-    hint?: boolean
 }
 
-const ProductCard = memo(function ProductCard({ product, qty, onAdd, onRemove, discountedPrice, hint = false }: ProductCardProps) {
+const ProductCard = memo(function ProductCard({ product, qty, onAdd, onRemove, discountedPrice }: ProductCardProps) {
     const held = qty > 0
     const [pulseKey, setPulseKey] = useState(0)        // bump per tap-add → replays the confirm pulse
     const suppressClick = useRef(false)               // swallow the click that trails a pointerup add
@@ -59,6 +57,7 @@ const ProductCard = memo(function ProductCard({ product, qty, onAdd, onRemove, d
             aria-label={`Thêm ${product.name}`}
             onClick={click}
             onPointerUp={up}
+            data-guide="pos-product"
             onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
@@ -69,7 +68,7 @@ const ProductCard = memo(function ProductCard({ product, qty, onAdd, onRemove, d
             className={`menu-btn relative rounded-[1.25rem] px-3 py-2.5 text-left min-h-[76px] flex flex-col justify-between cursor-pointer transition-all duration-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 ${held
                 ? 'bg-surface border-2 border-primary shadow-[0_8px_24px_var(--color-primary-glow)]'
                 : 'bg-surface border border-border/60 shadow-sm hover:border-text/30 hover:shadow-md hover:bg-surface-hover'
-                } ${onboardingHintClass(hint)}`}
+                }`}
         >
             {/* Glow Effect */}
             {held && <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />}
@@ -204,11 +203,11 @@ interface MenuGridProps {
     onToggleTopping: (topping: CartTopping) => void
     enabledStickyExtraIds?: string[]
     onToggleStickyExtra: (extra: CartExtra) => void
-    // Guide khách dùng thử: các món cần bấm (useOrderOnboardingProgress).
-    hintProductIds?: string[]
+    // Guide trang POS (tài khoản thật): dải chữ chen 1 hàng riêng ngay dưới hàng có món đầu tiên.
+    guideBar?: ReactNode
 }
 
-export default function MenuGrid({ products, cart, activeItem, onAddItem, onRemoveItem, productExtras, productToppings, productDiscounts, tableName, onToggleExtra, onToggleTopping, enabledStickyExtraIds = [], onToggleStickyExtra, hintProductIds = [] }: MenuGridProps) {
+export default function MenuGrid({ products, cart, activeItem, onAddItem, onRemoveItem, productExtras, productToppings, productDiscounts, tableName, onToggleExtra, onToggleTopping, enabledStickyExtraIds = [], onToggleStickyExtra, guideBar }: MenuGridProps) {
     const navigate = useNavigate()
     const { isManager, isAdmin } = useAuth()
     const { loading, loadError } = useProducts()
@@ -241,6 +240,7 @@ export default function MenuGrid({ products, cart, activeItem, onAddItem, onRemo
     // neighbour, or the card itself if it's right-col / last) so the full-width
     // span drops to a fresh row with no empty grid slot beside it.
     const extrasAfterIdx = computeExtrasAfterIdx(products, activeIdx)
+    const guideAfterIdx = guideBar ? computeExtrasAfterIdx(products, products.findIndex(p => !p.is_divider)) : -1
 
     // every([]) = true → giữ hành vi menu rỗng; menu chỉ toàn divider cũng coi là chưa có món
     if (products.every(p => p.is_divider)) {
@@ -302,9 +302,9 @@ export default function MenuGrid({ products, cart, activeItem, onAddItem, onRemo
                 onAdd={onAddItem}
                 onRemove={onRemoveItem}
                 discountedPrice={resolveDiscountedPrice(product.price, productDiscounts?.[product.id], tableName)}
-                hint={hintProductIds.includes(product.id)}
             />
         ))
+        if (idx === guideAfterIdx) gridItems.push(<div key="page-guide" className="col-span-full">{guideBar}</div>)
         if (idx === extrasAfterIdx) {
             gridItems.push(
                 <ExtrasPopover

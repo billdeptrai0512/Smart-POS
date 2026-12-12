@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabaseClient'
-import * as localRepo from './localRepository'
 import { startOfDayVN } from '../utils/dateVN'
 import { inflightCache } from './cache'
 import type { UUID, Row } from '../types/domain'
@@ -26,7 +25,6 @@ export const fetchIngredientStocks = (addressId: UUID | null) =>
     inflightCache.through([addressId, 'ingredientStocks'], () => fetchIngredientStocksUncached(addressId))
 
 async function fetchIngredientStocksUncached(addressId: UUID | null) {
-    if (localRepo.isGuest()) return localRepo.fetchLocalIngredientStocks(addressId)
 
     // Default address (addressId=null) = global playground template. Anon callers can't
     // read expenses/shift_closings directly (RLS), so use a SECURITY DEFINER RPC that
@@ -79,28 +77,6 @@ type DailyCtx = { today_refill: number; today_restock: number; confirmed_value?:
 
 export async function fetchIngredientDailyContext(addressId: UUID | null) {
     const startISO = startOfDayVN().toISOString()
-    if (localRepo.isGuest()) {
-        const startMs = new Date(startISO).getTime()
-        const result: Record<string, DailyCtx> = {}
-        const expenses = localRepo.fetchAllLocalExpenses(addressId)
-        for (const e of expenses) {
-            if (!e.is_refill || !e.metadata?.ingredient) continue
-            if (new Date(e.created_at).getTime() < startMs) continue
-            const ing = e.metadata.ingredient
-            result[ing] = result[ing] || { today_refill: 0, today_restock: 0 }
-            result[ing].today_refill += Number(e.metadata.qty || 0)
-        }
-        const closings = localRepo.fetchAllLocalShiftClosings(addressId)
-        for (const sc of closings) {
-            if (new Date(sc.created_at).getTime() < startMs) continue
-            for (const item of (sc.inventory_report || [])) {
-                if (!item.ingredient) continue
-                result[item.ingredient] = result[item.ingredient] || { today_refill: 0, today_restock: 0 }
-                result[item.ingredient].today_restock += Number(item.restock || 0)
-            }
-        }
-        return result
-    }
     const isDefault = !addressId
     const apply = (q: any) => isDefault ? q.is('address_id', null) : q.eq('address_id', addressId)
     const [refillsRes, closingsRes] = await Promise.all([
@@ -134,104 +110,17 @@ export async function fetchIngredientDailyContext(addressId: UUID | null) {
 // Nhật ký NVL hiển thị mỗi phiếu có restock > 0 thành 1 card riêng (chuyển kho nội
 // bộ, không có tiền).
 //
-// Snapshot "Tồn kho trước → sau" được DỰNG LẠI bằng replay toàn bộ lịch sử của
-// nguyên liệu (mọi phiếu nhập/hiệu chỉnh + mọi lượt rút, không chỉ tháng đang xem)
-// — cùng quy tắc với fetchIngredientStocks: rút TRƯỚC lần nhập kho đầu tiên không
-// trừ kho (snapshot để null). Vì vậy phải fetch full-history thay vì chỉ cửa sổ tháng.
-//
-// NEO theo snapshot (chống trôi số): mỗi phiếu nhập/hiệu chỉnh có `after_stock` lưu
-// sẵn = "chốt số kho" tại thời điểm đó. Replay RESET kho về after_stock thay vì cộng
-// dồn qty → một lần kiểm kê/sửa kho đóng vai trò mốc tuyệt đối, không bị cộng đôi và
-// không tích lũy sai số do kho âm/hiệu chỉnh trước đó. Phiếu cũ (trước migration
-// 20260529, after_stock null) vẫn cộng dồn qty như cũ.
+// Replay (neo after_stock, nhóm kho cộng dồn) chạy trong RPC get_ingredient_withdrawals — migration 20261039.
 //
 // staff_name = người TẠO phiếu chốt ca (closed_by) — phiếu được người khác sửa
 // sau đó thì không có dấu vết, đành chịu (DB không ghi ai update).
 // Trả về [{ id, created_at, qty, before_stock, after_stock, staff_name }] DESC.
-// addressIds: mảng — 1 phần tử cho địa chỉ độc lập, nhiều phần tử khi thuộc 1 warehouse group
-// (kho tổng dùng chung). Khi nhóm (>1 phần tử), replay KHÔNG được dùng mốc neo after_stock (chỉ
-// đúng trên timeline 1 địa chỉ) — luôn cộng dồn qty thuần, khớp anchor_cte trong
-// get_ingredient_stocks_v2. RLS tự giới hạn kết quả theo quyền của người gọi (xem ghi chú ở
-// fetchIngredientRestockHistory).
+// addressIds: mảng — 1 phần tử cho địa chỉ độc lập, nhiều phần tử khi thuộc 1 nhóm kho tổng.
 export async function fetchIngredientWithdrawals(addressIds: UUID[] | UUID | null, ingredient: string, fromDate: string | Date, toDate: string | Date) {
     const ids = (Array.isArray(addressIds) ? addressIds : [addressIds]).filter(Boolean) as UUID[]
-    const isGrouped = ids.length > 1
-    const replay = (refills: Row[], closings: Row[]) => {
-        const events = []
-        for (const e of refills || []) {
-            if (e.metadata?.ingredient !== ingredient) continue
-            // FIX: bỏ qua phiếu cancelled — snapshot "chết" không nên tham gia replay
-            if (e.metadata?.cancelled) continue
-            const after = Number(e.metadata?.after_stock)
-            events.push({
-                t: new Date(e.created_at).getTime(),
-                kind: 'refill',
-                qty: Number(e.metadata?.qty) || 0,
-                // Có snapshot → mốc neo tuyệt đối; null (phiếu cũ) hoặc đang ở nhóm → cộng dồn qty.
-                anchor: (!isGrouped && Number.isFinite(after)) ? after : null,
-            })
-        }
-        for (const c of closings || []) {
-            const report = Array.isArray(c.inventory_report) ? c.inventory_report : []
-            const item = report.find(i => i?.ingredient === ingredient)
-            const qty = Number(item?.restock) || 0
-            if (qty <= 0) continue
-            events.push({
-                t: new Date(c.created_at).getTime(),
-                kind: 'withdrawal',
-                qty,
-                id: c.id || c.created_at,
-                // restock_at/by: giờ + người của lần lấy (RPC ghi); phiếu cũ chưa có → rơi về giờ/người tạo phiếu.
-                // Thứ tự replay vẫn theo `t` = created_at phiếu (khớp cascade của RPC).
-                created_at: item?.restock_at || c.created_at,
-                staff_name: item?.restock_by_name || c.closer?.name || null,
-                address_id: c.address_id,
-            })
-        }
-        // Cùng timestamp (hiếm): cho refill chạy trước để kho không âm giả.
-        events.sort((a, b) => a.t - b.t
-            || (a.kind === b.kind ? 0 : a.kind === 'refill' ? -1 : 1))
-
-        const fromMs = new Date(fromDate).getTime()
-        const toMs = new Date(toDate).getTime()
-        const out = []
-        let warehouse = 0
-        let started = false
-        for (const ev of events) {
-            if (ev.kind === 'refill') {
-                // Snapshot có sẵn (chỉ khi KHÔNG grouped) → neo kho về after_stock. Còn lại cộng dồn.
-                if (ev.anchor != null) warehouse = ev.anchor
-                else warehouse += ev.qty
-                started = true
-                continue
-            }
-            let before = null, after = null
-            if (started) {
-                before = roundStock(warehouse)
-                warehouse -= ev.qty
-                after = roundStock(warehouse)
-            }
-            if (ev.t >= fromMs && ev.t <= toMs) {
-                out.push({
-                    id: ev.id, created_at: ev.created_at, qty: ev.qty,
-                    before_stock: before, after_stock: after,
-                    staff_name: ev.staff_name, address_id: ev.address_id,
-                })
-            }
-        }
-        return out.reverse()
-    }
-
-    if (localRepo.isGuest()) {
-        const addressId = ids[0] // guest không hỗ trợ nhóm kho tổng
-        return replay(
-            localRepo.fetchAllLocalExpenses(addressId).filter((e: Row) => e.is_refill),
-            localRepo.fetchAllLocalShiftClosings(addressId),
-        )
-    }
     if (!ids.length) return []
     // Replay chạy trong Postgres (migration 20261039) — không kéo shift_closings về client. Địa chỉ đầu mảng là
-    // địa chỉ đang xem; nhóm kho server tự suy ra. Replay JS ở trên chỉ còn phục vụ guest (dữ liệu local).
+    // địa chỉ đang xem; nhóm kho server tự suy ra.
     const { data, error } = await supabase.rpc('get_ingredient_withdrawals', {
         p_address_id: ids[0], p_ingredient: ingredient,
         p_from: new Date(fromDate).toISOString(), p_to: new Date(toDate).toISOString(),

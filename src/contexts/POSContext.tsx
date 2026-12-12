@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { nativePrinterIp } from '../lib/escposBitmap'
 import { printKitchenTicket } from '../components/common/KitchenTicket'
 import { submitOrder, fetchOrderNo, fetchTodayOrders, deleteOrder, updateOrderDiscount, fetchTodayExpenses, insertExpense, updateExpense, deleteExpense, fetchRecentOrders, invalidateDailyContext, extractRounds, type OpenTable, type TableRound } from '../services/orderService'
-import { guestDemoDayPending } from '../services/localRepository'
 import {
     isNetworkError, cartTotal, cartOrderCount, cartDiscountTotal, newCartLine, patchLine, removeLatestOfProduct, toggleExtraOnLast, toggleToppingOnLast,
     setStickyExtraOnLast, buildLastOrderFromDB, buildLastOrderFromCart, mergeFetchedOrders, computeSubmitTotals, pendingOrderItems, submitLines, appendRoundToTables,
@@ -16,6 +15,7 @@ import { dateStringVN, isSameDayVN } from '../utils/dateVN'
 import { calculateItemCost } from '../utils'
 import { cartBelongsToAddress, shouldRestoreCartOnFailure } from '../utils/posCartGuards'
 import { readJSON, writeJSON } from '../utils/storage'
+import { markSetupStep } from '../utils/setupChecklist'
 import { useProducts } from './ProductContext'
 import { useAddress } from './AddressContext'
 import { useAuth } from './AuthContext'
@@ -30,7 +30,7 @@ import type { CartExtra, CartItem, CartTopping, Discount, Row, UUID } from '../t
 export function POSProvider() {
     const { products, recipes, ingredientCosts, extraIngredients, productExtras, productToppings, productDiscounts } = useProducts()
     const { addressId, selectedAddress } = useAddress()
-    const { profile, isGuest, hasSession } = useAuth()
+    const { profile, hasSession } = useAuth()
     // POSProvider bọc chung /pos, /history, /report, /category, /inventory (App.tsx) —
     // nhưng recentOrders/openTables chỉ mỗi /pos render. Trước đây 2 effect
     // dưới (thống kê hôm nay + mở bàn) chạy ngay khi addressId có, bất kể trang nào đang mở:
@@ -207,7 +207,6 @@ export function POSProvider() {
     // còn việc áp kết quả vào state; hook lo nhịp, cổng màn hình và chuyện tab ẩn/hiện.
     useOrdersPoll({
         addressId,
-        isGuest,
         localOrdersRef: todayOrdersRef,
         onChange: ({ newOrders, patched, moneyChanged, tableChanged }) => {
             if (newOrders.length) {
@@ -350,7 +349,7 @@ export function POSProvider() {
         // KHÔNG gửi programDiscount lên RPC như một phần của discountApplied — server tự cộng, gửi kèm là trừ hai lần.
         const totals = computeSubmitTotals(cartItems, discountAmountArg, products,
             item => calculateItemCost(item.productId, item.extras || [], recipes, extraIngredients, ingredientCosts))
-        const { costPerItem, cartCost, discountApplied, netTotal, programDiscount } = totals
+        const { costPerItem, cartCost, discountApplied, netTotal } = totals
 
         // Optimistic UI
         // The header "Nhật ký" card shows the last 3 orders (newest first, sliding
@@ -403,6 +402,7 @@ export function POSProvider() {
         setOpenTables(prev => appendRoundToTables(prev, tableNameArg,
             buildOptimisticRound(cartItems, totals, orderId, addedRow.createdAt, addLines), addedRow.createdAt))
 
+        markSetupStep(addressId, 'order') // checklist quán mới — tính cả đơn offline (đã nằm trong hàng chờ gửi)
         if (online && orderId) {
             // orderId (sinh ở trên) đi thẳng vào RPC làm orders.id thật — hàng lạc quan
             // và hàng DB dùng chung một danh tính ngay từ đầu, nên vòng poll đồng bộ nhận
@@ -414,12 +414,7 @@ export function POSProvider() {
             const optimisticOrder = buildOptimisticOrder(cartItems, totals,
                 { orderId, createdAt: addedRow.createdAt, staffName: profile?.name || null, tableName: tableNameArg })
             setTodayOrders(prev => [optimisticOrder, ...prev])
-            const seedsDay = isGuest && guestDemoDayPending()
-            submitOrder(cartItems, netTotal, null, addressId, cartCost, costPerItem, profile?.name, discountApplied, orderId, tableNameArg, programDiscount)
-                // Demo: đơn đầu tiên sinh cả ngày bán trước đó (seedGuestDemoDay) → nạp lại tổng ngày + Nhật ký + đủ 3 dòng thẻ Nhật ký.
-                // Giữ nguyên addedRow (cùng key → không remount, hiệu ứng ghi đơn mới còn chạy), chỉ điền 2 dòng cũ bên dưới.
-                .then(() => { if (seedsDay) loadHistoryNow(); return seedsDay ? fetchRecentOrders(addressId, 3).then(recent =>
-                    setRecentOrders([addedRow, ...recent.map(buildLastOrderFromDB).filter(o => o.id !== orderId)].slice(0, 3))) : undefined })
+            submitOrder(cartItems, addressId, profile?.name, discountApplied, orderId, tableNameArg)
                 .then(() => fetchOrderNo(orderId).catch(() => null))
                 .then(orderNo => { patchOrderNo(orderNo); printKitchen(orderNo) })
                 .catch(err => {

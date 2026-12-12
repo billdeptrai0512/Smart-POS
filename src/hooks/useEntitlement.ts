@@ -21,7 +21,7 @@ import { readJSON, writeJSON } from '../utils/storage'
 //   Lỗi trả `undefined` (≠ false "đã đọc, đang tắt") và KHÔNG cache promise hỏng:
 //   1 lần đọc lỗi mà cache lại thì cả phiên chạy như monetization tắt — badge gói
 //   biến mất trên mọi card và sort địa chỉ theo gói sai, tới khi user tự reload.
-//   Cache gắn với hasSession lúc đọc: guest đọc bằng anon key → RLS trả [] → false. Guest
+//   Cache gắn với hasSession lúc đọc: đọc bằng anon key → RLS trả [] → false. Vừa
 //   đăng ký/đăng nhập ngay trong tab (không reload) mà dùng lại cache đó thì badge gói biến
 //   mất khỏi mọi card tới khi F5 → đổi trạng thái đăng nhập là bỏ cache, đọc lại.
 let _serverFlag: boolean | undefined
@@ -54,19 +54,17 @@ export function loadServerFlag(authed: boolean) {
  * @returns {{ enabled: boolean, loading: boolean }}
  */
 export function useMonetizationEnabled() {
-    const { user, hasSession, isGuest } = useAuth()
+    const { user, hasSession } = useAuth()
     // Giá trị gắn với trạng thái đăng nhập lúc đọc: vừa đăng ký xong (khách → có tài khoản) mà hook mới mount dùng lại
     // false của lần đọc bằng anon key thì /subscription tưởng thu phí đang tắt, cho qua thẳng Danh mục rồi bị guard đá về
     // /addresses. Lệch trạng thái → dùng số đã nhớ của lần đọc có đăng nhập (cachedFlag); chưa có thì coi như đang tải.
     // Đã có user mà session chưa gắn xong (mở app / vừa đăng ký) vẫn tính là "đăng nhập" để dùng được số đã nhớ.
-    const key = hasSession || (user && !isGuest) ? true : isGuest ? false : null
+    const authed = !!(hasSession || user)
     const [read, setRead] = useState({ authed: _serverFlagAuthed, v: _serverFlag })
-    const flag = key === null ? undefined : read.authed === key ? read.v : key ? cachedFlag() : undefined
+    const flag = !authed ? undefined : read.authed ? read.v : cachedFlag()
 
     useEffect(() => {
-        // Guest không có session thật (xem AuthContext) → sẽ không bao giờ authenticated,
-        // đọc thẳng bằng anon key cũng được (app_config không có gì nhạy cảm với guest).
-        if (!hasSession && !isGuest) return
+        if (!hasSession) return
         // loadServerFlag() trả promise đã cache → nếu đã đọc xong, .then resolve ngay
         // với giá trị cũ (React bỏ qua nếu không đổi). Không setState đồng bộ trong effect.
         let cancelled = false
@@ -87,7 +85,7 @@ export function useMonetizationEnabled() {
         // lại app là 1 cơ hội đọc lại, không cần đợi F5.
         const offTabReturn = onTabReturn(() => loadServerFlag(hasSession).then(apply(true)))
         return () => { cancelled = true; clearTimeout(retryId); offTabReturn() }
-    }, [hasSession, isGuest])
+    }, [hasSession])
 
     const loading = flag === undefined
     const enabled = flag === true
@@ -101,11 +99,10 @@ export function useMonetizationEnabled() {
  *
  * Bypass (hasAccess:true, không query) khi:
  *   - monetization OFF (server app_config), HOẶC
- *   - đang ở guest mode (Khách ghé thăm xem full tính năng), HOẶC
  *   - đang ở "Mẫu mặc định" (id: null, admin-only playground) — không phải địa
  *     chỉ trả phí thật nên không có (và không cần) hàng entitlement nào cho nó.
  *
- * Khi ON + không guest → query RPC get_address_entitlement, hasAccess = có
+ * Khi ON → query RPC get_address_entitlement, hasAccess = có
  * hàng tier='all' còn hạn không.
  *
  * Trong lúc còn đọc server flag (configLoading) → trả loading:true (coi như có
@@ -116,7 +113,7 @@ export function useMonetizationEnabled() {
  */
 export function useEntitlement() {
     const { selectedAddress } = useAddress()
-    const { isGuest, isAdmin } = useAuth()
+    const { isAdmin } = useAuth()
     const { enabled, loading: configLoading } = useMonetizationEnabled()
 
     // selectedAddress?.id === null (not undefined) ⇒ "Mẫu mặc định" đang được chọn
@@ -124,7 +121,7 @@ export function useEntitlement() {
     // chính nó null/undefined ⇒ ?.id trả undefined).
     const isDefaultTemplate = selectedAddress?.id === null
     // Admin: khớp cổng /addresses (admin luôn "Bỏ qua" được) — không thì vào bằng lối tắt bị đá sang paywall.
-    const bypass = !enabled || isGuest || isAdmin || isDefaultTemplate
+    const bypass = !enabled || isAdmin || isDefaultTemplate
 
     const [state, setState] = useState({ hasAccess: false, loading: true })
 
@@ -156,7 +153,7 @@ export function useEntitlement() {
             })
     }, [bypass, configLoading, selectedAddress?.id])
 
-    // Bypass (monetization OFF hoặc guest) → có quyền.
+    // Bypass (monetization OFF, admin, Mẫu mặc định) → có quyền.
     // Khi đang load server flag → loading:true để KHÔNG nháy gate.
     if (bypass) {
         return { hasAccess: true, loading: configLoading, enabled }

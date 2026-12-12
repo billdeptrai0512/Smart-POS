@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabaseClient'
-import * as localRepo from './localRepository'
 import { fetchAllPages } from './fetchAllPages'
 import type { Row, UUID } from '../types/domain'
 
@@ -19,12 +18,6 @@ export function unpaidInvoices(expenses: Row[]): UnpaidInvoice[] {
 
 // Mọi thời gian, mọi địa chỉ trong nhóm kho tổng chung.
 export async function fetchUnpaidInvoices(addressIds: UUID[]): Promise<UnpaidInvoice[]> {
-    if (localRepo.isGuest()) {
-        const id = addressIds[0] // guest không có nhóm kho tổng
-        const payments = localRepo.fetchAllLocalExpensePayments(id)
-        return unpaidInvoices(localRepo.fetchAllLocalExpenses(id).filter((e: Row) => e.is_refill)
-            .map((e: Row) => ({ ...e, payments: payments.filter((p: Row) => p.expense_id === e.id) })))
-    }
     if (!addressIds.length) return []
     // DB lọc sẵn phiếu còn nợ (migration 20261203), trả tổng đã trả ở cột `paid`.
     const rows = await fetchAllPages((from, to) => supabase.rpc('get_unpaid_restocks', { p_address_ids: addressIds }).range(from, to))

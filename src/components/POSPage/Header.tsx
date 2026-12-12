@@ -1,9 +1,7 @@
-import { useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { onboardingHintClass } from '../../utils/onboardingHint'
 import Typewriter from '../common/Typewriter'
 import Skeleton from '../common/Skeleton'
-import FocusMask from '../common/FocusMask'
 import type { LastOrder } from '../../services/cartOps'
 import NavRow from '../common/NavRow'
 
@@ -13,14 +11,10 @@ interface Props {
     recentOrders?: LastOrder[]
     loaded?: boolean // đã tải xong đơn gần nhất → skeleton 3 dòng
     enterKey: string | null
-    showOnboardingHint?: boolean
-    focusJournal?: boolean // guide khách: làm tối cả trang trừ thẻ Nhật ký
     notice?: ReactNode // dải notice dưới 2 thẻ, vẫn trong header (PrepPinBar)
 }
 
-export default function Header({ onOpenHistory, nav, recentOrders = [], loaded = true, enterKey, showOnboardingHint = false, focusJournal = false, notice }: Props) {
-    const hintClass = onboardingHintClass(showOnboardingHint, 'solid')
-    const journalRef = useRef<HTMLDivElement>(null)
+export default function Header({ onOpenHistory, nav, recentOrders = [], loaded = true, enterKey, notice }: Props) {
     // Saved orders only, newest first (max 3). isNew matches only the exact row just
     // committed locally (enterKey) → it slides in and types out; the realtime DB echo,
     // which remounts the row under a new server-timestamp key, can't replay it.
@@ -36,15 +30,14 @@ export default function Header({ onOpenHistory, nav, recentOrders = [], loaded =
             <NavRow className="mb-2">
                 {nav}
             </NavRow>
-            {focusJournal && <FocusMask target={journalRef} radius={20} delay={1250} />}
             <div className="px-4 lg:px-8">
                 {/* Nhật ký — trải hết chiều ngang */}
                 <div
-                    ref={journalRef}
+                    data-guide="pos-journal"
                     onClick={onOpenHistory}
                     role="button"
                     tabIndex={0}
-                    className={`cursor-pointer bg-bg rounded-[20px] p-3 sm:p-3.5 border border-border/60 hover:border-border shadow-sm flex flex-col gap-[2px] relative overflow-hidden h-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${hintClass}`}
+                    className={`cursor-pointer bg-bg rounded-[20px] p-3 sm:p-3.5 border border-border/60 hover:border-border shadow-sm flex flex-col gap-[2px] relative overflow-hidden h-full transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40`}
                 >
                     <div className="flex flex-col justify-between items-start relative z-10 w-full">
                         <div className="w-full flex items-center justify-between">

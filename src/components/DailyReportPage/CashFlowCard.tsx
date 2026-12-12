@@ -1,7 +1,6 @@
-import { useMemo, useState, useRef, useEffect, type ReactNode } from 'react'
+import { useMemo, useState, useRef, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Clock } from 'lucide-react'
 import { formatVND, parseVNDInput, capFirst } from '../../utils'
-import FocusMask from '../common/FocusMask'
 import { dateStringVN, dayMonthVN, timeStringVN } from '../../utils/dateVN'
 import PrintPreview, { PrintRow, PrintRule } from '../common/PrintPreview'
 import ShareReportModal from './ShareReportModal'
@@ -13,9 +12,7 @@ import { useClickOutside } from '../../hooks/useClickOutside'
 import { keepInViewport } from '../../utils/keepInViewport'
 import { computeCashFlowTotals } from '../../utils/reportStats'
 import { useProducts } from '../../contexts/ProductContext'
-import { onboardingHintClass } from '../../utils/onboardingHint'
 import type { ExpenseCategory, Row } from '../../types/domain'
-import { slowScrollTo } from '../../utils/slowScroll'
 
 const OTHER = 'Khác' // dòng Tồn kho không thuộc nhóm nguyên liệu nào
 type Phase = 'in_shift' | 'post_close' | 'mixed'
@@ -40,11 +37,7 @@ interface Props {
     payments?: Row[]
     expenseCategories?: ExpenseCategory[]
     children?: ReactNode
-    guide?: ReactNode // dải guide khách, ngay trên thẻ Thực thu
-    guideBeforeDiff?: ReactNode // dải guide giải thích Đối chiếu, ngay trên thẻ Đối chiếu (dưới thẻ Thực thu)
-    guideAfterDiff?: ReactNode // dải guide thứ hai, ngay dưới thẻ Đối chiếu
-    focusDiff?: boolean // làm tối cả trang, chỉ chừa thẻ Đối chiếu + dải guide trên/dưới nó
-    focusWatch?: unknown // đổi khi dải trên nhường dải dưới → lớp tối đo lại
+    guideBeforeDiff?: ReactNode // dải guide (usePageTour) ngay dưới thẻ Thực thu
     footer?: ReactNode // đặt dưới Thực nhận
     editable?: boolean
     cashInput?: string
@@ -56,12 +49,6 @@ interface Props {
     onInputBlur?: () => void
     onCashChange?: (value: string) => void
     onTransferChange?: (value: string) => void
-    hintCash?: boolean
-    hintTransfer?: boolean
-    onHintFill?: () => void // guide: bấm vào 1 ô đang sáng → cả hai ô hiện số gợi ý rồi tự lưu
-    hintNet?: boolean // guide bước cuối: cuộn tới Thực chi, làm tối trang chừa dải guide + Thực chi + Thực nhận
-    guideBeforeNet?: ReactNode
-    hintDiff?: boolean // guide: đã nhập đủ thực thu → cuộn tới thẻ Đối chiếu
     onEditExpense?: (expense: Row) => void
     onEditRestockPayment?: (payment: Row) => void
     printInfo?: { addressName?: string | null; dateLabel?: string; revenue?: number; cups?: number; printerIp?: string | null }
@@ -93,12 +80,7 @@ export default function CashFlowCard({
     expenseCategories = [],  // nhãn chi phí — nhóm section Vận hành theo tên nhãn
     // Khối doanh thu (SalesCard + biểu đồ) render phía trên panel Thực thu.
     children,
-    guide,
     guideBeforeDiff,
-    guideAfterDiff,
-    guideBeforeNet,
-    focusDiff = false,
-    focusWatch,
     footer,
     // Inline-edit props (today scope on /report). When `editable` is true the
     // Tiền mặt / Chuyển khoản rows become text inputs; rời ô (blur) là tự lưu.
@@ -109,12 +91,6 @@ export default function CashFlowCard({
     onInputBlur,
     onCashChange,
     onTransferChange,
-    // Onboarding bước 3: hintCash/hintTransfer sáng từng ô; còn ô cần sáng thì panel tự cuộn vào màn hình.
-    hintCash = false,
-    hintTransfer = false,
-    onHintFill,
-    hintNet = false,
-    hintDiff = false,
     // Bấm 1 dòng chi phí → mở modal sửa (DailyReportPage điều hướng sang tab Chi phí).
     onEditExpense,
     // Bấm 1 dòng "Mua nguyên liệu/bao bì" → mở RestockModal sửa phiếu nhập (chỉ khi
@@ -133,19 +109,6 @@ export default function CashFlowCard({
 }: Props) {
     // Guide: còn ô Thực thu cần nhập → cuộn Thực thu vào giữa; bước cuối (nhập kho xong) → cuộn tới đầu Thực chi.
     // Chỉ chạy khi đích đổi (tiền mặt → chuyển khoản vẫn là 'cash' nên không cuộn lại); trễ chút cho trang dựng xong.
-    const panelRef = useRef<HTMLDivElement>(null)
-    const netRef = useRef<HTMLDivElement>(null)
-    const diffRef = useRef<HTMLDivElement>(null)
-    const focusRef = useRef<HTMLDivElement>(null)
-    const scrollTo = hintNet ? 'net' : hintDiff ? 'diff' : hintCash || hintTransfer ? 'cash' : null
-    useEffect(() => {
-        if (!scrollTo) return
-        const t = setTimeout(() => {
-            const el = { net: netRef, diff: diffRef, cash: panelRef }[scrollTo].current
-            if (el) slowScrollTo(el, scrollTo === 'net' ? 'start' : 'center')
-        }, 400)
-        return () => clearTimeout(t)
-    }, [scrollTo])
     // Nhóm nguyên liệu — để chia các dòng trong mục Tồn kho bên dưới. Mặc định collapse từng nhóm.
     const { ingredientConfigs, ingredientGroups } = useProducts()
     const [expandedCats, setExpandedCats] = useState<Record<string, boolean>>({})
@@ -306,12 +269,6 @@ export default function CashFlowCard({
             operating, overhead, nonOp, inventoryBlocks, inventoryTotal,
         }
     }, [payments, expenses, expenseCategories, ingredientConfigs, ingredientGroups, dailyExpense, refillFreeForm])
-    // Guide bước cuối: sau khi cuộn tới Thực chi (400ms trễ + ~0,9s cuộn) → mở các nhóm Tồn kho cho khách thấy từng khoản vừa nhập.
-    useEffect(() => {
-        if (!hintNet) return
-        const t = setTimeout(() => setExpandedCats(prev => ({ ...prev, ...Object.fromEntries(inventoryBlocks.map(b => [`Tồn kho:${b.label}`, true])) })), 1400)
-        return () => clearTimeout(t)
-    }, [hintNet]) // eslint-disable-line react-hooks/exhaustive-deps
 
     // 1. Thực thu / Thực nhận — phân loại tiền mặt theo cờ `cash_phase` lưu trên từng
     //    phiếu NVL (đặt lúc nhập kho): in_shift → cộng Thực thu (dựng lại doanh thu tiền
@@ -366,10 +323,8 @@ export default function CashFlowCard({
             {children && <div className="w-full">{children}</div>}
 
             <div className="flex flex-col gap-4">
-            {guide && <div className="-mb-4">{guide}</div>}{/* -mb-4 bù gap-4 để dải co lại không chừa khoảng trống */}
             {/* PANEL 1: THỰC THU */}
             <ReportPanel
-                panelRef={panelRef}
                 title="Thực thu"
                 subtitle={enteredAt ? <>{dateStringVN(new Date(enteredAt)) === day ? timeStringVN(new Date(enteredAt)) : `${timeStringVN(new Date(enteredAt))} ${dayMonthVN(enteredAt)}`}<Clock size={11} /></> : undefined}
                 total={{ label: 'Tổng thực thu', value: formatVND(actualTotal), className: 'text-success' }}
@@ -382,16 +337,12 @@ export default function CashFlowCard({
                                 value={cashInput}
                                 onBlur={onInputBlur}
                                 onChange={onCashChange}
-                                hint={hintCash}
-                                onHintFill={onHintFill}
                             />
                             <MoneyInputRow
                                 label="Chuyển khoản"
                                 value={transferInput}
                                 onBlur={onInputBlur}
                                 onChange={onTransferChange}
-                                hint={hintTransfer}
-                                onHintFill={onHintFill}
                             />
                         </>
                     ) : (
@@ -410,8 +361,7 @@ export default function CashFlowCard({
                 </div>
             </ReportPanel>
 
-            <div ref={focusRef} className="flex flex-col gap-4">
-            {focusDiff && <FocusMask target={focusRef} radius={20} delay={1250} watch={focusWatch} />}
+            <div className="flex flex-col gap-4">
             {guideBeforeDiff && <div className="-mb-4">{guideBeforeDiff}</div>}
             {/* PANEL: CHÊNH LỆCH — Thực thu (két đếm + chi trong ca) so với Doanh thu theo đơn.
                 Dương = két dư so với đơn, âm = két hụt. Chưa nhập tiền → "—" như Thực nhận. */}
@@ -420,7 +370,6 @@ export default function CashFlowCard({
                 const tone = cashNotEntered || diff === 0 ? 'text-text-dim' : diff > 0 ? 'text-success' : 'text-danger'
                 return (
                     <ReportPanel
-                        panelRef={diffRef}
                         title="Đối chiếu"
                         total={{ label: 'Chênh lệch', value: cashNotEntered ? '—' : `${diff > 0 ? '+' : ''}${formatVND(diff)}`, className: tone }}
                     >
@@ -431,14 +380,11 @@ export default function CashFlowCard({
                     </ReportPanel>
                 )
             })()}
-            {guideAfterDiff && <div className="-mt-4">{guideAfterDiff}</div>}
             </div>
             </div>
 
             <div className="flex flex-col gap-4">
-            <div ref={netRef} className="flex flex-col gap-4">
-            {hintNet && <FocusMask target={netRef} radius={20} delay={1250} />}
-            {guideBeforeNet && <div className="-mb-4">{guideBeforeNet}</div>}
+            <div className="flex flex-col gap-4">
             {/* PANEL 2: THỰC CHI — 4 section theo group_section nhãn (Vận hành / Quản lý
                 & khác / Tồn kho / Ngoài kinh doanh), section phụ chỉ hiện khi có chi.
                 Mỗi section là các dòng nhãn collapse; Tổng thực chi nằm cuối CÙNG PANEL. */}
@@ -672,18 +618,17 @@ function ItemRow({ date, name, amount, count, phase = 'in_shift', method = 'cash
     )
 }
 
-function MoneyInputRow({ label, value, onChange, onBlur, hint, onHintFill }: { label: string; value: string; onChange?: (value: string) => void; onBlur?: () => void; hint?: boolean; onHintFill?: () => void }) {
+function MoneyInputRow({ label, value, onChange, onBlur }: { label: string; value: string; onChange?: (value: string) => void; onBlur?: () => void }) {
     // Chưa gõ gì → ô trông y hệt dòng chỉ-đọc bên dưới, chủ quán không biết là
     // bấm được. Viền đứt + icon bút chỉ hiện lúc rỗng, gõ vào là biến mất.
     const empty = !value
-    const guided = !!hint && !!(value || onHintFill)
     return (
         <div className="flex items-center justify-between gap-3 rounded-lg">
             <span className="text-[12px] font-bold text-text-secondary shrink-0">{label}</span>
             {/* pr-2 + -mr-2: khung viền đứt có lề hai bên để "0đ" không đè lên viền, nhưng lề phải được
                 bù bằng margin âm nên mép phải của "đ" vẫn thẳng hàng với số của các dòng chỉ-đọc bên dưới
                 (Chi phí trong ca, Tổng thực thu). py-1 + -my-0.5 giữ nguyên chiều cao dòng. */}
-            <div className={`flex items-center w-[136px] shrink-0 justify-end rounded-[8px] pl-2 pr-2 -mr-2 py-1 -my-0.5 transition-colors ${empty ? 'border border-dashed border-primary/50 bg-primary/5' : 'border border-transparent'} ${onboardingHintClass(hint)}`}>
+            <div data-guide="money-input" className={`flex items-center w-[136px] shrink-0 justify-end rounded-[8px] pl-2 pr-2 -mr-2 py-1 -my-0.5 transition-colors ${empty ? 'border border-dashed border-primary/50 bg-primary/5' : 'border border-transparent'}`}>
                 <input
                     type="text"
                     inputMode="numeric"
@@ -691,13 +636,6 @@ function MoneyInputRow({ label, value, onChange, onBlur, hint, onHintFill }: { l
                     value={value}
                     onChange={e => onChange?.(e.target.value)}
                     onBlur={onBlur}
-                    // Guide khách dùng thử: ô đang sáng — trống thì hiện số gợi ý rồi tự rời ô (blur = lưu); đã có số thì bấm vào là xác nhận.
-                    // readOnly: vẫn nhận tap/focus nhưng không bật bàn phím.
-                    readOnly={guided}
-                    onFocus={guided ? e => {
-                        const el = e.currentTarget
-                        if (!value) { onHintFill?.(); setTimeout(() => el.blur(), 700) } else el.blur()
-                    } : undefined}
                     // Lưu chỉ chạy ở onBlur — Enter / phím "Đi" của bàn phím điện thoại không làm mất focus,
                     // nên phải tự blur để kích hoạt lưu (và hạ bàn phím).
                     enterKeyHint="done"

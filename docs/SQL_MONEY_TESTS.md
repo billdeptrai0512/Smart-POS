@@ -48,8 +48,6 @@ lên production (không có staging) — mỗi lần DROP/CREATE function là m�
      → owing về 0, không âm.
   8. `cash_phase='in_shift'` tiền mặt → vào Thực thu báo cáo; `post_close`/CK → không.
   9. Trả nợ với `paid_at` tuỳ chọn (giờ trả) → rơi đúng ngày VN trong báo cáo range.
-  10. Guest/local mode parity: cùng chuỗi thao tác trên localRepository ra cùng con số
-      (case này chạy bằng vitest thuần, không cần DB).
 - [ ] **CI**: GitHub Action chạy script assert trên staging khi PR đụng `supabase/migrations/`
   hoặc `src/services/ingredientStockService.ts`.
 
@@ -66,8 +64,7 @@ lên production (không có staging) — mỗi lần DROP/CREATE function là m�
 7. Guard: discount âm bị RAISE.
 
 Chưa làm (case doc gốc còn lại): cascade before/after_stock khi backdate (#4 gốc),
-hủy giữa chuỗi nhiều phiếu (#5 gốc), backdate created_at/paid_at ngày VN (#6/#9 gốc),
-parity guest/local bằng vitest (#10 — không cần DB). Thêm dần vào script khi cần.
+hủy giữa chuỗi nhiều phiếu (#5 gốc), backdate created_at/paid_at ngày VN (#6/#9 gốc). Thêm dần vào script khi cần.
 
 ### Setup staging (1 lần) — tiền nhập kho
 

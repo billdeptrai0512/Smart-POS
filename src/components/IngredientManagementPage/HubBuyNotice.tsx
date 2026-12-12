@@ -12,39 +12,15 @@ import RestockModal from './RestockModal'
 import type { Row } from '../../types/domain'
 
 export type Prep = ReturnType<typeof useGroupPrep>
-// Demo tự mua: số lượng (đơn vị gốc) × giá vốn, làm tròn nghìn.
-const demoCost = (qty: number, cfg?: Row) => Math.round(qty * (Number(cfg?.unit_cost) || 0) / 1000) * 1000
 
 // Phần danh sách "Mua" + phiếu Nhập kho, không kèm khung sheet — nhúng được vào chỗ khác (vd. dòng mở rộng ở /addresses).
-// demoAutoBuy (guide khách dùng thử): sáng nút Mua của món đầu; bấm vào là coi như xác nhận — KHÔNG mở phiếu Nhập kho, app nhập luôn
-// cả danh sách (đủ số gợi ý, giá vốn hiện tại, trả tiền mặt sau chốt) — làm mẫu 1 lần là đủ hiểu, khỏi bắt điền từng phiếu.
-export function HubBuyBody({ addressId, prep, bought, minAsFloor, skipped, onSkip, onOpenIngredient, onAfterRestock, demoAutoBuy }: { addressId: string; prep: Prep; bought?: UsageMap; minAsFloor?: boolean; skipped?: Record<string, boolean>; onSkip?: (ingredient: string) => void; onOpenIngredient?: (ingredient: string) => void; onAfterRestock?: (bought: string[]) => unknown; demoAutoBuy?: boolean }) {
-    const { profile, isGuest } = useAuth()
+export function HubBuyBody({ addressId, prep, bought, minAsFloor, skipped, onSkip, onOpenIngredient, onAfterRestock }: { addressId: string; prep: Prep; bought?: UsageMap; minAsFloor?: boolean; skipped?: Record<string, boolean>; onSkip?: (ingredient: string) => void; onOpenIngredient?: (ingredient: string) => void; onAfterRestock?: (bought: string[]) => unknown }) {
+    const { profile } = useAuth()
     const { plan, pool, cfgOf, error, reload } = prep
     const [restock, setRestock] = useState<{ ingredient: string; qty: number | null } | null>(null)
     const cashClosedToday = useCashClosedToday(addressId, !!restock)
     const items = useMemo(() => buildHubBuyItems({ plan, cfgOf, pool }, bought, minAsFloor), [plan, cfgOf, pool, bought, minAsFloor])
     const cfg = restock ? cfgOf[restock.ingredient] : undefined
-    const [busy, setBusy] = useState(false)
-    const demoBuyAll = async () => {
-        if (busy) return
-        setBusy(true)
-        try {
-            const bought: string[] = []
-            for (const it of items) {
-                const q = it.done ? 0 : it.fillQty || it.need || 0
-                if (q <= 0) continue
-                bought.push(it.ingredient)
-                const before = lookupByLabel<number | null>(it.ingredient, pool, null)
-                await processIngredientRestock(addressId, it.ingredient, q, profile?.name ?? null, {
-                    subtotal: demoCost(q, cfgOf[it.ingredient]), paymentMethod: 'cash',
-                    ...(before != null ? { beforeStock: before } : {}),
-                })
-            }
-            // Kho đổi → tươi lại số kho nhóm, giá vốn (context sản phẩm), chi phí hôm nay và list tồn của trang cha.
-            await Promise.all([reload(), onAfterRestock?.(bought)])
-        } finally { setBusy(false) }
-    }
 
     return (
         <>
@@ -59,9 +35,7 @@ export function HubBuyBody({ addressId, prep, bought, minAsFloor, skipped, onSki
                     emptyTitle="Kho tổng đủ cho mai!"
                     emptyHint="Không cần đi chợ đắp thêm cho ngày mai."
                     items={items}
-                    hintNext={demoAutoBuy}
-                    expandDone={isGuest} // dùng thử: khỏi gom "Đã mua đủ (N)", thấy lại từng món vừa nhập
-                    onRestock={(ingredient, qty) => demoAutoBuy ? demoBuyAll() : setRestock({ ingredient, qty: qty > 0 ? qty : null })}
+                    onRestock={(ingredient, qty) => setRestock({ ingredient, qty: qty > 0 ? qty : null })}
                 />
             </SheetBody>
             {restock && (

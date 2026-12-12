@@ -2,9 +2,6 @@ import { useEffect, useState } from 'react'
 import { useCart } from '../contexts/CartContext'
 import { useHistory } from '../contexts/HistoryContext'
 import { useProducts } from '../contexts/ProductContext'
-import { useAddress } from '../contexts/AddressContext'
-import { useAuth } from '../contexts/AuthContext'
-import { useOrderOnboardingProgress } from '../hooks/useOrderOnboardingProgress'
 import { useNavigate, useLocation } from 'react-router-dom'
 
 import Header from '../components/POSPage/Header'
@@ -13,16 +10,12 @@ import MenuGrid from '../components/POSPage/MenuGrid'
 import CheckoutBar from '../components/POSPage/CheckoutBar'
 import TableModal from '../components/POSPage/TableModal'
 import Toast from '../components/POSPage/Toast'
-import OnboardingGuide from '../components/common/onboarding/OnboardingGuide'
-import Typewriter from '../components/common/Typewriter'
-import Collapse from '../components/common/onboarding/Collapse'
+import { usePageTour, q } from '../components/common/onboarding/usePageTour'
 
 export default function POSPage() {
     const navigate = useNavigate()
     const location = useLocation()
-    const { isGuest } = useAuth()
     const { products, productExtras, productToppings, productDiscounts } = useProducts()
-    const { addressId } = useAddress()
     const {
         cart,
         handleAddItem, handleRemoveItem, handleToggleExtra, handleToggleTopping,
@@ -50,9 +43,13 @@ export default function POSPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
-    const [checkoutSeen, setCheckoutSeen] = useState(false)
-    const { hintProductIds, showCheckoutHint, showHistoryHint, focusJournal } = useOrderOnboardingProgress({ isGuest, addressId, products, cart, enterKey })
-    if (showCheckoutHint && !checkoutSeen) setCheckoutSeen(true)
+    // Guide trang POS cho tài khoản thật (spotlight, chạm đâu cũng sang bước — usePageTour). Dải chữ mỗi bước nằm sát chỗ
+    // đang sáng: dưới hàng món đầu (MenuGrid guideBar), ngay trên nút Tạo đơn, ngay dưới thẻ Nhật ký (vùng notice).
+    const tour = usePageTour('pos', [
+        { key: 'product', text: 'Chạm vào món để thêm vào đơn', targets: () => [q('[data-guide="pos-product"]')], inline: true, hint: 'onboarding-hint' },
+        { key: 'checkout', text: 'Bấm Tạo đơn để ghi vào nhật ký', targets: () => [q('[data-guide="pos-checkout"]')], inline: true, hint: 'onboarding-hint-solid' },
+        { key: 'journal', text: 'Bấm nhật ký để xem các đơn đã tạo', targets: () => [q('[data-guide="pos-journal"]')], inline: true, hint: 'onboarding-hint-solid' },
+    ])
 
     // Prefetch the lazy History chunk on mount so "go next" doesn't flash the Suspense
     // fallback while it loads. Same module App.tsx lazy-imports → warms the same chunk.
@@ -74,6 +71,7 @@ export default function POSPage() {
     // Samsung Z Fold giữa lúc sửa giảm giá là mất thao tác dở dang).
     return (
         <div className="pos-dine-grid h-full">
+            {tour.element}
             {/* Header phủ cả 2 cột ở dine-split (4 cột bên trong, xem Header.tsx). */}
             <div className="[grid-area:header] min-w-0 w-full max-w-lg mx-auto dine-split:max-w-none">
                 <Header
@@ -82,13 +80,11 @@ export default function POSPage() {
                     recentOrders={recentOrders}
                     loaded={recentLoaded}
                     enterKey={enterKey}
-                    showOnboardingHint={showHistoryHint}
-                    focusJournal={focusJournal}
                     notice={<>
                         {/* Chip bàn ("Mang đi" khi chưa chọn bàn) đã chuyển xuống CheckoutBar, cạnh Tạo đơn. */}
                         <div className="flex gap-2 [&>button]:rounded-[14px] [&>button]:w-auto [&>button]:min-w-0 [&>button:first-child]:flex-1">
-                            {/* Dải guide (sáng): ẩn ở bước Chuẩn bị (chuông trên TopNav đã sáng + khoá cả trang), xong rồi mới hiện bước kế. Luôn mount để ghi phễu. */}
-                            <OnboardingGuide onPos checkoutReady={showCheckoutHint} />
+                            {/* Trong hàng này (không phải anh em của nó): hàng rỗng thì Header ẩn cả vùng notice. */}
+                            {tour.step === 'journal' && <div className="flex-1 min-w-0 pt-3">{tour.inlineBar}</div>}
                         </div>
                     </>}
                 />
@@ -109,7 +105,7 @@ export default function POSPage() {
                     onToggleTopping={handleToggleTopping}
                     enabledStickyExtraIds={enabledStickyExtraIds}
                     onToggleStickyExtra={handleToggleStickyExtra}
-                    hintProductIds={hintProductIds}
+                    guideBar={tour.step === 'product' && tour.inlineBar}
                 />
 
                 <Toast toast={toast} />
@@ -122,17 +118,7 @@ export default function POSPage() {
             {showTables && <TableModal onClose={() => setShowTables(false)} />}
 
             <div className="[grid-area:checkout] w-full max-w-lg mx-auto dine-split:max-w-none">
-                {/* Guide bước Bán hàng, phần 2: đã chạm đủ món → chữ dẫn nằm ngay trên nút Tạo đơn (phần 1 là dải ở header). */}
-                {isGuest && (
-                    <Collapse show={showCheckoutHint}>
-                        <div className="px-4 py-2 bg-bg">
-                            <div className="flex items-center justify-center h-10 px-4 rounded-[14px] bg-primary/15 text-text text-center uppercase tracking-wider text-[12px] font-black">
-                                {/* Gõ chữ lần đầu hiện; sau đó giữ nguyên chữ để lúc co lại không bị trống. */}
-                                {checkoutSeen && <Typewriter text="Bấm Tạo đơn để ghi vào nhật ký" />}
-                            </div>
-                        </div>
-                    </Collapse>
-                )}
+                {tour.step === 'checkout' && <div className="px-4 py-2 bg-bg">{tour.inlineBar}</div>}
                 <CheckoutBar
                     discountAmount={discountAmount}
                     finalTotal={finalTotal}
@@ -141,9 +127,8 @@ export default function POSPage() {
                     tableName={tableName}
                     onConfirm={handleConfirm}
                     onItemNote={setItemNote}
-                    disabled={!hasOrder}
-                    showOnboardingHint={showCheckoutHint}
-                    onPickTable={isGuest ? undefined : () => setShowTables(true)}
+                    disabled={!hasOrder && tour.step !== 'checkout'} // guide: nút sáng rõ như thật (lớp chạm của guide chặn bấm)
+                    onPickTable={() => setShowTables(true)}
                 />
             </div>
         </div>

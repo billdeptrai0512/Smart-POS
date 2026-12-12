@@ -72,7 +72,6 @@ cancel_production_batch(p_id)  → set cancelled_at (huỷ mềm, KHÔNG xoá)
 ### Giới hạn đã biết
 - `unit_cost` là số nguyên → thành phẩm rẻ/đơn vị (vài đồng/g) bị làm tròn.
 - Lịch sử sản xuất đọc **62 ngày** (`productionRows`).
-- Chế độ khách (guest/localRepository) **không hỗ trợ** thành phẩm.
 - `useGroupPrep` (Soạn kho nhóm) ước tính quầy **chưa** tính sản xuất.
 - Dự báo (forecast) chỉ dựa trên bán hàng; số dư tồn mới dùng tiêu hao net.
 
@@ -140,7 +139,7 @@ Hệ quả cần nhớ: topping hiện trong `calculateConsumptionBreakdown` nh�
 | Giá vốn client | `POSContext` (~L503, tính lạc quan) | Phải khớp RPC; server mới là nguồn thật. |
 | Đóng băng | `daily_ingredient_usage` | Ngày **đã đóng băng** giữ số cũ (không có tiêu hao topping). Chỉ ngày mới tính đúng. Không tự ghi lại lịch sử. |
 | Form/UI | `CreateToppingForm`, `RecipeMenuPage` (bộ lọc `?kind=main|batch|topping`), `RecipeIngredientPage` + `useToppingDetail` (1 trang chi tiết cho cả món, thành phẩm, topping; nhánh topping trả sớm ở đầu phần render) | Thay phần "Công thức" của nhánh topping bằng "Nguồn + định lượng"; vẫn giữ `ProductLinksSection`. Route cũ `/category/toppings` và `/category/toppings/:id` còn lại để tương thích. |
-| Sao chép/sao lưu | `backupService`, `exportService`, `importService`, `ExcelImportModal`, RPC `bulk_import_menu*`, `clone_full_config`, `localRepository` | Đều tham chiếu `toppings`/`topping_ingredients` — thêm 2 cột mới, kẻo clone chi nhánh mất nguồn. |
+| Sao chép/sao lưu | `backupService`, `exportService`, `importService`, `ExcelImportModal`, RPC `bulk_import_menu*`, `clone_full_config` | Đều tham chiếu `toppings`/`topping_ingredients` — thêm 2 cột mới, kẻo clone chi nhánh mất nguồn. |
 | Xoá nguyên liệu | RPC `delete_ingredient` | Nguyên liệu/thành phẩm đang là nguồn của topping → chặn hoặc cảnh báo. |
 
 ---

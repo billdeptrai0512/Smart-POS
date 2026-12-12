@@ -16,15 +16,11 @@
 // Supabase rows are still unmodeled (typed `any`) until the DB schema is generated.
 
 import { supabase } from '../lib/supabaseClient'
-// Use the namespace import directly (live binding). Do NOT alias it to a top-level
-// `const` — that snapshots the binding at module-init time and, under the barrel's
-// circular imports, captures `undefined` (prod crash: "reading 'isGuest' of undefined").
-import * as localRepo from './localRepository'
-import { startOfDayVN, dateStringVN } from '../utils/dateVN'
+import { startOfDayVN } from '../utils/dateVN'
 import { cartLineSubtotal, computeDiscount, NO_DISCOUNT } from '../utils'
 import { reportCache, invalidateReportCache } from './cache'
 import { fetchAllPages } from './fetchAllPages'
-import type { UUID, CartItem, CostPerItem, OrderPayload } from '../types/domain'
+import type { UUID, CartItem, OrderPayload } from '../types/domain'
 
 // ---- Orders ----
 
@@ -65,7 +61,6 @@ const ORDER_SELECT = `
 `
 
 export async function fetchTodayOrders(addressId: UUID | null): Promise<any> {
-    if (localRepo.isGuest()) return localRepo.fetchLocalOrders(addressId)
     const today = startOfDayVN()
 
     let query = supabase
@@ -102,8 +97,7 @@ export async function fetchTodayOrders(addressId: UUID | null): Promise<any> {
 // heads = null nghĩa là "không đổi", KHÁC HẲN [] nghĩa là "hôm nay chưa có đơn nào" —
 // người gọi phải phân biệt, nhầm là xoá trắng danh sách (cùng bẫy đã làm mất lưới bàn).
 export async function fetchOrdersSync(addressId: UUID | null, rev: number | null): Promise<{ rev: number; heads: any[] | null }> {
-    // Guest là local-only (một demo address dùng chung) — không có máy thứ hai để đồng bộ.
-    if (localRepo.isGuest() || !addressId) return { rev: 0, heads: [] }
+    if (!addressId) return { rev: 0, heads: [] }
 
     const { data, error } = await supabase.rpc('orders_sync', { p_address_id: addressId, p_rev: rev })
     if (error) throw error   // ném chứ không nuốt: lỗi mạng không phải là "không có đơn nào"
@@ -111,7 +105,7 @@ export async function fetchOrdersSync(addressId: UUID | null, rev: number | null
 }
 
 export async function fetchOrdersByIds(ids: UUID[]): Promise<any[]> {
-    if (localRepo.isGuest() || !ids.length) return []
+    if (!ids.length) return []
 
     const { data, error } = await supabase
         .from('orders')
@@ -127,58 +121,18 @@ export async function fetchOrdersByIds(ids: UUID[]): Promise<any[]> {
 // resolved-amount như orders.discount_amount, không lưu %/đ đã chọn).
 const lineDiscountAmount = (item: CartItem) => computeDiscount(cartLineSubtotal(item), item.discount || NO_DISCOUNT).discountAmount
 
-// Một dòng giỏ → order_items bản local (guest). Chung cho đơn online (submitOrder) lẫn đơn
-// offline đồng bộ lại (bulkSubmitOrders) để hai đường không lệch cột nhau.
-const toLocalOrderItem = (item: CartItem, unitCost: number) => ({
-    // Local rows never touch the DB, nên tự sinh id ở client — updateLocalOrderDiscount cần
-    // nó để sửa giảm giá đúng dòng, giống order_items.id thật ở nhánh Supabase.
-    id: crypto.randomUUID(),
-    product_id: item.productId,
-    quantity: item.quantity,
-    options: [...(item.extras || []), ...(item.toppings || [])].map(e => e.name).join(', ') || null,
-    unit_cost: Math.round(unitCost || 0),
-    extra_ids: item.extras?.map(e => e.id).filter(Boolean) || [],
-    topping_ids: item.toppings?.map(t => t.id).filter(Boolean) || [],
-    discount_amount: lineDiscountAmount(item),
-    note: item.note || null,
-})
-
 // Submit a complete order to Supabase using RPC for atomic transaction
-// totalCost: tổng giá vốn của bill (snapshot)
-// costPerItem: Map<cartItemId, unitCost> giá vốn mỗi dòng (snapshot)
 export async function submitOrder(
     cart: CartItem[],
-    total: number,
-    paymentMethod: string | null = null,
     addressId: UUID | null = null,
-    totalCost = 0,
-    costPerItem: CostPerItem = {},
     staffName: string | null = null,
     discountAmount = 0,
     id: UUID | null = null,
     tableName: string | null = null,
-    // Phần discount_programs đã giảm (xem POSContext.doSubmit). CHỈ dùng cho nhánh guest —
-    // bản Supabase để server tự cộng (20260916_bulk_create_orders_program_discount_recorded.sql),
-    // gửi kèm là trừ hai lần.
-    programDiscount = 0
 ): Promise<{ id: string | null }> {
     invalidateReportCache(addressId)
-    if (localRepo.isGuest()) {
-        localRepo.seedGuestDemoDay() // đơn đầu tiên của khách → sinh cả ngày bán trước đó (1 lần/ngày)
-        return localRepo.submitLocalOrder({
-            id,
-            total,
-            total_cost: Math.round(totalCost),
-            discount_amount: Math.round(discountAmount + programDiscount),
-            payment_method: paymentMethod,
-            address_id: addressId,
-            staff_name: staffName,
-            table_name: tableName,
-            order_items: cart.map(item => toLocalOrderItem(item, costPerItem[item.cartItemId]))
-        })
-    }
 
-    // total/totalCost/costPerItem are NOT sent — bulk_create_orders recomputes
+    // Totals are NOT sent — bulk_create_orders recomputes
     // price and COGS server-side from products/recipes, so a tampered client
     // can't write an arbitrary total. The client only declares WHAT was bought.
     // discount_amount per item is trusted as-is (same trust boundary as the
@@ -186,7 +140,7 @@ export async function submitOrder(
     const orderPayload: OrderPayload = {
         id,
         discount_amount: Math.round(discountAmount),
-        payment_method: paymentMethod,
+        payment_method: null,
         address_id: addressId,
         staff_name: staffName,
         table_name: tableName,
@@ -214,7 +168,6 @@ export async function submitOrder(
 // order_no do bulk_create_orders cấp lúc ghi (RPC trả VOID) — phiếu bếp đọc lại sau khi
 // submitOrder xong để in số.
 export async function fetchOrderNo(id: UUID): Promise<number | null> {
-    if (localRepo.isGuest()) return null
     const { data, error } = await supabase.from('orders').select('order_no').eq('id', id).single()
     if (error) throw error
     return data?.order_no ?? null
@@ -224,25 +177,6 @@ export async function fetchOrderNo(id: UUID): Promise<number | null> {
 export async function bulkSubmitOrders(ordersArray: any[]): Promise<boolean> {
     // Mixed addresses possible — flush all to be safe.
     invalidateReportCache(null)
-    if (localRepo.isGuest()) {
-        // Map the offline-queue shape (camelCase: orderItems / addressId / totalCost) to the
-        // localRepo row shape (order_items / address_id / total_cost), same as submitOrder does.
-        // Without this, fetchLocalOrders filters on `address_id` and never sees these orders →
-        // a guest's offline orders silently vanish after sync.
-        ordersArray.forEach((o: any) => localRepo.submitLocalOrder({
-            id: o.id,
-            total: o.total,
-            total_cost: o.totalCost || 0,
-            discount_amount: o.discountAmount || 0,
-            payment_method: o.paymentMethod,
-            address_id: o.addressId,
-            staff_name: o.staffName,
-            table_name: o.tableName || null,
-            created_at: o.createdAt,
-            order_items: (o.orderItems || []).map((item: any) => toLocalOrderItem(item, item.unitCost)),
-        }))
-        return true
-    }
 
     // Same server-priced contract as submitOrder — total/unit_cost aren't sent,
     // bulk_create_orders recomputes them from products/recipes. id is the fixed
@@ -277,7 +211,6 @@ export async function bulkSubmitOrders(ordersArray: any[]): Promise<boolean> {
 // Soft Delete an order. addressId unknown — flush all.
 export async function deleteOrder(orderId: UUID, staffName: string | null = null): Promise<boolean> {
     invalidateReportCache(null)
-    if (localRepo.isGuest()) return localRepo.deleteLocalOrder(orderId, staffName)
 
     const { error: orderError } = await supabase
         .from('orders')
@@ -297,7 +230,6 @@ export async function deleteOrder(orderId: UUID, staffName: string | null = null
 // affects revenue, not cost. addressId unknown → flush all.
 export async function updateOrderDiscount(orderId: UUID, total: number, discountAmount: number, itemDiscounts: { id: UUID, discount_amount: number }[] = []): Promise<boolean> {
     invalidateReportCache(null)
-    if (localRepo.isGuest()) return localRepo.updateLocalOrderDiscount(orderId, total, discountAmount, itemDiscounts)
 
     const { error } = await supabase.rpc('update_order_discount', {
         p_order_id: orderId,
@@ -314,15 +246,6 @@ export async function updateOrderDiscount(orderId: UUID, total: number, discount
 // Fetch orders within a date range for an address (same structure as fetchTodayOrders)
 export async function fetchOrdersByRange(addressId: UUID | null, start: Date, end: Date): Promise<any> {
     return reportCache.through([addressId, 'ordersByRange', start.toISOString(), end.toISOString()], async () => {
-        if (localRepo.isGuest()) {
-            const sMs = start.getTime(), eMs = end.getTime()
-            return localRepo.fetchAllLocalOrders(addressId)
-                .filter((o: any) => {
-                    const t = new Date(o.created_at).getTime()
-                    return t >= sMs && t <= eMs
-                })
-                .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-        }
         // Phân trang vì PostgREST cắt ở 1000 dòng: tháng đông khách bị cắt âm thầm = thiếu đơn,
         // sai tổng/biểu đồ (xem fetchOrdersSince). `id` làm khoá phụ để trang không trùng/sót khi cùng created_at.
         try {
@@ -342,13 +265,6 @@ export async function fetchOrdersByRange(addressId: UUID | null, start: Date, en
 
 // Fetch the most recent order today for an address (with items + product names)
 export async function fetchRecentOrders(addressId: UUID | null, limit = 3): Promise<any[]> {
-    if (localRepo.isGuest()) {
-        const todayStr = dateStringVN()
-        return localRepo.fetchAllLocalOrders(addressId)
-            .filter((o: any) => !o.deleted_at && dateStringVN(new Date(o.created_at)) === todayStr)
-            .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-            .slice(0, limit)
-    }
     const today = startOfDayVN()
 
     let query = supabase
@@ -487,7 +403,6 @@ export function moveRoundsIntoTable(prevTables: OpenTable[], idSet: Set<UUID>, t
 // 2 người vừa pha vừa thu tiền nhìn vào đây để biết đợt nào còn nợ khách.
 // Giá trị null = bỏ đánh dấu (bấm nhầm).
 export async function markOrder(orderId: UUID, patch: { served_at?: string | null; paid_at?: string | null }): Promise<void> {
-    if (localRepo.isGuest()) return localRepo.updateLocalOrders(o => o.id === orderId, patch)
 
     const { error } = await supabase
         .from('orders')
@@ -510,7 +425,7 @@ export async function markOrder(orderId: UUID, patch: { served_at?: string | nul
 // cùng lúc cho cùng 1 đơn có thể mất 1 lần đếm — chấp nhận được, đây chỉ là số tham khảo
 // cho nhân viên, không phải sổ sách.
 async function incrementOrderPrintCount(orderId: UUID): Promise<number | null> {
-    if (!orderId || localRepo.isGuest()) return null
+    if (!orderId) return null
 
     const { data: current, error: readError } = await supabase
         .from('orders')
@@ -555,13 +470,6 @@ export function bumpOrderPrintCount(orderId: UUID | null, knownCount: number): n
 
 export async function fetchOpenTables(addressId: UUID | null): Promise<OpenTable[]> {
     if (!addressId) return []
-    if (localRepo.isGuest()) {
-        // Cùng bộ lọc với query Supabase bên dưới, chạy trên localRepository.
-        const since = startOfDayVN().toISOString()
-        return groupOpenTables(localRepo.fetchAllLocalOrders(addressId)
-            .filter(o => !o.deleted_at && !o.table_closed_at && (o.table_name || (!o.served_at && o.created_at >= since)))
-            .sort((a, b) => a.created_at.localeCompare(b.created_at)))
-    }
 
     const { data, error } = await supabase
         .from('orders')
@@ -621,10 +529,6 @@ function groupOpenTables(data: any[]): OpenTable[] {
 // lại) và nút Hoàn tác — reopenTable gỡ ĐÚNG những đơn mang mốc đó, không đụng các đợt
 // đã đóng ở lần tính tiền trước.
 export async function closeTable(addressId: UUID, tableName: string, closedAt = new Date().toISOString()): Promise<string> {
-    if (localRepo.isGuest()) {
-        localRepo.updateLocalOrders(o => o.address_id === addressId && o.table_name === tableName && !o.table_closed_at, { table_closed_at: closedAt })
-        return closedAt
-    }
 
     const { error } = await supabase
         .from('orders')
@@ -639,7 +543,6 @@ export async function closeTable(addressId: UUID, tableName: string, closedAt = 
 
 // Hoàn tác tính tiền: mở lại đúng nhóm đơn mà closeTable vừa đóng.
 export async function reopenTable(addressId: UUID, tableName: string, closedAt: string): Promise<void> {
-    if (localRepo.isGuest()) return localRepo.updateLocalOrders(o => o.address_id === addressId && o.table_name === tableName && o.table_closed_at === closedAt, { table_closed_at: null })
 
     const { error } = await supabase
         .from('orders')
@@ -656,7 +559,6 @@ export async function reopenTable(addressId: UUID, tableName: string, closedAt: 
 // (biến thành ad-hoc, xem TableModal) mà bill vẫn hiện tên cũ, sai với tên mới vừa đổi.
 // Cùng trust boundary như closeTable (chỉ đổi nhãn, không đụng tiền) nên update thẳng.
 export async function renameTable(addressId: UUID, oldName: string, newName: string): Promise<void> {
-    if (localRepo.isGuest()) return localRepo.updateLocalOrders(o => o.address_id === addressId && o.table_name === oldName && !o.table_closed_at, { table_name: newName })
 
     const { error } = await supabase
         .from('orders')
@@ -676,7 +578,6 @@ export async function renameTable(addressId: UUID, oldName: string, newName: str
 // targetTableName = null nghĩa là "chuyển thành mang đi" (bỏ bàn) — xem bucket name=null
 // ở fetchOpenTables.
 export async function moveTableRounds(addressId: UUID, orderIds: UUID[], targetTableName: string | null): Promise<void> {
-    if (localRepo.isGuest()) return localRepo.updateLocalOrders(o => o.address_id === addressId && orderIds.includes(o.id) && !o.table_closed_at, { table_name: targetTableName })
 
     const { error } = await supabase
         .from('orders')

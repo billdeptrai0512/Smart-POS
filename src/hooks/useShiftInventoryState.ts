@@ -3,7 +3,6 @@ import type { Row } from '../types/domain'
 import { fetchTodayShiftClosing } from '../services/orderService'
 import { mergeShiftClosingInventory } from '../services/reportService'
 import { supabase } from '../lib/supabaseClient'
-import { isGuest } from '../services/localRepository'
 import { parseInventoryReport } from '../utils/inventory'
 import { dateStringVN } from '../utils/dateVN'
 import { onTabReturn } from '../utils/tabVisibility'
@@ -286,7 +285,6 @@ export function useShiftInventoryState(
     // Replaces the old ephemeral broadcast (no replay, dropped packets = permanent
     // desync). Each device autosaves its edits (light merge RPC); postgres_changes pushes
     // the merged row to the other device → reconcileFromRemote converges them.
-    // Guests are local-only and share one demo address id → skip Realtime entirely.
     //
     // KHÔNG có cổng "đủ 2 máy mới mở kênh": cổng cũ đếm countActiveSessions >= 2, mà
     // active_sessions upsert onConflict: 'user_id' ⇒ hai điện thoại đăng nhập CÙNG tài khoản
@@ -298,7 +296,7 @@ export function useShiftInventoryState(
     // hook, instance khác) thì instance mới dính kênh đang hủy, rồi bị lần hủy đó cắt mất.
     const instanceId = useId()
     useEffect(() => {
-        if (!addressId || isGuest()) return
+        if (!addressId) return
         const channel = supabase
             .channel(`shift-closing-db-${addressId}-${instanceId}`)
             .on('postgres_changes',

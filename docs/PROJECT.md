@@ -64,7 +64,7 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 - [x] Gói 88.888đ/tháng/địa chỉ, thanh toán chuyển khoản tự xác nhận (SePay webhook), hoàn tiền 7 ngày đầu
 - [x] PWA (cập nhật có tiến độ tải) + app Android/iOS qua Capacitor; SEO cơ bản (robots, sitemap, JSON-LD)
 - [ ] Checklist thiết lập quán 4 việc: Nguyên liệu (đơn vị, giá) → tạo NVL → gắn vào món → nhập tồn thực tế
-- [ ] Phễu /admin/dashboard theo luồng mới (luồng cũ không còn đếm khách dùng thử); cập nhật `docs/ONBOARDING.md`
+- [ ] Phễu /admin/dashboard theo luồng mới (luồng cũ không còn đếm khách dùng thử)
 - [ ] Dọn quán không hoạt động: không tài khoản sau 7 ngày, có tài khoản sau 90 ngày (chưa chốt "không hoạt động" tính theo gì, có báo trước không)
 - [ ] CAPTCHA cho anonymous sign-ins (chống tạo quán rác)
 

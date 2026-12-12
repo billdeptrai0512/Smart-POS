@@ -2,7 +2,6 @@
 import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('../../src/lib/supabaseClient', () => ({ supabase: {} }))
-vi.mock('../../src/services/localRepository', () => ({ isGuest: () => false }))
 import { aggregateRestockSummary, groupByIngredient } from '../../src/services/restockSummaryService'
 
 const T = (d: string) => `2026-10-${d}T05:00:00Z`

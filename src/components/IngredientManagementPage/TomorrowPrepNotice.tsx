@@ -20,13 +20,12 @@ import { useProducts } from '../../contexts/ProductContext'
 // NGÀY MAI. Tick = XÁC NHẬN đã soạn (ghi tên người tick) — không trừ kho. Sáng hôm sau "Chuẩn bị hôm nay" của địa chỉ đó đọc đúng
 // dòng này ("Kho tổng chia: … ✓ đã soạn bởi …"), nhân viên tick nhận hàng → Nhập thêm. Quản lý và nhân viên đều thấy; chỉ địa chỉ thuộc nhóm kho chung.
 export default function TomorrowPrepNotice() {
-    const { isGuest } = useAuth()
     const { selectedAddress, warehouseRole } = useAddress()
     const { isOnline } = useStats()
     const [open, setOpen] = useState(false)
     const groupId = selectedAddress?.warehouse_group_id
     const inGroup = warehouseRole === 'hub' || warehouseRole === 'member' || warehouseRole === 'nohub'
-    if (!(!isGuest && isOnline && inGroup && groupId && selectedAddress?.id)) return null
+    if (!(isOnline && inGroup && groupId && selectedAddress?.id)) return null
     return (
         <>
             <NoticeBar icon={<CalendarClock size={15} className="text-primary shrink-0" />} label="Soạn cho ngày mai" onClick={() => setOpen(true)} />

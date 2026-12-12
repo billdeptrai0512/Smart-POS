@@ -25,9 +25,10 @@ import CreateProductForm, { type DraftRecipe } from '../components/RecipeMenuPag
 import CreateBatchForm from '../components/RecipeMenuPage/CreateBatchForm'
 import CreateToppingForm from '../components/RecipeMenuPage/CreateToppingForm'
 import { insertTopping, fetchToppingIngredients, toppingSourcesOf, type ToppingSource } from '../services/toppingService'
-import { goToMenuStep } from '../utils/menuSequence'
 import { idsWithProductIn } from '../utils/categoryOrder'
 import type { Row } from '../types/domain'
+import { usePageTour, q, type TourStep } from '../components/common/onboarding/usePageTour'
+import { onboardingHintClass } from '../utils/onboardingHint'
 import { groupRecipesByProduct } from '../utils/inventory'
 
 // ponytail: kéo theo xlsx (~430 kB) — chỉ tải khi bấm "Nhập Excel", không phải lúc mở /category.
@@ -86,10 +87,9 @@ type Kind = typeof KINDS[number]['key']
 export default function RecipeMenuPage() {
     const navigate = useNavigate()
     const location = useLocation()
-    const backTo = location.state?.from || '/history/sales'
     const { products, batchProducts, toppings, recipes, ingredientCosts, ingredientUnits, ingredientGroups, ingredientConfigs, refreshProducts, loading } = useProducts()
     const { addressId, selectedAddress } = useAddress()
-    const { isManager, isAdmin, isGuest } = useAuth()
+    const { isManager, isAdmin } = useAuth()
     const canEdit = isManager || isAdmin
 
     // Chỉ Admin được sắp xếp menu mặc định (chưa chọn địa chỉ) — giống rule cũ của saveSortOrder.
@@ -366,11 +366,33 @@ export default function RecipeMenuPage() {
     const kindCounts = { main: realProducts.length, batch: batchProducts.length, topping: toppings.length }
     // Đang tìm: lọc ngay trong các danh mục, tắt kéo-thả và thu gọn.
     const searching = !!search.trim()
+
     const matched = new Set(searchedProducts.map(p => p.id))
     const shownSections = searching
         ? visibleSections.map(s => ({ ...s, items: s.items.filter(p => matched.has(p.id)) })).filter(s => s.items.length > 0)
         : visibleSections
     const dragEnabled = canSort && !searching
+
+    // Guide trang Công thức (spotlight — usePageTour): Tạo mới → kéo thả (2 thẻ đầu đổi chỗ qua lại) → bấm món xem
+    // công thức. Chạm vào chỗ đang sáng cũng chỉ sang bước (đang xem hướng dẫn, chưa làm thật). Bước nào không làm được thì bỏ: nhân viên không tạo/kéo; tab Topping/BTP
+    // hay đang tìm thì không kéo; chưa có món thì chỉ còn Tạo mới.
+    const [firstCardId, secondCardId] = (kind === 'topping' ? searchedToppings : kind === 'batch' ? searchedBatches
+        : shownSections.find(s => s.items.length && !(!searching && s.divider && collapsedIds.has(s.divider.id)))?.items ?? []).map(p => p.id)
+    const createRef = useRef<HTMLButtonElement>(null)
+    const cardEl = (id?: string) => id ? q(`[data-card-id="${id}"]`) : null
+    const tour = usePageTour('recipes', ([
+        canEdit && { key: 'create', text: 'Bấm để tạo thêm món mới', targets: () => [createRef.current] },
+        kind === 'main' && canSort && !searching && !!firstCardId && {
+            // Đo theo khung DragRow (cha của thẻ), không theo thẻ — thẻ đang dời/nghiêng nên getBoundingClientRect lệch theo nhịp.
+            key: 'sort', text: 'Kéo thả để sắp xếp thực đơn',
+            targets: () => [[cardEl(firstCardId)?.parentElement, cardEl(secondCardId)?.parentElement]],
+            inline: true, // dải chen vào lưới ngay dưới 2 thẻ (xem tour.inlineBar)
+        },
+        !!firstCardId && {
+            key: 'detail', text: 'Bấm vào món để xem công thức', targets: () => [cardEl(firstCardId)], inline: true,
+        },
+    ] as (TourStep | false)[]).filter((t): t is TourStep => !!t), 'pt-3', '-mt-3')
+    const tip = tour.step
 
     return (
         <div className="flex flex-col h-full max-w-lg lg:max-w-none mx-auto bg-bg relative">
@@ -390,7 +412,7 @@ export default function RecipeMenuPage() {
                             if (v.startsWith('cat:')) { setKind('main'); setCategoryFilter(v.slice(4)) }
                             else { setKind(v); setCategoryFilter('all') }
                         }}
-                        items={KINDS.filter(k => k.key !== 'batch' || !isGuest).flatMap((k, i) => [
+                        items={KINDS.flatMap((k, i) => [
                             { value: k.key, label: k.label, count: kindCounts[k.key], divider: i > 0 },
                             ...(k.key === 'main' ? categoryChips.map(c => ({ value: `cat:${c.id}`, label: <span className="pl-3 font-semibold">{c.label}</span>, count: c.count })) : []),
                         ])}
@@ -400,8 +422,6 @@ export default function RecipeMenuPage() {
                         triggerClassName="mt-1 gap-1 pl-5 text-[11px] leading-4 text-text/80 uppercase tabular-nums"
                     />
                 }
-                onBack={() => goToMenuStep('recipes', -1, { navigate, backTo, wizard: location.state?.wizard })}
-                onForward={() => goToMenuStep('recipes', +1, { navigate, backTo, wizard: location.state?.wizard })}
             >
                     <div className="flex gap-2 h-11">
                         <div className="relative flex-1 min-w-0">
@@ -426,14 +446,16 @@ export default function RecipeMenuPage() {
                         </div>
                         {canEdit && (
                             <button
+                                ref={createRef}
                                 onClick={() => setCreateOpen(true)}
                                 aria-label={`Tạo ${KINDS.find(k => k.key === kind)!.label.toLowerCase()}`}
-                                className="shrink-0 px-3 rounded-[12px] bg-primary text-bg text-[12px] font-black uppercase active:scale-95 transition-all hover:bg-primary/90"
+                                className={`shrink-0 px-3 rounded-[12px] bg-primary text-bg text-[12px] font-black uppercase active:scale-95 transition-all hover:bg-primary/90 ${onboardingHintClass(tip === 'create', 'solid')}`}
                             >
                                 Tạo mới
                             </button>
                         )}
                     </div>
+                    {tour.element}
             </MenuPageHeader>
 
             <main ref={mainRef} className="flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4 pb-8 bg-bg lg:px-8"><div className="space-y-3 lg:space-y-4 lg:max-w-[1280px] lg:mx-auto">
@@ -454,12 +476,14 @@ export default function RecipeMenuPage() {
                                 ingredientUnits={ingredientUnits}
                                 priceLabel="Giá cộng thêm"
                                 onClick={() => { rememberList(); navigate(`/category/recipes/${t.id}`, { state: location.state }) }}
+                                className={onboardingHintClass(tip === 'detail' && t.id === firstCardId)}
                             />
                         )) : searchedBatches.map(product => (
                             <ProductCard
                                 key={product.id}
                                 {...cardProps(product)}
                                 onClick={() => openDetail(product.id)}
+                                className={onboardingHintClass(tip === 'detail' && product.id === firstCardId)}
                             />
                         ))}
                         {!loading && (kind === 'topping' ? searchedToppings : searchedBatches).length === 0 && (
@@ -493,9 +517,13 @@ export default function RecipeMenuPage() {
                                     {section.items.length > 0 && !(!searching && section.divider && collapsedIds.has(section.divider.id)) && (
                                         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
                                             {section.items.map(product => (
-                                                <DragRow key={product.id} id={product.id} enabled={dragEnabled} lit={litIds.has(product.id)}>
-                                                    <ProductCard {...cardProps(product)} onClick={() => openDetail(product.id)} dragHandle={dragEnabled ? <GripVertical size={18} className="shrink-0 text-text-secondary/70" aria-hidden /> : undefined} sortMode />
+                                                <Fragment key={product.id}>
+                                                <DragRow id={product.id} enabled={dragEnabled} lit={litIds.has(product.id)}>
+                                                    <ProductCard {...cardProps(product)} onClick={() => openDetail(product.id)} className={tip === 'sort' ? (product.id === firstCardId ? 'guide-swap-r z-10' : product.id === secondCardId ? 'guide-swap-l' : '') : onboardingHintClass(tip === 'detail' && product.id === firstCardId)} dragHandle={dragEnabled ? <GripVertical size={18} className={`shrink-0 text-text-secondary/70 ${onboardingHintClass(tip === 'sort' && product.id === firstCardId, 'soft')}`} aria-hidden /> : undefined} sortMode />
                                                 </DragRow>
+                                                {/* Guide bước kéo thả / xem công thức: dải chữ chiếm trọn 1 hàng ngay dưới hàng thẻ đang sáng. */}
+                                                {tour.inlineBar && product.id === (secondCardId ?? firstCardId) && <div className="col-span-full">{tour.inlineBar}</div>}
+                                                </Fragment>
                                             ))}
                                         </div>
                                     )}
@@ -537,7 +565,7 @@ export default function RecipeMenuPage() {
                             <p className="text-[13px] text-text-secondary">Thêm vào món khi bán, tính thêm tiền; tồn lấy từ nguồn bạn chọn hoặc đếm tay ở Kiểm kê.</p>
                             <CreateToppingForm
                                 saving={saving}
-                                sourceOptions={isGuest ? [] : Object.keys(ingredientCosts).sort((a, b) => sortIngredients(a, b, selectedAddress?.ingredient_sort_order))}
+                                sourceOptions={Object.keys(ingredientCosts).sort((a, b) => sortIngredients(a, b, selectedAddress?.ingredient_sort_order))}
                                 unitOf={k => getIngredientUnit(k, ingredientUnits?.[k], ingredientUnits)}
                                 onSubmit={handleCreateTopping}
                             />

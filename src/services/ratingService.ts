@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabaseClient'
 
-// Gửi góp ý app (SupportModal) — không cần localRepo/guest fallback vì
+// Gửi góp ý app (SupportModal) — không cần fallback vì
 // rating gắn với user_id thật, RLS chặn insert nếu không phải chủ tài khoản.
 export async function insertRating(userId: string | null | undefined, comment: string) {
     if (!userId) throw new Error('Cần đăng nhập để đánh giá')

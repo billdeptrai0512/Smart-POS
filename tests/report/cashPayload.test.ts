@@ -8,7 +8,6 @@
 import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('../../src/lib/supabaseClient', () => ({ supabase: null }))
-vi.mock('../../src/services/localRepository', () => ({ isGuest: () => true }))
 vi.mock('../../src/services/cache', () => ({
     reportCache: new Map(), historicalCache: new Map(), invalidateReportCache: vi.fn(),
 }))

@@ -2,10 +2,6 @@ import { supabase } from '../lib/supabaseClient'
 import { fireAndForget } from './rpcFireAndForget'
 
 // Định danh ẩn danh do client tự sinh, CHỈ dùng cho phễu onboarding ở /admin/dashboard.
-// Cố tình KHÔNG dùng lại:
-//   - DEMO_ADDRESS_ID (localRepository.ts) — literal cố định dùng chung mọi trình duyệt khách,
-//     đếm theo nó thì mọi khách gom về đúng 1 dòng.
-//   - onboarding_v5_<addressId> (onboardingStorage.ts) — theo địa chỉ, không phải theo người.
 const VISITOR_ID_KEY = 'guest_funnel_visitor_id'
 
 function getOrCreateVisitorId() {
@@ -29,15 +25,6 @@ function readVisitorId() {
     } catch {
         return null
     }
-}
-
-// Fire-and-forget: KHÔNG bao giờ throw, KHÔNG await, KHÔNG chặn luồng của khách. RPC có thể chưa
-// tồn tại (migration 20260801_guest_onboarding_funnel.sql apply tay) → lỗi ở đây phải im lặng.
-// Gọi lại cùng 1 stage là vô hại: RPC upsert bằng GREATEST nên không đếm trùng, không lùi số.
-export function trackGuestOnboardingStage(stage: number) {
-    const visitorId = getOrCreateVisitorId()
-    if (!visitorId) return
-    fireAndForget('track_guest_onboarding_stage', { p_visitor_id: visitorId, p_stage: stage }, 'funnel')
 }
 
 // Đầu phễu: 1 lượt ghé /login (login_page_visits, 20261024) — cùng visitor id với phễu để khớp
@@ -65,8 +52,7 @@ export function markLoginPageMember() {
 }
 
 // Mốc cuối của phễu: khách dùng thử đã đăng ký tài khoản thật. Gọi sau khi signUp thành công
-// (AuthContext), TRƯỚC clearGuestData() cho chắc — hiện clearGuestData chỉ xoá KEYS của
-// localRepository nên visitor id vẫn sống, nhưng không đáng phụ thuộc vào chi tiết đó.
+// (AuthContext).
 // Không có visitor id = đăng ký thẳng, không đi qua dùng thử → không đếm.
 export function markGuestFunnelSignup() {
     const visitorId = readVisitorId()

@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabaseClient'
-import * as localRepo from './localRepository'
 import type { UUID, Row, CartTopping } from '../types/domain'
 import type { ExtraIngredients } from '../utils/inventory'
 
@@ -9,7 +8,6 @@ import type { ExtraIngredients } from '../utils/inventory'
 // topping_ingredients, nó là 1 dòng ingredient_costs độc lập cùng tên (đếm tay ở kiểm kê).
 
 export async function fetchToppings(addressId: UUID | null): Promise<CartTopping[]> {
-    if (localRepo.isGuest()) return localRepo.fetchLocalToppings(addressId) as CartTopping[]
     let query = supabase.from('toppings').select('id, name, price, address_id, sort_order, source_ingredient, source_amount').order('sort_order', { ascending: true, nullsFirst: false })
 
     if (addressId) query = query.eq('address_id', addressId)
@@ -25,7 +23,6 @@ export async function fetchToppings(addressId: UUID | null): Promise<CartTopping
 
 // Tạo topping trỏ vào 1 nguồn tồn kho (không tự tạo tồn riêng — dòng tồn do người gọi lo).
 export async function insertTopping(name: string, price: number, addressId: UUID | null, source: ToppingSource | null = null) {
-    if (localRepo.isGuest()) return localRepo.insertLocalTopping({ name, price, address_id: addressId })
     const payload: Row = { name, price }
     if (source) { payload.source_ingredient = source.ingredient; payload.source_amount = source.amount }
     if (addressId) payload.address_id = addressId
@@ -41,19 +38,16 @@ export async function insertTopping(name: string, price: number, addressId: UUID
 }
 
 export async function updateToppingName(toppingId: UUID, name: string) {
-    if (localRepo.isGuest()) return localRepo.updateLocalToppingName(toppingId, name)
     const { error } = await supabase.from('toppings').update({ name }).eq('id', toppingId)
     if (error) throw error
 }
 
 export async function updateToppingPrice(toppingId: UUID, price: number) {
-    if (localRepo.isGuest()) return localRepo.updateLocalToppingPrice(toppingId, price)
     const { error } = await supabase.from('toppings').update({ price }).eq('id', toppingId)
     if (error) throw error
 }
 
 export async function deleteTopping(toppingId: UUID) {
-    if (localRepo.isGuest()) return localRepo.deleteLocalTopping(toppingId)
     const { error } = await supabase.from('toppings').delete().eq('id', toppingId)
     if (error) throw error
     return true
@@ -69,7 +63,6 @@ export function toppingSourcesOf(toppings: { id: UUID; source_ingredient?: strin
 
 // Cho chỗ không có ProductContext (Soạn kho nhóm) — trong context nguồn đã nằm sẵn trong danh sách toppings.
 export async function fetchToppingSources(): Promise<ExtraIngredients> {
-    if (localRepo.isGuest()) return {}
     const { data, error } = await supabase.from('toppings').select('id, source_ingredient, source_amount').not('source_ingredient', 'is', null)
     return error ? {} : toppingSourcesOf(data ?? [])
 }
@@ -77,7 +70,6 @@ export async function fetchToppingSources(): Promise<ExtraIngredients> {
 // ---- Topping Ingredients CRUD (công thức riêng của topping — mirrors recipes) ----
 
 export async function fetchToppingIngredients(toppingIds: UUID[] | null = null) {
-    if (localRepo.isGuest()) return localRepo.fetchLocalToppingIngredients(toppingIds)
     if (Array.isArray(toppingIds) && toppingIds.length === 0) return {}
 
     let query = supabase.from('topping_ingredients').select('id, topping_id, ingredient, amount, unit')
@@ -97,7 +89,6 @@ export async function fetchToppingIngredients(toppingIds: UUID[] | null = null) 
 }
 
 export async function upsertToppingIngredient(toppingId: UUID, ingredient: string, amount: number, unit: string | null = null) {
-    if (localRepo.isGuest()) return localRepo.upsertLocalToppingIngredient({ topping_id: toppingId, ingredient, amount, unit })
     const payload: Row = { topping_id: toppingId, ingredient, amount }
     if (unit) payload.unit = unit
     const { error } = await supabase.from('topping_ingredients').upsert(payload, { onConflict: 'topping_id,ingredient' })
@@ -109,7 +100,6 @@ export async function upsertToppingIngredient(toppingId: UUID, ingredient: strin
 // Trả về mảng {product_id, topping_id} thô — caller tự dựng map theo chiều cần
 // (productId -> toppingIds cho POS, toppingId -> productIds cho màn tick-list).
 export async function fetchProductToppingLinks(toppingIds: UUID[]) {
-    if (localRepo.isGuest()) return localRepo.fetchLocalProductToppingLinks(toppingIds)
     if (!toppingIds?.length) return []
     const { data, error } = await supabase.from('product_toppings').select('product_id, topping_id').in('topping_id', toppingIds)
     if (error) {
@@ -122,7 +112,6 @@ export async function fetchProductToppingLinks(toppingIds: UUID[]) {
 // Ghi đè toàn bộ danh sách món được gắn 1 topping — xoá hết row cũ rồi insert lại theo
 // danh sách mới (số lượng nhỏ, đơn giản hơn tính diff).
 export async function setToppingProductLinks(toppingId: UUID, productIds: UUID[]) {
-    if (localRepo.isGuest()) return localRepo.setLocalToppingProductLinks(toppingId, productIds)
     const { error: delError } = await supabase.from('product_toppings').delete().eq('topping_id', toppingId)
     if (delError) throw delError
     if (productIds.length === 0) return
@@ -137,7 +126,6 @@ export interface ToppingSource { ingredient: string; amount: number }
 // Ghi nguồn tồn kho của 1 topping (đọc: toppings.source_* đi cùng fetchToppings).
 // source = null → bỏ nguồn, topping quay về tính theo topping_ingredients. CHECK toppings_source_pair buộc amount > 0.
 export async function updateToppingSource(toppingId: UUID, source: ToppingSource | null) {
-    if (localRepo.isGuest()) return
     const { error } = await supabase.from('toppings')
         .update({ source_ingredient: source?.ingredient ?? null, source_amount: source?.amount ?? null }).eq('id', toppingId)
     if (error) throw error

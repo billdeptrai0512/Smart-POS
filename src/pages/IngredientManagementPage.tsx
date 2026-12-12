@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, type MouseEvent } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Fragment, type MouseEvent } from 'react'
 import { withCounterEstimate, recipesBelongTo } from '../services/counterEstimate'
 import { useCounterCalc } from '../hooks/useCounterCalc'
 import { useOnRestock } from '../hooks/useOnRestock'
@@ -32,7 +32,6 @@ import { useSavingAction } from '../hooks/useSavingAction'
 import { useConfirm } from '../contexts/ConfirmContext'
 import Toast from '../components/POSPage/Toast'
 import { keySyncDismissedKey, orphanIgnoredKey } from '../constants/storageKeys'
-import { goToMenuStep } from '../utils/menuSequence'
 import { INGREDIENT_TABS } from '../constants/menuTabs'
 import InventoryAuditTab from '../components/IngredientManagementPage/InventoryAuditTab'
 import { useEntitlement } from '../hooks/useEntitlement'
@@ -42,9 +41,8 @@ import WarehouseAuditTab from '../components/IngredientManagementPage/WarehouseA
 import { calcRangeWithPrev } from '../utils/rangeCalc'
 import { dateStringVN, dateShortVN, dateFullVN } from '../utils/dateVN'
 import { DateRangePicker } from '../components/HistoryPage/HistoryHeader'
-import { useOnboardingProgressPersist } from '../hooks/useOnboardingProgressPersist'
-import { useOnboardingProgress } from '../hooks/useOnboardingProgress'
 import type { IngredientConfig, Row } from '../types/domain'
+import { usePageTour, q, type TourStep } from '../components/common/onboarding/usePageTour'
 
 // Module-level cache { scroll, groupFilter, search }. Set when user opens a card to drill into
 // /inventory/stocking/:key; consumed once on next mount of /inventory (back nav).
@@ -62,7 +60,7 @@ export default function IngredientManagementPage() {
         ingredientGroups, refreshProducts,
     } = useProducts()
     const { addressId, selectedAddress } = useAddress()
-    const { isManager, isAdmin, isGuest } = useAuth()
+    const { isManager, isAdmin } = useAuth()
     const { toast, showToast, showError } = useToast()
     const confirm = useConfirm()
     const canEdit = isManager || isAdmin
@@ -268,12 +266,6 @@ export default function IngredientManagementPage() {
         return map
     }, [ingredientStocks])
 
-    // Guide khách dùng thử — bước 5 Kiểm kê (InventoryAuditTab ghi) rồi bước 6 Bổ sung tồn kho (dải ở đầu trang).
-    // State (không chỉ đọc): InventoryAuditTab tick coffee khi lưu, dải Bổ sung tồn kho phải sáng ngay.
-    const storedInventoryProgress = useOnboardingProgress('inventoryProgress', { isGuest, addressId })
-    const [inventoryProgress, setInventoryProgress] = useState(storedInventoryProgress)
-    useOnboardingProgressPersist('inventoryProgress', inventoryProgress, { isGuest, addressId })
-
     // PERF: index configs by ingredient ONCE.
     // Was: ingredientConfigs.find() called THREE times per ingredient (packSize, packUnit, minStock).
     const configByIngredient = useMemo(() => {
@@ -352,6 +344,14 @@ export default function IngredientManagementPage() {
     })
 
     // Còn Kiểm kê chưa lưu → xác nhận trước khi rời tab/trang (liệt kê tối đa 5 dòng sắp mất).
+    // Guide trang Nguyên liệu (tab stocking, tài khoản thật — usePageTour): dải bước Tạo mới nằm ngay dưới hàng tìm/Tạo mới,
+    // dải bước xem chi tiết chen vào lưới ngay dưới thẻ nguyên liệu đầu. Tab khác của /inventory không có bước nào.
+    const firstIngredient = stocksLoaded ? visibleIngredients[0] : undefined
+    const tour = usePageTour('ingredients', activeView !== 'stocking' ? [] : ([
+        canManageCatalog && { key: 'create', text: 'Bấm để tạo thêm nguyên liệu mới', targets: () => [q('[aria-label="Tạo nguyên liệu"]')] },
+        !!firstIngredient && { key: 'card', text: 'Bấm vào nguyên liệu để xem chi tiết', targets: () => [q('[data-guide="ingredient-card"]')], inline: true },
+    ] as (TourStep | false)[]).filter((t): t is TourStep => !!t), 'pt-3', '-mt-3')
+
     const guardLeave = async (proceed: () => void) => {
         if (unsavedKey !== null) {
             const lines = unsavedKey.split('\n').filter(Boolean)
@@ -450,14 +450,13 @@ export default function IngredientManagementPage() {
                     )}
                 </div>
             )}
+            {tour.element}
             </MenuPageHeader>
 
             <main ref={mainRef} className="flex-1 overflow-y-auto px-4 pt-4 pb-8 bg-bg lg:px-8"><div className="lg:max-w-[1280px] lg:mx-auto">
                 {activeView === 'management' ? (
                     <InventoryAuditTab
                         dateScope={dateScope}
-                        inventoryProgress={inventoryProgress}
-                        setInventoryProgress={setInventoryProgress}
                         onUnsavedChange={setUnsavedKey}
                         showToast={showToast}
                         showError={showError}
@@ -490,8 +489,8 @@ export default function IngredientManagementPage() {
                     {stocksLoaded && activeView !== 'warehouse' && visibleIngredients.map(ingredient => {
                         const cfg = configByIngredient.get(ingredient)
                         return (
+                            <Fragment key={ingredient}>
                             <IngredientCostItem
-                                key={ingredient}
                                 ingredient={ingredient}
                                 storedUnit={ingredientUnits[ingredient]}
                                 canEdit={canEdit}
@@ -505,6 +504,8 @@ export default function IngredientManagementPage() {
                                 dailyContext={dailyContext[ingredient]}
                                 onOpen={openIngredient}
                             />
+                            {tour.inlineBar && ingredient === firstIngredient && <div className="col-span-full">{tour.inlineBar}</div>}
+                            </Fragment>
                         )
                     })}
                     {stocksLoaded && activeView !== 'warehouse' && visibleIngredients.length === 0 && (

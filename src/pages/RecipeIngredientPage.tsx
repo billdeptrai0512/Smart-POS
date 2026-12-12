@@ -57,7 +57,7 @@ export default function RecipeIngredientPage() {
         ingredientConfigs, ingredientGroups, refreshProducts,
     } = useProducts()
     const { addressId, selectedAddress } = useAddress()
-    const { isManager, isAdmin, isGuest } = useAuth()
+    const { isManager, isAdmin } = useAuth()
     const { toast, showError, showToast } = useToast()
     const confirm = useConfirm()
     const canEdit = isManager || isAdmin
@@ -350,14 +350,14 @@ export default function RecipeIngredientPage() {
                     <MenuTabsBar tabs={[{ key: 'detail', label: 'Chi tiết' }, { key: 'links', label: 'Món áp dụng' }]} activeTab={toppingTab} onSelect={setToppingTab} />
                 </EditableEntityHeader>
                 <main className="flex-1 overflow-y-auto px-4 max-[329px]:px-2 py-4 space-y-3 bg-bg">
-                    {toppingTab === 'detail' && !isGuest && <ToppingSourceSection
+                    {toppingTab === 'detail' && <ToppingSourceSection
                         source={td.source}
                         options={dbIngredients}
                         unitOf={(k) => getIngredientUnit(k, ingredientUnits?.[k], ingredientUnits)}
                         canEdit={canEdit}
                         onSave={td.saveSource}
                     />}
-                    {toppingTab === 'detail' && !isGuest && <PriceMarginCard
+                    {toppingTab === 'detail' && <PriceMarginCard
                         price={topping.price}
                         cost={srcCost}
                         hasRecipe={!!td.source}

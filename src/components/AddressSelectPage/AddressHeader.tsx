@@ -22,7 +22,6 @@ import NavRow from '../common/NavRow'
 
 interface Props {
     isStaff?: boolean
-    isGuest?: boolean
     activeTab: string
     setActiveTab: (tab: string) => void
     profile?: Profile | null
@@ -38,8 +37,8 @@ interface Props {
     onRangeChange: (range: DateRange | null) => void
 }
 
-export default function AddressHeader({ isStaff, isGuest, activeTab, setActiveTab, profile, setError, addressCount, staffCount, managerCount, onSupportClick, onSignOut, onAdminClick, today, range, onRangeChange }: Props) {
-    const showTabs = !isStaff && !isGuest;
+export default function AddressHeader({ isStaff, activeTab, setActiveTab, profile, setError, addressCount, staffCount, managerCount, onSupportClick, onSignOut, onAdminClick, today, range, onRangeChange }: Props) {
+    const showTabs = !isStaff;
     const [emailOpen, setEmailOpen] = useState(false)
     // ?reopen=<kho> (Back từ trang chi tiết nguyên liệu) → mở lại sheet; AddressNotice tự mở dòng kho đó.
     const { search } = useLocation()

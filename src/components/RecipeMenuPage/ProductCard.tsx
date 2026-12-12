@@ -16,11 +16,13 @@ interface Props {
     sortMode?: boolean
     /** Nhãn giá bán (mặc định "Giá bán"; topping dùng "Giá cộng thêm"). */
     priceLabel?: string
+    /** Guide trang Công thức: class sáng/chuyển động thêm vào thẻ. */
+    className?: string
 }
 
 const SYMBOL_UNITS = new Set(['g', 'ml', 'l', 'kg', 'oz', 'mg'])
 
-export default function ProductCard({ product, prodRecipes, cost, ingredientUnits, onClick, dragHandle, sortMode = false, priceLabel = 'Giá bán' }: Props) {
+export default function ProductCard({ product, prodRecipes, cost, ingredientUnits, onClick, dragHandle, sortMode = false, priceLabel = 'Giá bán', className = '' }: Props) {
     const { isStaff } = useAuth()
     const isOrphan = prodRecipes.length === 0
     const notCup = product.count_as_cup === false
@@ -30,7 +32,8 @@ export default function ProductCard({ product, prodRecipes, cost, ingredientUnit
         return (
             <div
                 onClick={onClick}
-                className={`relative rounded-[1.25rem] px-3 py-2.5 text-left min-h-[76px] flex flex-col justify-between transition-all duration-300 ${onClick ? 'cursor-pointer' : ''} bg-surface border border-border/60 shadow-sm hover:border-text/30 hover:shadow-md hover:bg-surface-hover`}
+                className={`relative rounded-[1.25rem] px-3 py-2.5 text-left min-h-[76px] flex flex-col justify-between transition-all duration-300 ${onClick ? 'cursor-pointer' : ''} bg-surface border border-border/60 shadow-sm hover:border-text/30 hover:shadow-md hover:bg-surface-hover ${className}`}
+                data-card-id={product.id}
             >
                 <h3 className="relative z-10 w-full font-black text-[15px] sm:text-[16px] leading-tight break-words text-text">
                     {product.name}
@@ -47,7 +50,8 @@ export default function ProductCard({ product, prodRecipes, cost, ingredientUnit
     return (
         <div
             onClick={onClick}
-            className={`bg-surface border ${isOrphan ? 'border-danger/30 bg-danger/5' : 'border-border/60'} rounded-[1.5rem] transition-all shadow-sm p-4 flex flex-col justify-between gap-2 cursor-pointer hover:border-text/30 hover:shadow-md active:scale-[0.98]`}
+            className={`bg-surface border ${isOrphan ? 'border-danger/30 bg-danger/5' : 'border-border/60'} rounded-[1.5rem] transition-all shadow-sm p-4 flex flex-col justify-between gap-2 cursor-pointer hover:border-text/30 hover:shadow-md active:scale-[0.98] ${className}`}
+            data-card-id={product.id}
         >
             <div className="flex flex-col gap-1.5 min-w-0">
                 <h3 className="font-black text-[15px] leading-tight text-text break-words line-clamp-2">{product.name}</h3>

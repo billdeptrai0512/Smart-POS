@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabaseClient'
-import { isGuest, setGuestTables } from './localRepository'
 import { computeSubscriptionStatus } from '../utils/subscriptionStatus'
 import type { UUID, Row } from '../types/domain'
 
@@ -115,7 +114,6 @@ export async function createTeamMember(name: string, username: string, password:
 
 // Fetch staff and co-managers belonging to a manager
 export async function fetchStaffByManager(managerId: UUID) {
-    if (isGuest()) return []
     const { data, error } = await supabase
         .from('users')
         .select('id, name, role, username')
@@ -133,7 +131,7 @@ export async function fetchStaffByManager(managerId: UUID) {
 // active_sessions.last_seen) qua RPC vì client không query thẳng schema auth được.
 // Trả về Map<userId, ISOString|null>.
 export async function fetchStaffLastLogins(userIds: UUID[]) {
-    if (isGuest() || !userIds.length) return new Map()
+    if (!userIds.length) return new Map()
     const { data, error } = await supabase.rpc('get_staff_last_logins', { p_user_ids: userIds })
     if (error) {
         console.error('fetchStaffLastLogins error:', error)
@@ -314,7 +312,7 @@ export async function fetchAddresses(managerId: UUID) {
 // duy nhất dùng chung cho sort BranchGrid, SubscriptionBadge (badge từng card) và
 // SubscriptionPanel (pill trạng thái từng dòng trong sheet chọn địa chỉ) — trước đây 3 nơi tự fetch riêng (N+1).
 export async function fetchSubscriptionStatuses(addressIds: UUID[]): Promise<{ statusMap: Record<string, string>; rowsMap: Record<string, Row[]> } | null> {
-    if (isGuest() || !addressIds.length) return { statusMap: {}, rowsMap: {} }
+    if (!addressIds.length) return { statusMap: {}, rowsMap: {} }
     const { data, error } = await supabase
         .from('address_subscriptions')
         .select('address_id, valid_from, valid_to, note, amount_paid')
@@ -395,8 +393,6 @@ export async function updateAddress(addressId: UUID, name: string) {
 // Danh sách bàn cố định của địa chỉ (mảng tên, giữ nguyên thứ tự). Tách khỏi
 // updateAddress vì hàm đó map lỗi unique-name theo `name`.
 export async function setAddressTables(addressId: UUID, tables: string[]) {
-    // Demo lưu bàn ở localStorage; trả cùng dạng row để AddressContext đồng bộ y như thật.
-    if (isGuest()) { setGuestTables(tables); return { id: addressId, tables } }
     const { data, error } = await supabase
         .from('addresses')
         .update({ tables })
@@ -506,8 +502,7 @@ export async function setAddressWarehouseGroup(addressId: UUID, groupId: UUID | 
 // hiện đọc `addresses.ingredient_sort_order` do backupService/DB ghi. Cần lại thì dựng
 // kèm UI, đừng để hàm ghi nằm không.
 
-// Fetch the default-template ingredient sort order (publicly readable so guests can
-// inherit it during playground init). Returns [] when missing.
+// Fetch the default-template ingredient sort order (publicly readable). Returns [] when missing.
 export async function fetchDefaultIngredientSort() {
     const { data, error } = await supabase
         .from('app_settings')
@@ -530,7 +525,6 @@ export async function fetchDefaultIngredientSort() {
 
 // Upsert active session when user enters POS
 export async function upsertSession(userId: UUID, addressId: UUID) {
-    if (isGuest()) return  // guest is local-only — never write active_sessions (non-UUID ids)
     const { error } = await supabase
         .from('active_sessions')
         .upsert(
@@ -542,7 +536,6 @@ export async function upsertSession(userId: UUID, addressId: UUID) {
 
 // Remove session on signout
 export async function removeSession(userId: UUID) {
-    if (isGuest()) return  // guest is local-only — never touch active_sessions
     const { error } = await supabase
         .from('active_sessions')
         .delete()
@@ -568,7 +561,6 @@ interface BranchesTodayStats {
 // nuốt lỗi RPC thật thành "quán không có đơn nào hôm nay".
 export async function fetchBranchesTodayStats(addressIds: UUID[] | null | undefined) {
     const empty: BranchesTodayStats = { cupsMap: {}, revenueMap: {}, prevRevenueMap: {}, prevCupsMap: {}, sessionsMap: {} }
-    if (isGuest()) return empty
     if (!addressIds?.length) return empty
 
     const { data, error } = await supabase.rpc('get_branches_today_stats', { p_address_ids: addressIds })

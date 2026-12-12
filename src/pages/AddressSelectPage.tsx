@@ -35,7 +35,7 @@ export default function AddressSelectPage() {
         warehouseGroups, createWarehouseGroup, renameWarehouseGroup, removeWarehouseGroup, setAddressGroup, setGroupHub,
     } = useAddress()
     const { cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, sessionsMap, subscriptionRowsMap, subscriptionLoading, staffList, staffLoading, statsLoading, refreshStaff } = useAddressStats()
-    const { signOut, profile, isStaff, isManager, isAdmin, isGuest, isAnonymous } = useAuth()
+    const { signOut, profile, isStaff, isManager, isAdmin, isAnonymous } = useAuth()
     const { enabled: monetization, loading: flagLoading } = useMonetizationEnabled()
     const navigate = useNavigate()
 
@@ -187,7 +187,7 @@ export default function AddressSelectPage() {
     function enter(addr: Address, path: string, state?: { from: string }, rowsOverride?: Row[]) {
         // Tắt thu phí → không có cổng (rows [] của địa chỉ mới sẽ thành 'hard' sai, đi vòng /subscription mà không chọn địa chỉ).
         // Chưa đọc xong cờ → coi như bật (SubscriptionPage tự chờ rồi cho qua nếu tắt).
-        const gate = isGuest || !(monetization || flagLoading) ? 'ok' : computeAccessGate(rowsOverride ?? subscriptionRowsMap[addr.id])
+        const gate = !(monetization || flagLoading) ? 'ok' : computeAccessGate(rowsOverride ?? subscriptionRowsMap[addr.id])
         if (gate === 'ok') {
             setSelectedAddress(addr)
             navigate(path, { replace: path === '/pos', state })
@@ -264,7 +264,6 @@ export default function AddressSelectPage() {
             <Toast toast={toast} />
             <AddressHeader
                 isStaff={isStaff}
-                isGuest={isGuest}
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
                 profile={profile}
@@ -320,7 +319,7 @@ export default function AddressSelectPage() {
                 )}
 
                 {/* ── STAFF TAB ── */}
-                {activeTab === 'staff' && !isStaff && !isGuest && (
+                {activeTab === 'staff' && !isStaff && (
                     <StaffTab
                         staffList={staffList}
                         staffLoading={staffLoading}

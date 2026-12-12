@@ -1,5 +1,3 @@
-import { ingredientLabel } from './ingredients'
-
 // Border highlight to suggest an action (vd. "chọn topping ở đây") — reusable className for
 // any onboarding step's target element. The CSS animation (.onboarding-hint in index.css,
 // same pattern as ProductCard's .tap-pulse) loops forever, stopped by the CALLER removing the
@@ -11,17 +9,4 @@ import { ingredientLabel } from './ingredients'
 export function onboardingHintClass(active: unknown, variant = 'default') {
     if (!active) return ''
     return variant === 'solid' ? 'onboarding-hint-solid' : variant === 'soft' ? 'onboarding-hint-soft' : variant === 'calm' ? 'onboarding-hint-calm' : 'onboarding-hint'
-}
-
-// trim + lowercase cho so khớp theo tên.
-export function norm(s?: string | null) {
-    return (s || '').trim().toLowerCase()
-}
-
-// Finds an entry in a list of { ingredient } rows/configs by LABEL, not a hardcoded key, since
-// shops can rename ingredients. Shared by every onboarding phase that spotlights a specific
-// ingredient by name so the match rule can't drift between them.
-export function findIngredientByLabel<T extends { ingredient: string }>(list: T[] | null | undefined, label: string) {
-    const target = norm(label)
-    return (list || []).find(item => norm(ingredientLabel(item.ingredient)) === target)
 }

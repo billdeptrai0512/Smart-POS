@@ -1,7 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { useAddress } from '../../contexts/AddressContext'
-import { useAuth } from '../../contexts/AuthContext'
 import { useStats } from '../../contexts/StatsContext'
 import { useHistory } from '../../contexts/HistoryContext'
 import { useProducts } from '../../contexts/ProductContext'
@@ -11,8 +9,6 @@ import type { UsageMap } from '../../utils/inventory'
 import { buildHubBuyItems } from '../../utils/hubBuy'
 import { buildTodayBoughtMap } from '../../utils/prepToday'
 import { ingredientLabel } from '../../utils/ingredients'
-import { writeOnboardingState } from '../../utils/onboardingStorage'
-import { useOnboardingProgress } from '../../hooks/useOnboardingProgress'
 import { HubBuyBody } from './HubBuyNotice'
 import NoticeSheet from '../common/NoticeSheet'
 import { useToast } from '../../hooks/useToast'
@@ -21,15 +17,12 @@ import { fetchRestockSkips, setRestockSkip } from '../../services/restockSkipSer
 import { writeStockStat } from '../../hooks/useRestockOverview'
 
 // Bảng "Việc cần làm" mở từ chuông trên TopNav: NVL/bao bì cần MUA thêm để đủ bán ngày mai. Chỉ chủ/quản lý; offline ẩn.
-// hint: bước cuối guide khách dùng thử (onboarding/steps.ts) — khách nhập kho mẫu 1 món, app nhập nốt phần còn lại, xong bước.
 interface Props {
     onOpenIngredient?: (ingredient: string) => void
-    hint?: boolean
     onClose: () => void // đóng bảng → cha unmount
 }
 
-export default function WarehousePrepNotice({ onOpenIngredient, hint, onClose }: Props) {
-    const { isGuest } = useAuth()
+export default function WarehousePrepNotice({ onOpenIngredient, onClose }: Props) {
     const { addressId, warehouseRole, selectedAddress, siblingsByAddress } = useAddress()
     const { isOnline } = useStats()
     // Nhóm đã có kho tổng: số "cần mua" của từng chi nhánh so riêng với CÙNG 1 kho chung nên sai → kho tổng tính gộp cả nhóm,
@@ -43,7 +36,7 @@ export default function WarehousePrepNotice({ onOpenIngredient, hint, onClose }:
         ? [selectedAddress, ...(siblingsByAddress[addressId!] ?? [])].map(a => ({ id: a.id!, name: a.name }))
         : [{ id: addressId!, name: '' }]
     return <Notice key={addressId} addressId={addressId!} members={members} hub={hub} cacheKey={restockCacheKey(hub, addressId!, selectedAddress?.warehouse_group_id)}
-        onOpenIngredient={onOpenIngredient} hint={hint} onClose={onClose} />
+        onOpenIngredient={onOpenIngredient} onClose={onClose} />
 }
 
 // Khoá cache = khoá dòng kho ở /addresses (kho tổng → id nhóm), để huy hiệu chuông và danh sách bên đó cùng một số.
@@ -62,14 +55,6 @@ function useBuyList(addressId: string, members = [{ id: addressId, name: '' }], 
     return { prep, bought, loadBought, items }
 }
 
-// Chỉ để đếm cho huy hiệu chuông (khách dùng thử, bước cuối): mount khi cần, không vẽ gì — như PinBar của chuông ở /pos.
-export function RestockCount({ addressId, onCount }: { addressId: string; onCount: (n: number) => void }) {
-    const { items } = useBuyList(addressId)
-    const need = items.filter(it => !it.done).length
-    useEffect(() => { onCount(need) }, [onCount, need])
-    return null
-}
-
 // "Bỏ qua" hôm nay của địa chỉ (cùng bảng server với /addresses).
 function useSkips(addressId: string) {
     const [skipped, setSkipped] = useState<Record<string, boolean>>({})
@@ -82,8 +67,7 @@ function useSkips(addressId: string) {
     return { skipped, toggleSkip }
 }
 
-function Notice({ addressId, members, hub, cacheKey, onOpenIngredient, hint, onClose }: Props & { addressId: string; members: { id: string; name: string }[]; hub: boolean; cacheKey: string }) {
-    const { isGuest } = useAuth()
+function Notice({ addressId, members, hub, cacheKey, onOpenIngredient, onClose }: Props & { addressId: string; members: { id: string; name: string }[]; hub: boolean; cacheKey: string }) {
     const { refreshProducts } = useProducts()
     const { refreshTodayExpenses } = useHistory()
     const { prep, bought, loadBought, items } = useBuyList(addressId, members, !hub)
@@ -95,10 +79,6 @@ function Notice({ addressId, members, hub, cacheKey, onOpenIngredient, hint, onC
     }, [ready, cacheKey, items.length, doneCount])
     // Món đã mua đủ (done) vẫn nằm trong danh sách → đếm tiến độ "đã mua / tổng", mẫu số đứng yên suốt ngày.
     const progress = items.length > 0 ? `${doneCount}/${items.length} đã xong` : prep.error ? '!' : 0
-    const restockProgress = useOnboardingProgress('restockProgress', { isGuest, addressId })
-    const navigate = useNavigate()
-    // Guide bước cuối: nhập kho xong, bấm Đóng → đi thẳng tới Báo cáo xem Thực chi (không bắt khách lần theo ‹ từng trang).
-    const closeSheet = () => { onClose(); if (restockProgress.bought && !restockProgress.viewedNet) navigate('/report/cashflow', { state: { wizard: true } }) }
     const { toast, showToast } = useToast()
 
     return (
@@ -106,8 +86,7 @@ function Notice({ addressId, members, hub, cacheKey, onOpenIngredient, hint, onC
             <NoticeSheet
                 icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{progress}</span>}
                 title="Việc cần làm"
-                onClose={closeSheet}
-                hintClose={restockProgress.bought && !restockProgress.viewedNet} // guide: nhập kho xong → sáng nút Đóng
+                onClose={onClose}
             >
                 <HubBuyBody
                     addressId={addressId}
@@ -119,10 +98,8 @@ function Notice({ addressId, members, hub, cacheKey, onOpenIngredient, hint, onC
                     onOpenIngredient={onOpenIngredient}
                     onAfterRestock={(bought) => {
                         showToast(bought.length > 1 ? `Đã nhập kho ${bought.length} món` : `Đã nhập kho ${ingredientLabel(bought[0])}`, 'success')
-                        if (hint) writeOnboardingState(addressId, { restockProgress: { bought: true, viewedNet: false, ctaDismissed: false } })
                         return Promise.all([refreshProducts?.(), refreshTodayExpenses?.(), loadBought()])
                     }}
-                    demoAutoBuy={hint}
                 />
             </NoticeSheet>
 

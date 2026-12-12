@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabaseClient'
-import * as localRepo from './localRepository'
 import type { UUID, Row, CartExtra, Product } from '../types/domain'
 import type { ExtraIngredients, ExtraIngRow } from '../utils/inventory'
 import { normalizeIngredientKey } from '../utils/ingredients'
@@ -9,14 +8,12 @@ import { fetchToppingSources } from './toppingService'
 
 // Key nguyên liệu của thành phẩm một địa chỉ — cho chỗ nằm ngoài ProductProvider (Soạn kho nhóm ở /addresses). Lỗi/chưa migrate → rỗng.
 export async function fetchBatchKeys(addressId: UUID): Promise<Set<string>> {
-    if (localRepo.isGuest()) return new Set()
     const { data } = await supabase.from('products').select('name').eq('owner_address_id', addressId).eq('is_active', true).eq('is_batch', true)
     return new Set((data ?? []).map(p => normalizeIngredientKey(p.name)))
 }
 
 // Fetch all products for the menu (purely branch isolated)
 export async function fetchProducts(addressId: UUID | null): Promise<Product[]> {
-    if (localRepo.isGuest()) return localRepo.fetchLocalProducts(addressId)
 
     const baseCols = 'id, name, price, is_active, owner_address_id, sort_order, count_as_cup, is_divider'
     const run = (cols: string) => {
@@ -46,7 +43,6 @@ export async function fetchProducts(addressId: UUID | null): Promise<Product[]> 
 
 // Update product price directly (isolated clone architecture)
 export async function upsertProductPrice(productId: UUID, price: number) {
-    if (localRepo.isGuest()) return localRepo.updateLocalProductPrice(productId, price)
     // .select() forces PostgREST to return affected rows — without it, an UPDATE
     // silently blocked by RLS (0 rows matched) returns no error at all, and the
     // caller wrongly thinks the save succeeded.
@@ -61,7 +57,6 @@ export async function upsertProductPrice(productId: UUID, price: number) {
 
 // Rename a product
 export async function updateProductName(productId: UUID, name: string) {
-    if (localRepo.isGuest()) return localRepo.updateLocalProductName(productId, name)
     const { error } = await supabase
         .from('products')
         .update({ name })
@@ -77,7 +72,6 @@ export async function updateProductBatchYield(productId: UUID, batchYield: numbe
 
 // Toggle whether a product counts toward daily cup total
 export async function updateProductCountAsCup(productId: UUID, countAsCup: boolean) {
-    if (localRepo.isGuest()) return localRepo.updateLocalProductCountAsCup(productId, countAsCup)
     const { error } = await supabase
         .from('products')
         .update({ count_as_cup: countAsCup })
@@ -91,11 +85,6 @@ export async function updateProductCountAsCup(productId: UUID, countAsCup: boole
 // Mục VÀ món mới đều lên đầu (sort_order thấp hơn hết): vừa tạo là thấy ngay,
 // khỏi cuộn xuống cuối danh sách rồi kéo lên.
 export async function insertProduct(name: string, price: number, addressId: UUID | null = null, isDivider = false, batchYield: number | null = null) {
-    if (localRepo.isGuest()) {
-        const existing = localRepo.fetchLocalProducts(addressId)
-        const sortOrder = Math.min(0, ...existing.map(p => p.sort_order ?? 0)) - 1
-        return localRepo.insertLocalProduct({ name, price, owner_address_id: addressId, is_divider: isDivider, sort_order: sortOrder })
-    }
 
     const payload: Row = { name, price }
     if (isDivider) payload.is_divider = true
@@ -123,7 +112,6 @@ export async function insertProduct(name: string, price: number, addressId: UUID
 // addressId kept for call-site clarity / future RLS scoping; today it's not
 // used because each address owns its own product rows.
 export async function removeProductFromAddress(productId: UUID, _addressId?: UUID | null) {
-    if (localRepo.isGuest()) return localRepo.deleteLocalProduct(productId)
     const { error } = await supabase.from('products').update({ is_active: false }).eq('id', productId)
     if (error) throw error
     return true
@@ -133,7 +121,6 @@ export async function removeProductFromAddress(productId: UUID, _addressId?: UUI
 // Single RPC writes all rows in one statement — N parallel UPDATEs would each pay
 // PostgREST overhead (auth + RLS + lock).
 export async function updateProductSortOrder(orderedProductIds: UUID[]) {
-    if (localRepo.isGuest()) return localRepo.updateLocalProductSortOrder(orderedProductIds)
     if (!orderedProductIds?.length) return
 
     const { error } = await supabase.rpc('update_products_sort_order', { p_ids: orderedProductIds })
@@ -144,7 +131,6 @@ export async function updateProductSortOrder(orderedProductIds: UUID[]) {
 
 // Fetch all product extras (Pure isolated)
 export async function fetchProductExtras(addressId: UUID | null): Promise<Record<string, CartExtra[]>> {
-    if (localRepo.isGuest()) return localRepo.fetchLocalProductExtras(addressId) as Record<string, CartExtra[]>
     let query = supabase.from('product_extras').select('id, product_id, name, price, address_id, sort_order, is_sticky').order('sort_order', { ascending: true, nullsFirst: false })
 
     if (addressId) {
@@ -171,7 +157,6 @@ export async function fetchProductExtras(addressId: UUID | null): Promise<Record
 
 // Add a new product extra
 export async function insertProductExtra(productId: UUID, name: string, price: number, addressId: UUID | null = null) {
-    if (localRepo.isGuest()) return localRepo.insertLocalProductExtra({ product_id: productId, name, price, address_id: addressId })
     const payload: Row = { product_id: productId, name, price }
     if (addressId) payload.address_id = addressId
 
@@ -196,7 +181,6 @@ export async function insertProductExtra(productId: UUID, name: string, price: n
 
 // Update a product extra's name
 export async function updateProductExtraName(extraId: UUID, name: string) {
-    if (localRepo.isGuest()) return localRepo.updateLocalProductExtraName(extraId, name)
     const { error } = await supabase
         .from('product_extras')
         .update({ name })
@@ -206,7 +190,6 @@ export async function updateProductExtraName(extraId: UUID, name: string) {
 
 // Update a product extra's price
 export async function updateProductExtraPrice(extraId: UUID, price: number) {
-    if (localRepo.isGuest()) return localRepo.updateLocalProductExtraPrice(extraId, price)
     const { error } = await supabase
         .from('product_extras')
         .update({ price })
@@ -217,7 +200,6 @@ export async function updateProductExtraPrice(extraId: UUID, price: number) {
 // Update sort_order for a list of extras — see updateProductSortOrder for the
 // reasoning behind the single-RPC pattern.
 export async function updateExtrasSortOrder(orderedExtraIds: UUID[]) {
-    if (localRepo.isGuest()) return localRepo.updateLocalExtrasSortOrder(orderedExtraIds)
     if (!orderedExtraIds?.length) return
 
     const { error } = await supabase.rpc('update_extras_sort_order', { p_ids: orderedExtraIds })
@@ -225,7 +207,6 @@ export async function updateExtrasSortOrder(orderedExtraIds: UUID[]) {
 }
 
 export async function updateProductExtraSticky(extraId: UUID, isSticky: boolean) {
-    if (localRepo.isGuest()) return localRepo.updateLocalProductExtraSticky(extraId, isSticky)
     const { error } = await supabase
         .from('product_extras')
         .update({ is_sticky: isSticky })
@@ -234,7 +215,6 @@ export async function updateProductExtraSticky(extraId: UUID, isSticky: boolean)
 }
 
 export async function deleteProductExtra(extraId: UUID) {
-    if (localRepo.isGuest()) return localRepo.deleteLocalProductExtra(extraId)
     const { error } = await supabase
         .from('product_extras')
         .delete()
@@ -247,7 +227,6 @@ export async function deleteProductExtra(extraId: UUID) {
 
 // Fetch extra ingredients scoped to a set of extra IDs (pass [] to skip, null to fetch all)
 export async function fetchExtraIngredients(extraIds: UUID[] | null = null): Promise<ExtraIngredients> {
-    if (localRepo.isGuest()) return localRepo.fetchLocalExtraIngredients(extraIds) as ExtraIngredients
     if (Array.isArray(extraIds) && extraIds.length === 0) return {}
 
     const select = () => supabase.from('extra_ingredients').select('id, extra_id, ingredient, amount, unit')
@@ -280,7 +259,6 @@ export async function fetchExtraIngredientsWithToppings(extraIds: UUID[] | null 
 
 // Upsert extra ingredient
 export async function upsertExtraIngredient(extraId: UUID, ingredient: string, amount: number, unit: string | null = null) {
-    if (localRepo.isGuest()) return localRepo.upsertLocalExtraIngredient({ extra_id: extraId, ingredient, amount, unit })
     const payload: Row = { extra_id: extraId, ingredient, amount }
     if (unit) payload.unit = unit
     const { error } = await supabase
@@ -291,7 +269,6 @@ export async function upsertExtraIngredient(extraId: UUID, ingredient: string, a
 
 // Delete extra ingredient
 export async function deleteExtraIngredient(extraId: UUID, ingredient: string) {
-    if (localRepo.isGuest()) return localRepo.deleteLocalExtraIngredient(extraId, ingredient)
     const { error } = await supabase
         .from('extra_ingredients')
         .delete()

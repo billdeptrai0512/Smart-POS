@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabaseClient'
-import * as localRepo from './localRepository'
 import { startOfDayVN, endOfDayVN, dateStringVN } from '../utils/dateVN'
 import { reportCache, historicalCache, invalidateReportCache, invalidateInflight } from './cache'
 import type { UUID, Row, SupabaseError } from '../types/domain'
@@ -77,7 +76,6 @@ async function findSameDayClosingId(addressId: UUID, refIso?: string | Date | nu
 // Insert a shift closing record
 export async function insertShiftClosing(data: Row) {
     invalidateReportCache(data?.address_id)
-    if (localRepo.isGuest()) return localRepo.upsertLocalShiftClosing(data)
     let { data: row, error } = await supabase
         .from('shift_closings')
         .insert(data)
@@ -96,9 +94,6 @@ export async function insertShiftClosing(data: Row) {
 // Update an existing shift closing record
 export async function updateShiftClosing(id: UUID, data: Row) {
     invalidateReportCache(data?.address_id || null)
-    // Guest: thread `id` through so upsertLocalShiftClosing targets THIS row (e.g.
-    // editing a past day's closing) instead of falling back to its "today" heuristic.
-    if (localRepo.isGuest()) return localRepo.upsertLocalShiftClosing({ ...data, id })
     let { data: row, error } = await supabase
         .from('shift_closings')
         .update(data)
@@ -116,44 +111,6 @@ export async function updateShiftClosing(id: UUID, data: Row) {
 // (và skipped = false) ⇒ xoá NVL khỏi report.
 export async function mergeShiftClosingInventory(addressId: UUID | null, patches: Row[], closedBy: string | null | undefined, systemTotalRevenue = 0) {
     invalidateReportCache(addressId)
-    if (localRepo.isGuest()) {
-        // Guest local-only: không có đua, merge tay rồi upsert cả mảng.
-        const existing = localRepo.fetchLocalShiftClosing(addressId, new Date().toISOString())
-        const report = Array.isArray(existing?.inventory_report) ? [...existing.inventory_report] : []
-        const restockDeltas: Record<string, number> = {}
-        for (const p of patches) {
-            const i = report.findIndex(e => e.ingredient === p.ingredient)
-            const tombstone = p.opening == null && p.remaining == null && p.restock == null && !p.skipped
-            const oldRestock = i >= 0 ? Number(report[i]?.restock) || 0 : 0
-            const newRestock = tombstone ? 0 : Number(p.restock) || 0
-            if (newRestock !== oldRestock)
-                restockDeltas[p.ingredient] = (restockDeltas[p.ingredient] || 0) + newRestock - oldRestock
-            if (i >= 0) report.splice(i, 1)
-            if (!tombstone) report.push(p)
-        }
-        // Mirror cascade của RPC merge_shift_closing_inventory: số rút đổi ⇒ trừ delta
-        // khỏi snapshot before/after_stock của phiếu refill tạo SAU phiếu chốt ca,
-        // nếu không neo after_stock giữ số kho chưa trừ rút → tồn thổi phồng vĩnh viễn.
-        const rowCreatedAt = existing?.created_at ? new Date(existing.created_at).getTime() : null
-        if (rowCreatedAt != null && Object.keys(restockDeltas).length) {
-            const round1 = (x: number) => Math.round(x * 10) / 10
-            for (const e of localRepo.fetchAllLocalExpenses(addressId)) {
-                const d = e.is_refill ? restockDeltas[e.metadata?.ingredient] : undefined
-                if (!d || e.metadata?.cancelled || e.metadata?.after_stock == null) continue
-                if (new Date(e.created_at).getTime() <= rowCreatedAt) continue
-                localRepo.updateLocalExpense(e.id, {
-                    metadata: {
-                        ...e.metadata,
-                        before_stock: round1((Number(e.metadata.before_stock) || 0) - d),
-                        after_stock: round1((Number(e.metadata.after_stock) || 0) - d),
-                    },
-                })
-            }
-        }
-        const payload: Row = { address_id: addressId, closed_by: closedBy, inventory_report: report }
-        if (!existing?.id) payload.system_total_revenue = systemTotalRevenue
-        return localRepo.upsertLocalShiftClosing(payload)
-    }
     const { data, error } = await supabase.rpc('merge_shift_closing_inventory', {
         p_address_id: addressId,
         p_patches: patches,
@@ -181,7 +138,6 @@ export async function confirmInventory(addressId: UUID | null) {
 
 // Fetch today's shift closing for an address (latest one)
 export async function fetchTodayShiftClosing(addressId: UUID | null) {
-    if (localRepo.isGuest()) return localRepo.fetchLocalShiftClosing(addressId, new Date().toISOString())
     const startOfDay = startOfDayVN()
 
     // address_id IS NULL (Mẫu mặc định) — `.eq()` never matches NULL rows in Postgres.
@@ -212,7 +168,6 @@ export async function fetchCashClosedToday(addressId: UUID | null) {
 
 // Fetch the most recent shift closing BEFORE today (for opening stock)
 export async function fetchYesterdayShiftClosing(addressId: UUID | null) {
-    if (localRepo.isGuest()) return localRepo.fetchLocalYesterdayShiftClosing(addressId)
     const startOfDay = startOfDayVN()
 
     let q = supabase.from('shift_closings').select('id, closed_at, address_id, inventory_report')
@@ -244,18 +199,6 @@ export async function fetchLastWeekSameDayOrderItems(addressId: UUID | null, day
         const nextDate = new Date(targetDate)
         nextDate.setDate(nextDate.getDate() + 1)
 
-        if (localRepo.isGuest()) {
-            const targetMs = targetDate.getTime()
-            const nextMs = nextDate.getTime()
-            const allItems: Row[] = []
-            for (const o of localRepo.fetchAllLocalOrders(addressId)) {
-                if (o.deleted_at) continue
-                const t = new Date(o.created_at).getTime()
-                if (t < targetMs || t >= nextMs) continue
-                for (const i of o.order_items || []) allItems.push(i)
-            }
-            return allItems
-        }
 
 
         let query = supabase
@@ -306,10 +249,6 @@ export async function fetchOrdersSince(addressId: UUID, fromDay: string, toDay?:
     return reportCache.through([addressId, 'ordersSince', fromDay, toDay], async () => {
         const start = new Date(`${fromDay}T00:00:00+07:00`)
         const end = toDay ? new Date(`${toDay}T00:00:00+07:00`) : null
-        if (localRepo.isGuest()) {
-            return localRepo.fetchAllLocalOrders(addressId)
-                .filter((o: Row) => !o.deleted_at && new Date(o.created_at) >= start && (!end || new Date(o.created_at) < end))
-        }
         const PAGE = 1000
         const out: Row[] = []
         for (let from = 0; ; from += PAGE) {
@@ -337,38 +276,9 @@ export function invalidateDailyContext(addressId: UUID | null) {
     invalidateReportCache(addressId)
 }
 
-// Helper: attach invoice info to a payment row (mirror RPC's LEFT JOIN).
-function attachInvoiceMeta(payments: Row[], expenseMap: Map<string, Row>) {
-    return (payments || []).map(p => {
-        const inv = expenseMap.get(p.expense_id)
-        return inv ? { ...p, invoice_name: inv.name, invoice_metadata: inv.metadata } : p
-    })
-}
-
-// Helper: filter local payments by paid_at range and address.
-function filterLocalPayments(addressId: UUID | null, start: Date, end: Date) {
-    const sMs = start.getTime(), eMs = end.getTime()
-    return localRepo.fetchAllLocalExpensePayments(addressId).filter((p: Row) => {
-        const t = new Date(p.paid_at).getTime()
-        return t >= sMs && t < eMs
-    })
-}
-
 export async function fetchDailyReportContext(addressId: UUID | null) {
     if (!addressId) return {}
     return reportCache.through([addressId, 'dailyReportContext'], async () => {
-        if (localRepo.isGuest()) {
-            const todayStr = dateStringVN()
-            const yesterdayStr = dateStringVN(new Date(startOfDayVN().getTime() - 86_400_000))
-            const startToday = startOfDayVN()
-            const allExp = localRepo.fetchAllLocalExpenses(addressId)
-            const expMap = new Map<string, Row>(allExp.map((e: Row) => [e.id, e]))
-            return {
-                shift_closing: localRepo.fetchLocalShiftClosing(addressId, todayStr) || null,
-                yesterday_closing: localRepo.fetchLocalShiftClosing(addressId, yesterdayStr) || localRepo.fetchLocalYesterdayShiftClosing(addressId) || null,
-                target_payments: attachInvoiceMeta(filterLocalPayments(addressId, startToday, new Date(startToday.getTime() + 86_400_000)), expMap),
-            }
-        }
         const { data, error } = await supabase.rpc('get_daily_report_context', { p_address_id: addressId })
         if (error) throw error
         return data || {}
@@ -377,23 +287,6 @@ export async function fetchDailyReportContext(addressId: UUID | null) {
 
 export async function fetchReportByDate(addressId: UUID | null, dateStr: string) {
     return reportCache.through([addressId, 'reportByDate', dateStr], async () => {
-        if (localRepo.isGuest()) {
-            const targetDateStr = dateStringVN(new Date(dateStr))
-            const targetDate = startOfDayVN(new Date(dateStr))
-            const targetEnd = new Date(targetDate.getTime() + 86_400_000)
-            const yesterdayStr = dateStringVN(new Date(targetDate.getTime() - 86_400_000))
-
-            const allExp = localRepo.fetchAllLocalExpenses(addressId)
-            const expMap = new Map<string, Row>(allExp.map((e: Row) => [e.id, e]))
-
-            return {
-                shift_closing: localRepo.fetchLocalShiftClosing(addressId, targetDateStr) || null,
-                yesterday_closing: localRepo.fetchLocalShiftClosing(addressId, yesterdayStr) || null,
-                target_orders: localRepo.fetchLocalOrders(addressId, targetDateStr),
-                target_expenses: localRepo.fetchLocalExpenses(addressId, targetDateStr),
-                target_payments: attachInvoiceMeta(filterLocalPayments(addressId, targetDate, targetEnd), expMap),
-            }
-        }
         const { data, error } = await supabase.rpc('get_report_by_date', { p_address_id: addressId, p_date: dateStr })
         if (error) throw error
         return data || {}
@@ -402,33 +295,6 @@ export async function fetchReportByDate(addressId: UUID | null, dateStr: string)
 
 export async function fetchReportByRange(addressId: UUID | null, targetStart: string | Date, targetEnd: string | Date, prevStart: string | Date, prevEnd: string | Date) {
     return reportCache.through([addressId, 'reportByRange', targetStart, targetEnd, prevStart, prevEnd], async () => {
-        if (localRepo.isGuest()) {
-            const allOrders = localRepo.fetchAllLocalOrders(addressId)
-            const allExpenses = localRepo.fetchAllLocalExpenses(addressId)
-            const allClosings = localRepo.fetchAllLocalShiftClosings(addressId)
-
-            const tS = new Date(targetStart).getTime()
-            const tE = new Date(targetEnd).getTime()
-            const pS = new Date(prevStart).getTime()
-            const pE = new Date(prevEnd).getTime()
-
-            const filterRange = (list: Row[], start: number, end: number) => list.filter(x => {
-                const t = new Date(x.created_at).getTime()
-                return t >= start && t <= end && x.address_id === addressId
-            })
-
-            const expMap = new Map<string, Row>(allExpenses.map((e: Row) => [e.id, e]))
-            return {
-                target_orders: filterRange(allOrders, tS, tE),
-                target_expenses: filterRange(allExpenses, tS, tE),
-                target_payments: attachInvoiceMeta(filterLocalPayments(addressId, new Date(tS), new Date(tE)), expMap),
-                target_shift_closings: filterRange(allClosings, tS, tE),
-                prev_orders: filterRange(allOrders, pS, pE),
-                prev_expenses: filterRange(allExpenses, pS, pE),
-                prev_payments: attachInvoiceMeta(filterLocalPayments(addressId, new Date(pS), new Date(pE)), expMap),
-                prev_shift_closings: filterRange(allClosings, pS, pE)
-            }
-        }
         const { data, error } = await supabase.rpc('get_report_by_range', {
             p_address_id: addressId,
             p_target_start: targetStart,

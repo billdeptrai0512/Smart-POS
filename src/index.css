@@ -237,6 +237,20 @@ body {
   animation: onboarding-hint-solid 1.6s ease-in-out infinite;
 }
 
+/* Guide trang Công thức, bước "Kéo thả để sắp xếp": 2 thẻ đầu đổi chỗ qua lại (thẻ 1 nhấc lên như đang kéo).
+   Khoảng dời = 1 thẻ + gap-2.5 của lưới thẻ (RecipeMenuPage) — đổi gap thì sửa ở đây. */
+@keyframes guide-swap-r {
+  0%, 15%, 100% { transform: none; box-shadow: none; }
+  35%, 65% { transform: translateX(calc(100% + 0.625rem)) rotate(2deg) scale(1.04); box-shadow: 0 12px 28px rgb(0 0 0 / 0.45); }
+  80% { transform: none; box-shadow: none; }
+}
+@keyframes guide-swap-l {
+  0%, 15%, 80%, 100% { transform: none; }
+  35%, 65% { transform: translateX(calc(-100% - 0.625rem)); }
+}
+.guide-swap-r { animation: guide-swap-r 2.4s ease-in-out infinite; }
+.guide-swap-l { animation: guide-swap-l 2.4s ease-in-out infinite; }
+
 /* Vẫy tay chào (icon pill "Đầu tiên, bạn cần chuẩn bị" của khách dùng thử): lắc qua lại quanh cổ tay. */
 @keyframes wave-hand {
   0%, 100% { transform: rotate(-14deg); }

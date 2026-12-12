@@ -121,12 +121,12 @@ export function diffOrderHeads(localOrders: Row[], heads: Row[], knownIds: Set<U
 // vòng poll sống trong effect, đọc state trực tiếp là đọc mãi bản của lần mount đầu.
 export interface OrdersPollChange { newOrders: Row[]; patched: Row[]; moneyChanged: boolean; tableChanged: boolean }
 
-export function useOrdersPoll({ addressId, isGuest, localOrdersRef, onChange, onResume }: {
-    addressId: UUID | null; isGuest: boolean; localOrdersRef: { current: Row[] }
+export function useOrdersPoll({ addressId, localOrdersRef, onChange, onResume }: {
+    addressId: UUID | null; localOrdersRef: { current: Row[] }
     onChange: (change: OrdersPollChange) => void; onResume?: () => void
 }) {
     const { pathname } = useLocation()
-    const active = !!addressId && !isGuest
+    const active = !!addressId
     // Hai màn này là chỗ DUY NHẤT hiển thị đơn trong ngày. Cổng theo màn hình: không tốn
     // query nào để tính và không bao giờ trả lời sai — khác hẳn cổng đếm phiên nó thay thế.
     // Chỉ chặn VÒNG POLL; onResume vẫn chạy ở mọi màn, vì mấy thứ nó kéo về (chi phí,

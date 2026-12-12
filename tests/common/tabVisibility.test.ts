@@ -3,7 +3,7 @@
 //
 // Luật này là cái chặn vòng lặp fetch: visibilitychange bắn dồn dập (chuyển app, khoá
 // màn hình) và các context nghe nó đều fetch → set state → fetch. Sai ở đây = 3 RPC
-// lặp vài giây một lần trên mọi route (xem AddressStatsContext, OnboardingGuide).
+// lặp vài giây một lần trên mọi route (xem AddressStatsContext).
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { onTabReturn } from '../../src/utils/tabVisibility'

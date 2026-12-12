@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronRight } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
-import { onboardingHintClass } from '../../utils/onboardingHint'
 import { BottomSheet } from './ModalShell'
 import AnchoredPanel from './AnchoredPanel'
 import SaveAccountModal from './SaveAccountModal'
@@ -10,8 +9,7 @@ import SaveAccountModal from './SaveAccountModal'
 // Khung của dải notice: bảng mở từ CHUÔNG xổ từ trên xuống ngay dưới hàng địa chỉ (giống menu điều hướng);
 // fromBottom = bảng mở từ chỗ khác trên trang, vẫn là bottom-sheet. Header đứng yên, chỉ danh sách cuộn.
 // Bảng xổ: khung AnchoredPanel (chung với menu điều hướng), đầu một dòng.
-// hintClose: guide khách dùng thử sáng nút đóng khi việc đã xong (bảng xổ chỉ hiện nút "Xong" lúc này).
-interface Props { icon: ReactNode; title: string; count?: number | string; onClose: () => void; children: ReactNode; hintClose?: boolean; fromBottom?: boolean; hideAccountRow?: boolean }
+interface Props { icon: ReactNode; title: string; count?: number | string; onClose: () => void; children: ReactNode; fromBottom?: boolean; hideAccountRow?: boolean }
 
 // Dải tiêu đề nhóm/dòng full-bleed trong thân sheet (bù px-5 của khung này); màu/margin do nơi dùng thêm.
 export const SECTION_BAND = '-mx-5 w-[calc(100%+2.5rem)] px-5 py-3.5 flex items-center gap-2 text-left text-[12px] font-black uppercase tracking-wider'
@@ -48,7 +46,7 @@ function SheetSkeleton() {
 
 // Portal ra body: dải notice nằm TRONG header POS (relative z-20 = stacking context riêng), không portal thì sheet z-[100]
 // bị kẹt ở tầng 20 của header và nút ✕/số lượng (z-20) trên thẻ món đè lên sheet.
-export default function NoticeSheet({ icon, title, count, onClose, children, hintClose = false, fromBottom = false, hideAccountRow = false }: Props) {
+export default function NoticeSheet({ icon, title, count, onClose, children, fromBottom = false, hideAccountRow = false }: Props) {
     const { isAnonymous } = useAuth()
     const [saveOpen, setSaveOpen] = useState(false)
     const body = (pad: string) => <div className={`min-h-0 overflow-y-auto px-5 pt-1 ${pad}`}>{children}</div>
@@ -71,11 +69,6 @@ export default function NoticeSheet({ icon, title, count, onClose, children, hin
                 {saveOpen && <SaveAccountModal onClose={() => setSaveOpen(false)} />}
                 {/* Dòng cuối là SECTION_BAND có border-b: không pb, -mb-px giấu border đó dưới viền panel (overflow-hidden). */}
                 {body('-mb-px')}
-                {hintClose && (
-                    <button onClick={onClose} className={`shrink-0 mx-5 mb-3 min-h-[44px] rounded-[12px] bg-bg border border-border/60 text-[13px] font-black uppercase text-text ${onboardingHintClass(true, 'solid')}`}>
-                        Xong
-                    </button>
-                )}
             </AnchoredPanel>
         )
     }
