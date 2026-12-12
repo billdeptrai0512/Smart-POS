@@ -3,7 +3,7 @@ import { useNavigate, Navigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { fetchAdminDashboard, fetchAdminBranchStages, fetchOpsHealth, type BranchStages, type OpsHealth } from '../services/adminDashboardService'
-import { fetchGuestOnboardingFunnel, fetchLoginPageVisits, fetchNewShopFunnel, type NewShopFunnel } from '../services/onboardingFunnelService'
+import { fetchNewShopFunnel, type NewShopFunnel } from '../services/onboardingFunnelService'
 import { timeStringVN } from '../utils/dateVN'
 import MonetizationToggle from '../components/AdminDashboardPage/MonetizationToggle'
 import { errorMessage } from '../utils/errorMessage'
@@ -11,7 +11,7 @@ import AdminPageHeader from '../components/common/AdminPageHeader'
 import Skeleton from '../components/common/Skeleton'
 import { useAsync, type AsyncState } from '../hooks/useAsync'
 
-// Hình dạng JSON của RPC admin_dashboard_overview / guest_onboarding_funnel_stats
+// Hình dạng JSON của RPC admin_dashboard_overview
 // (supabase.rpc không có type) — chỉ khai các trường trang này đọc.
 interface ActivityItem { type: string; address_name: string; detail: string; at: string }
 interface DashboardData {
@@ -20,13 +20,6 @@ interface DashboardData {
     activity: ActivityItem[]
     attention_total_count?: number
 }
-interface FunnelStage { stage: number; label: string; count: number; step_median_seconds?: number | null }
-interface GuestFunnel {
-    stages: FunnelStage[]
-    signup: { after_complete: number; early: number }
-    prev?: { entered: number; signed_up: number } | null
-}
-type Delta = { text: string; cls: string }
 
 const CARD = 'bg-surface border border-border/60 rounded-[20px] p-4'
 const CARD_TITLE = 'text-[12px] font-black uppercase tracking-wide text-text-secondary'
@@ -41,27 +34,6 @@ const ACTIVITY_ICON: Record<string, { bg: string; color: string; symbol: string 
     rating: { bg: 'bg-warning-soft', color: 'text-warning', symbol: '★' },
     deletion: { bg: 'bg-danger-soft', color: 'text-danger', symbol: '🗑' },
 }
-
-// Bước trong guide onboarding tầm giây (bấm tạo đơn, mở nhật ký...) — làm tròn
-// phút thì mọi bước hiện "0′" như nhau, mất hết tín hiệu bước nào chậm hơn.
-// Dưới 1 phút giữ nguyên giây; từ 1 phút trở lên mới quy tròn ra phút (bước
-// chậm, kiểu cài công thức/nguyên liệu, không cần chính xác tới giây).
-function formatStepDuration(seconds?: number | null) {
-    if (seconds == null) return null
-    return seconds < 60 ? `${seconds}s` : `${Math.round(seconds / 60)}′`
-}
-
-function delta(diff: number, unit: string, period: string, noChange: string): Delta {
-    if (diff === 0) return { text: noChange, cls: 'text-text-dim' }
-    return {
-        text: `${diff > 0 ? '+' : ''}${diff}${unit} so với ${period}`,
-        cls: diff > 0 ? 'text-success' : 'text-danger',
-    }
-}
-
-// So tỷ lệ chuyển đổi (dùng thử → đăng ký) với đúng kỳ liền trước (hôm qua/tuần
-// trước) — trả lời "sửa guide có thật sự giúp không" thay vì chỉ nhìn 1 ảnh chụp.
-const pctDelta = (currentPct: number, prevPct: number) => delta(currentPct - prevPct, '%', 'kỳ trước', 'không đổi so với kỳ trước')
 
 function activityAgo(iso: string) {
     const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000)
@@ -86,14 +58,12 @@ export default function AdminDashboardPage() {
     // Phễu guest (byRange: 1 lần gọi trả cả today/week/all) và giai đoạn chi nhánh fetch song song với overview.
     // Hai RPC này lỗi/chưa apply → data null → ẩn hẳn thẻ, không hỏng phần còn lại của dashboard.
     const dash = useAsync(fetchAdminDashboard, isAdmin)
-    const funnel = useAsync(fetchGuestOnboardingFunnel, isAdmin)
     const branchStages = useAsync(fetchAdminBranchStages, isAdmin)
-    const loginVisits = useAsync(fetchLoginPageVisits, isAdmin)
     const newShops = useAsync(fetchNewShopFunnel, isAdmin)
     const ops = useAsync(fetchOpsHealth, isAdmin)
     const data = dash.data
     const error = dash.status === 'error' ? errorMessage(dash.error, '') : null
-    const reload = () => { dash.reload(); funnel.reload(); branchStages.reload(); loginVisits.reload(); ops.reload(); newShops.reload() }
+    const reload = () => { dash.reload(); branchStages.reload(); ops.reload(); newShops.reload() }
 
     if (authLoading) return null
     if (!isAdmin) return <Navigate to="/addresses" />
@@ -117,7 +87,7 @@ export default function AdminDashboardPage() {
                             <Loader2 size={24} className="animate-spin text-text-dim" />
                         </div>
                     ) : (
-                        <DashboardBody data={data} byRange={funnel.data} funnelLoaded={funnel.status !== 'loading'} stages={branchStages.data} visits={loginVisits.data} ops={ops} newShops={newShops.data} />
+                        <DashboardBody data={data} stages={branchStages.data} ops={ops} newShops={newShops.data} />
                     )}
                 </div>
             </div>
@@ -125,7 +95,7 @@ export default function AdminDashboardPage() {
     )
 }
 
-function DashboardBody({ data, byRange, funnelLoaded, stages, visits, ops, newShops }: { newShops: Record<string, NewShopFunnel> | null; ops: AsyncState<OpsHealth>; data: DashboardData; byRange: Record<string, GuestFunnel> | null; funnelLoaded: boolean; stages: BranchStages | null; visits: Record<string, number> | null }) {
+function DashboardBody({ data, stages, ops, newShops }: { newShops: Record<string, NewShopFunnel> | null; ops: AsyncState<OpsHealth>; data: DashboardData; stages: BranchStages | null }) {
     const { attention, activity, attention_total_count } = data
     // total_count = đếm không giới hạn (đã dedupe theo chi nhánh) từ RPC; attention (mảng) chỉ là top-20
     // hiển thị nên KHÔNG dùng .length làm KPI — sẽ undercount khi > 20 chi nhánh cần chú ý.
@@ -136,7 +106,6 @@ function DashboardBody({ data, byRange, funnelLoaded, stages, visits, ops, newSh
         <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
             <div className="lg:col-start-1 lg:row-start-2 lg:row-span-2 flex flex-col gap-4">
                 {newShops && <NewShopFunnelCard byRange={newShops} />}
-                <OnboardingFunnelCard byRange={byRange} loaded={funnelLoaded} visits={visits} />
             </div>
             <div className="lg:col-start-2 lg:row-start-1 lg:self-stretch"><ActiveTodayHeroCard stages={stages} /></div>
             <div className="lg:col-start-1 lg:row-start-1 lg:self-stretch"><KpiRow stages={stages} attentionCount={attentionCount} /></div>
@@ -228,37 +197,7 @@ const RANGE_TABS = [
     { key: 'all', label: 'Tất cả' },
 ]
 
-// Phễu onboarding khách dùng thử — bao nhiêu người vào dùng thử và rơi rụng ở mốc nào
-// (xem 20260816_guest_onboarding_funnel_v2.sql + OnboardingGuide.tsx). Đếm theo visitor_id
-// ẩn danh do client sinh, KHÔNG phải theo địa chỉ (mọi khách dùng chung 1 demo address id).
-// Fetch riêng (không qua fetchAdminDashboard) — 1 lần gọi trả cả 3 khoảng thời gian
-// (today/week/all), đổi tab KHÔNG cần round-trip mới. byRange = null khi RPC chưa apply
-// hoặc lỗi → ẩn hẳn phần guest funnel, không hỏng phần còn lại của dashboard.
-function OnboardingFunnelCard({ byRange, loaded, visits }: { byRange: Record<string, GuestFunnel> | null; loaded: boolean; visits: Record<string, number> | null }) {
-    const [range, setRange] = useState('week')
-
-    const funnel = byRange?.[range]
-
-    return (
-        <div className={CARD}>
-            <div className="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-border/60">
-                <h3 className={CARD_TITLE}>Phễu khách mới</h3>
-                {byRange && <RangeTabs range={range} onChange={setRange} />}
-            </div>
-            <div className="mt-1">
-                {funnel?.stages?.length ? (
-                    <GuestFunnelBody funnel={funnel} visits={visits?.[range]} loggedIn={visits?.[`${range}_members`]} signupOpened={visits?.[`${range}_signup`]} />
-                ) : !loaded ? (
-                    <Skeleton className="h-24 w-full" />
-                ) : (
-                    <p className="text-[11px] text-text-dim">Chưa có khách nào vào dùng thử trong khoảng này</p>
-                )}
-            </div>
-        </div>
-    )
-}
-
-// Nút chọn khoảng thời gian (Hôm nay / Tuần này / Tất cả) ở header hai thẻ phễu.
+// Nút chọn khoảng thời gian (Hôm nay / Tuần này / Tất cả) ở header thẻ phễu.
 function RangeTabs({ range, onChange }: { range: string; onChange: (key: string) => void }) {
     return (
         <div className="flex gap-0.5 shrink-0 p-0.5 rounded-[10px] bg-surface-light">
@@ -302,25 +241,12 @@ function NewShopFunnelCard({ byRange }: { byRange: Record<string, NewShopFunnel>
 // Thanh % thay cho chỉ đọc số — nhìn 1 phát ra chỗ thắt cổ chai (thanh nào
 // ngắn hẳn so với thanh ngay trên nó) thay vì phải so từng dòng "N (X%)"
 // trong đầu. Cùng pattern thanh progress ở ChangeCategorySheet.tsx.
-// Nhãn mốc do RPC trả (xem 20261045_guest_onboarding_funnel_day_story.sql) — đổi chữ ở client
-// thay vì viết lại cả hàm SQL chỉ để đổi nhãn hiển thị.
-const STAGE_RENAME: Record<string, string> = {
-    'Vào dùng thử': 'Bấm dùng thử miễn phí',
-}
-const stageLabel = (raw: string) => {
-    const name = raw.replace(/^Xong: /, '')
-    return STAGE_RENAME[name] ?? name
-}
-
 // activePct (tuỳ chọn) = phần của thanh được tô đậm; phần còn lại của thanh nhạt đi.
-function FunnelStageRow({ dotClass, label, count, pct, seconds, activePct }: { dotClass: string; label: string; count: number; pct: number; seconds?: number | null; activePct?: number }) {
+function FunnelStageRow({ dotClass, label, count, pct, activePct }: { dotClass: string; label: string; count: number; pct: number; activePct?: number }) {
     return (
         <div className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0 truncate">
-                    <span className="text-[13px] font-bold text-text">{label}</span>
-                    {seconds != null && <span className="text-[10.5px] text-text-dim font-medium ml-2">+{formatStepDuration(seconds)}</span>}
-                </span>
+                <span className="min-w-0 truncate text-[13px] font-bold text-text">{label}</span>
                 <span className="shrink-0 tabular-nums flex items-baseline gap-1.5">
                     <span className="text-[15px] font-black text-text">{count}</span>
                     <span className="text-[11px] text-text-dim font-bold inline-block w-8 text-right">{pct}%</span>
@@ -332,57 +258,6 @@ function FunnelStageRow({ dotClass, label, count, pct, seconds, activePct }: { d
                 {activePct != null && <div className={`absolute inset-y-0 left-0 rounded-full ${dotClass} transition-all`} style={{ width: `${activePct}%` }} />}
             </div>
         </div>
-    )
-}
-
-// loggedIn = trình duyệt ghé /login rồi đăng nhập (nhân viên/quản lý) — đã loại khỏi visits (20261034/36).
-// signupOpened = khách đã dùng thử và mở trang đăng ký (20261037) — chưa apply thì undefined, ẩn dòng.
-function GuestFunnelBody({ funnel, visits, loggedIn, signupOpened }: { funnel: GuestFunnel; visits?: number; loggedIn?: number; signupOpened?: number }) {
-    const { stages, signup, prev } = funnel
-    const entered = stages[0].count
-    // Thanh/% các dòng tính trên số ghé /login khi có; kẹp 100 vì khách cũ bấm hướng dẫn từ trước
-    // khi có tracking có thể làm số bấm > số ghé.
-    const base = visits || entered
-    const barPct = (n: number) => (base > 0 ? Math.min(100, Math.round((n / base) * 100)) : 0)
-    const totalSignup = signup.after_complete + signup.early
-    const currentPct = entered > 0 ? Math.round((totalSignup / entered) * 100) : null
-    // prev = null cho khoảng "Tất cả" (không có "kỳ trước" tự nhiên) và cho
-    // khoảng có prev.entered = 0 (không tính % được, tránh chia 0).
-    const prevPct = prev && prev.entered > 0 ? Math.round((prev.signed_up / prev.entered) * 100) : null
-    const delta = currentPct != null && prevPct != null ? pctDelta(currentPct, prevPct) : null
-
-    return (
-        <>
-            {delta && <p className={`text-[11px] font-bold mb-3 ${delta.cls}`}>Đăng ký {delta.text}</p>}
-            <div className="flex flex-col gap-3">
-                {visits != null && (
-                    <FunnelStageRow dotClass="bg-primary" label="Vào trang chủ" count={visits} pct={barPct(visits)} />
-                )}
-                {!!loggedIn && <p className="text-[11px] text-text-dim font-medium -mt-1.5">Chưa tính {loggedIn} lượt đã đăng nhập (nhân viên/quản lý)</p>}
-                {stages.map((f) => (
-                    // step_median_seconds = thời gian trung vị TỪ BƯỚC TRƯỚC tới bước này —
-                    // chỗ nào số này to là chỗ khách khựng lại lâu nhất, đáng sửa guide trước.
-                    <FunnelStageRow
-                        key={f.stage}
-                        dotClass={f.stage === 0 ? 'bg-primary' : 'bg-warning'}
-                        label={stageLabel(f.label)}
-                        count={f.count}
-                        pct={barPct(f.count)}
-                        seconds={f.step_median_seconds}
-                    />
-                ))}
-                {signupOpened != null && (
-                    <FunnelStageRow dotClass="bg-primary" label="Mở trang đăng ký" count={signupOpened} pct={barPct(signupOpened)} />
-                )}
-                {/* Bước cuối của phễu: đăng ký tài khoản (gồm cả đăng ký sớm, bỏ guide giữa chừng). */}
-                <FunnelStageRow
-                    dotClass="bg-success"
-                    label="Đăng ký tài khoản"
-                    count={totalSignup}
-                    pct={barPct(totalSignup)}
-                />
-            </div>
-        </>
     )
 }
 

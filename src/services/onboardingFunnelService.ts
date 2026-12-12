@@ -64,13 +64,6 @@ export function markLoginPageMember() {
     fireAndForget('mark_login_page_member', { p_visitor_id: visitorId }, 'funnel')
 }
 
-// Số trình duyệt ghé /login theo today/week/all. Ném lỗi để caller ẩn dòng khi chưa apply RPC.
-export async function fetchLoginPageVisits() {
-    const { data, error } = await supabase.rpc('login_page_visit_stats')
-    if (error) throw error
-    return data as Record<string, number>
-}
-
 // Mốc cuối của phễu: khách dùng thử đã đăng ký tài khoản thật. Gọi sau khi signUp thành công
 // (AuthContext), TRƯỚC clearGuestData() cho chắc — hiện clearGuestData chỉ xoá KEYS của
 // localRepository nên visitor id vẫn sống, nhưng không đáng phụ thuộc vào chi tiết đó.
@@ -79,15 +72,6 @@ export function markGuestFunnelSignup() {
     const visitorId = readVisitorId()
     if (!visitorId) return
     fireAndForget('mark_guest_funnel_signup', { p_visitor_id: visitorId }, 'funnel')
-}
-
-// Đọc (admin, OnboardingFunnelCard) — 1 lần gọi trả cả 3 khoảng thời gian
-// (today/week/all), xem 20260816_guest_onboarding_funnel_v2.sql. Đổi tab
-// thời gian ở client KHÔNG cần fetch lại.
-export async function fetchGuestOnboardingFunnel() {
-    const { data, error } = await supabase.rpc('guest_onboarding_funnel_stats')
-    if (error) throw error
-    return data
 }
 
 // Phễu quán mới (luồng "Tạo quán") — tính trên server từ dữ liệu sẵn có, xem 20261212_new_shop_funnel.sql.
