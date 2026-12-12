@@ -12,6 +12,9 @@ import PasswordInput from '../common/PasswordInput'
 import PasswordChecklist from '../common/PasswordChecklist'
 import { isStrongPassword } from '../../utils/password'
 import AddressNotice from './AddressNotice'
+import SetupChecklistSheet from '../common/SetupChecklistSheet'
+import { useSetupChecklist } from '../../utils/setupChecklist'
+import { useAddress } from '../../contexts/AddressContext'
 import Delta from '../common/Delta'
 import { deltaPct } from '../../utils/deltaPct'
 import { formatVND } from '../../utils'
@@ -45,7 +48,11 @@ export default function AddressHeader({ isStaff, activeTab, setActiveTab, profil
     const [bellOpen, setBellOpen] = useState(() => new URLSearchParams(search).get('reopen') !== null)
     const [pendingKho, setPending] = useState(0) // AddressNotice báo số kho còn việc (đọc cache ngay, rồi cập nhật nền)
     const { isAnonymous } = useAuth()
-    const pending = pendingKho + (isAnonymous ? 1 : 0) // +1: dòng "Lưu tài khoản" đầu sheet (NoticeSheet)
+    // Quán mới (chủ chỉ có 1 địa chỉ) còn việc setup → chuông là checklist như TopNav; bấm việc thì chọn quán đó rồi mới đi.
+    const { addresses, setSelectedAddress } = useAddress()
+    const only = addresses.length === 1 ? addresses[0] : null
+    const setup = useSetupChecklist(only?.id, isAnonymous && !!only)
+    const pending = setup ? setup.remaining : pendingKho + (isAnonymous ? 1 : 0) // +1: dòng "Lưu tài khoản" đầu sheet (NoticeSheet)
     const email = profile?.email
     const actual = today?.actual ?? null
 
@@ -120,7 +127,8 @@ export default function AddressHeader({ isStaff, activeTab, setActiveTab, profil
                 </>
             )}
 
-            {showTabs && <AddressNotice bell={{ open: bellOpen, onClose: () => setBellOpen(false), onCount: setPending }} />}
+            {showTabs && <AddressNotice bell={{ open: bellOpen && !setup, onClose: () => setBellOpen(false), onCount: setPending }} />}
+            {showTabs && setup && bellOpen && only && <SetupChecklistSheet setup={setup} onClose={() => setBellOpen(false)} beforeGo={() => setSelectedAddress(only)} />}
             {emailOpen && <AccountModal name={profile?.name} email={email} canEdit={showTabs} onSignOut={onSignOut} onClose={() => setEmailOpen(false)} />}
         </header>
     )

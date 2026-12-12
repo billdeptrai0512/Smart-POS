@@ -9,14 +9,16 @@ type Setup = NonNullable<ReturnType<typeof useSetupChecklist>>
 
 // Bảng chuông của quán mới: 4 việc theo thứ tự ngày đầu — Tạo tài khoản (nhanh, giữ được thực đơn đã nhập), Kiểm kê (Tồn quầy + Tồn kho),
 // Bán đơn đầu tiên, Nhập thực thu lúc đóng ca. Việc xong thì gạch + ✓.
-export default function SetupChecklistSheet({ setup, onClose }: { setup: Setup; onClose: () => void }) {
+// beforeGo: /addresses chưa chọn quán → chọn trước khi sang trang của quán.
+export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setup: Setup; onClose: () => void; beforeGo?: () => void }) {
     const navigate = useNavigate()
     const [saveOpen, setSaveOpen] = useState(false)
+    const goTo = (path: string) => { onClose(); beforeGo?.(); navigate(path) }
     const rows = [
         { label: 'Tạo tài khoản', done: setup.account, count: `${setup.account ? 1 : 0}/1`, go: () => setSaveOpen(true) },
-        { label: 'Kiểm kê', done: setup.audit, count: `${+setup.counter + +setup.warehouse}/2`, go: () => { onClose(); navigate(`/inventory/${setup.warehouse ? 'management' : 'warehouse'}`) } },
-        { label: 'Bán đơn đầu tiên', done: setup.order, count: `${+setup.order}/1`, go: () => { onClose(); navigate('/pos') } },
-        { label: 'Nhập thực thu', done: setup.cash, count: `${+setup.cash}/1`, go: () => { onClose(); navigate('/report/cashflow') } },
+        { label: 'Kiểm kê', done: setup.audit, count: `${+setup.counter + +setup.warehouse}/2`, go: () => goTo(`/inventory/${setup.warehouse ? 'management' : 'warehouse'}`) },
+        { label: 'Bán đơn đầu tiên', done: setup.order, count: `${+setup.order}/1`, go: () => goTo('/pos') },
+        { label: 'Nhập thực thu', done: setup.cash, count: `${+setup.cash}/1`, go: () => goTo('/report/cashflow') },
     ]
     return (
         <NoticeSheet
