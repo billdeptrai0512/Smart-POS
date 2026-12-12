@@ -156,7 +156,7 @@ export default function WarehouseAuditTab({ addressId, ingredients, stockByIngre
                                 </p>
                             ) : (
                                 <div className="flex items-center justify-between gap-3">
-                                    <span className="text-[12px] font-bold text-text tabular-nums">Đã đếm {done}/{sec.items.length} nguyên liệu</span>
+                                    <span className="text-[12px] font-bold text-text tabular-nums">Đã đếm {done}/{sec.items.length} {/bao bì/i.test(sec.name) ? 'bao bì' : 'nguyên liệu'}</span>
                                     <button
                                         type="button"
                                         disabled={saving || !secPending}
