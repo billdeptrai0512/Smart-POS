@@ -3,7 +3,7 @@ import { useNavigate, Navigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { fetchAdminDashboard, fetchAdminBranchStages, fetchOpsHealth, type BranchStages, type OpsHealth } from '../services/adminDashboardService'
-import { fetchGuestOnboardingFunnel, fetchLoginPageVisits } from '../services/onboardingFunnelService'
+import { fetchGuestOnboardingFunnel, fetchLoginPageVisits, fetchNewShopFunnel, type NewShopFunnel } from '../services/onboardingFunnelService'
 import { timeStringVN } from '../utils/dateVN'
 import MonetizationToggle from '../components/AdminDashboardPage/MonetizationToggle'
 import { errorMessage } from '../utils/errorMessage'
@@ -89,10 +89,11 @@ export default function AdminDashboardPage() {
     const funnel = useAsync(fetchGuestOnboardingFunnel, isAdmin)
     const branchStages = useAsync(fetchAdminBranchStages, isAdmin)
     const loginVisits = useAsync(fetchLoginPageVisits, isAdmin)
+    const newShops = useAsync(fetchNewShopFunnel, isAdmin)
     const ops = useAsync(fetchOpsHealth, isAdmin)
     const data = dash.data
     const error = dash.status === 'error' ? errorMessage(dash.error, '') : null
-    const reload = () => { dash.reload(); funnel.reload(); branchStages.reload(); loginVisits.reload(); ops.reload() }
+    const reload = () => { dash.reload(); funnel.reload(); branchStages.reload(); loginVisits.reload(); ops.reload(); newShops.reload() }
 
     if (authLoading) return null
     if (!isAdmin) return <Navigate to="/addresses" />
@@ -116,7 +117,7 @@ export default function AdminDashboardPage() {
                             <Loader2 size={24} className="animate-spin text-text-dim" />
                         </div>
                     ) : (
-                        <DashboardBody data={data} byRange={funnel.data} funnelLoaded={funnel.status !== 'loading'} stages={branchStages.data} visits={loginVisits.data} ops={ops} />
+                        <DashboardBody data={data} byRange={funnel.data} funnelLoaded={funnel.status !== 'loading'} stages={branchStages.data} visits={loginVisits.data} ops={ops} newShops={newShops.data} />
                     )}
                 </div>
             </div>
@@ -124,7 +125,7 @@ export default function AdminDashboardPage() {
     )
 }
 
-function DashboardBody({ data, byRange, funnelLoaded, stages, visits, ops }: { ops: AsyncState<OpsHealth>; data: DashboardData; byRange: Record<string, GuestFunnel> | null; funnelLoaded: boolean; stages: BranchStages | null; visits: Record<string, number> | null }) {
+function DashboardBody({ data, byRange, funnelLoaded, stages, visits, ops, newShops }: { newShops: Record<string, NewShopFunnel> | null; ops: AsyncState<OpsHealth>; data: DashboardData; byRange: Record<string, GuestFunnel> | null; funnelLoaded: boolean; stages: BranchStages | null; visits: Record<string, number> | null }) {
     const { attention, activity, attention_total_count } = data
     // total_count = đếm không giới hạn (đã dedupe theo chi nhánh) từ RPC; attention (mảng) chỉ là top-20
     // hiển thị nên KHÔNG dùng .length làm KPI — sẽ undercount khi > 20 chi nhánh cần chú ý.
@@ -133,7 +134,8 @@ function DashboardBody({ data, byRange, funnelLoaded, stages, visits, ops }: { o
     // hàng 2-3 phễu khách (cao 2 hàng) | giai đoạn chi nhánh + công tắc; hàng 4 hoạt động full ngang.
     return (
         <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-            <div className="lg:col-start-1 lg:row-start-2 lg:row-span-2">
+            <div className="lg:col-start-1 lg:row-start-2 lg:row-span-2 flex flex-col gap-4">
+                {newShops && <NewShopFunnelCard byRange={newShops} />}
                 <OnboardingFunnelCard byRange={byRange} loaded={funnelLoaded} visits={visits} />
             </div>
             <div className="lg:col-start-2 lg:row-start-1 lg:self-stretch"><ActiveTodayHeroCard stages={stages} /></div>
@@ -241,19 +243,7 @@ function OnboardingFunnelCard({ byRange, loaded, visits }: { byRange: Record<str
         <div className={CARD}>
             <div className="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-border/60">
                 <h3 className={CARD_TITLE}>Phễu khách mới</h3>
-                {byRange && (
-                    <div className="flex gap-0.5 shrink-0 p-0.5 rounded-[10px] bg-surface-light">
-                        {RANGE_TABS.map((t) => (
-                            <button
-                                key={t.key}
-                                onClick={() => setRange(t.key)}
-                                className={`text-[10px] font-bold px-2.5 py-1 rounded-[8px] transition-colors ${range === t.key ? 'bg-primary text-white' : 'text-text-dim hover:text-text-secondary'}`}
-                            >
-                                {t.label}
-                            </button>
-                        ))}
-                    </div>
-                )}
+                {byRange && <RangeTabs range={range} onChange={setRange} />}
             </div>
             <div className="mt-1">
                 {funnel?.stages?.length ? (
@@ -264,6 +254,47 @@ function OnboardingFunnelCard({ byRange, loaded, visits }: { byRange: Record<str
                     <p className="text-[11px] text-text-dim">Chưa có khách nào vào dùng thử trong khoảng này</p>
                 )}
             </div>
+        </div>
+    )
+}
+
+// Nút chọn khoảng thời gian (Hôm nay / Tuần này / Tất cả) ở header hai thẻ phễu.
+function RangeTabs({ range, onChange }: { range: string; onChange: (key: string) => void }) {
+    return (
+        <div className="flex gap-0.5 shrink-0 p-0.5 rounded-[10px] bg-surface-light">
+            {RANGE_TABS.map((t) => (
+                <button
+                    key={t.key}
+                    onClick={() => onChange(t.key)}
+                    className={`text-[10px] font-bold px-2.5 py-1 rounded-[8px] transition-colors ${range === t.key ? 'bg-primary text-white' : 'text-text-dim hover:text-text-secondary'}`}
+                >
+                    {t.label}
+                </button>
+            ))}
+        </div>
+    )
+}
+
+// Phễu quán mới (luồng "Tạo quán", 20261212_new_shop_funnel.sql): mỗi mốc là % số quán mới đã đạt, đếm ĐỘC LẬP —
+// Tạo tài khoản và Kiểm kê làm trước sau tuỳ người nên thanh dưới có thể dài hơn thanh trên. Chưa apply RPC → ẩn thẻ.
+function NewShopFunnelCard({ byRange }: { byRange: Record<string, NewShopFunnel> }) {
+    const [range, setRange] = useState('week')
+    const f = byRange[range]
+    const pct = (n: number) => (f?.total ? Math.round((n / f.total) * 100) : 0)
+    return (
+        <div className={CARD}>
+            <div className="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-border/60">
+                <h3 className={CARD_TITLE}>Phễu quán mới</h3>
+                <RangeTabs range={range} onChange={setRange} />
+            </div>
+            {f?.total ? (
+                <div className="flex flex-col gap-3">
+                    <FunnelStageRow dotClass="bg-primary" label="Tạo quán" count={f.total} pct={100} />
+                    {f.steps.map(s => <FunnelStageRow key={s.key} dotClass="bg-primary" label={s.label} count={s.count} pct={pct(s.count)} />)}
+                </div>
+            ) : (
+                <p className="text-[11px] text-text-dim">Chưa có quán mới nào trong khoảng này</p>
+            )}
         </div>
     )
 }

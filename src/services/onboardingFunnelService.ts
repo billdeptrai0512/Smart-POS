@@ -89,3 +89,12 @@ export async function fetchGuestOnboardingFunnel() {
     if (error) throw error
     return data
 }
+
+// Phễu quán mới (luồng "Tạo quán") — tính trên server từ dữ liệu sẵn có, xem 20261212_new_shop_funnel.sql.
+// Các mốc độc lập, không theo thứ tự. Ném lỗi để caller ẩn thẻ khi chưa apply RPC.
+export interface NewShopFunnel { total: number; steps: { key: string; label: string; count: number }[] }
+export async function fetchNewShopFunnel() {
+    const { data, error } = await supabase.rpc('new_shop_funnel_stats')
+    if (error) throw error
+    return data as Record<string, NewShopFunnel>
+}
