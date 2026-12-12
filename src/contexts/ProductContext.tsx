@@ -232,10 +232,13 @@ export function ProductProvider() {
                 // instead of going blank. loadError only drives the UI copy ("offline,
                 // will sync" vs "no menu yet") — see MenuGrid.
                 console.error('Failed to load product data', error)
+                if (loadGenRef.current !== gen) return
                 freshAtRef.current = 0
                 setLoadError(error)
             } finally {
-                setLoading(false)
+                // Lần tải cũ bị thay thế không được tắt loading khi lần tải mới còn đang chạy —
+                // không thì trang thấy "đã tải xong" mà chưa có món → nháy "Thực đơn đang trống".
+                if (loadGenRef.current === gen) setLoading(false)
             }
         }
         load()
