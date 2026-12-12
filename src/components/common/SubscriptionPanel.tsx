@@ -14,6 +14,7 @@ import { errorMessage } from '../../utils/errorMessage'
 import type { UUID } from '../../types/domain'
 import { Dialog, ModalActions } from './ModalShell'
 import { SupportLinks } from './SupportModal'
+import SaveAccountModal from './SaveAccountModal'
 
 // Gradient vàng thương hiệu (đồng bộ badge "developed by").
 const GOLD = 'linear-gradient(135deg, #f8c577, #f59e0b, #d4882f, #b8732a)'
@@ -31,7 +32,10 @@ const PILL_TONE = { danger: 'bg-danger/10 text-danger', warning: 'bg-warning/10 
  * Props: preselectAddressId, onDone
  */
 export default function SubscriptionPanel({ preselectAddressId, onDone }: { preselectAddressId?: UUID; onDone?: () => void }) {
-    const { isAdmin } = useAuth()
+    // Tài khoản ẩn danh (Tạo quán) chưa được trả tiền: xoá trình duyệt / đổi máy là mất cả quán lẫn tháng đã trả.
+    // Ẩn QR, bắt lưu tài khoản trước; lưu xong isAnonymous tắt → effect dưới tạo mã CK, QR hiện ra.
+    const { isAdmin, isAnonymous } = useAuth()
+    const [saveOpen, setSaveOpen] = useState(false)
     const { addresses, addressId } = useAddress()
     const { subscriptionRowsMap, subscriptionLoading, refreshSubscriptionStatuses } = useAddressStats()
 
@@ -129,7 +133,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
     const selectedKey = [...selectedAddressIds].sort().join(',')
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- reset reference khi không còn gì để thanh toán
-        if (addrCount === 0 || total <= 0) { setReference(null); return }
+        if (isAnonymous || addrCount === 0 || total <= 0) { setReference(null); return }
         let cancelled = false
         setRefError(false)
         createPaymentIntent(selectedAddressIds, PLAN.months, total).then(
@@ -137,7 +141,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
             () => { if (!cancelled) { setReference(null); setRefError(true) } },
         )
         return () => { cancelled = true }
-    }, [selectedKey, total, refRetry]) // eslint-disable-line react-hooks/exhaustive-deps
+    }, [selectedKey, total, refRetry, isAnonymous]) // eslint-disable-line react-hooks/exhaustive-deps
 
     const transferContent = reference ? `SP${reference}` : ''
 
@@ -312,7 +316,14 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                 <div className="rounded-[18px] border border-border/60 bg-surface px-3.5 py-3.5">
                     {/* QR — đứng giữa, một mình */}
                     {/* Chạm QR → hỏi xác nhận rồi lưu ảnh. Viền gạch đứt của khung = gợi ý bấm được, cùng ngôn ngữ với gạch chân chấm của CopyRow. */}
-                    <div className="flex justify-center py-1">
+                    {isAnonymous ? (
+                        <div className="flex flex-col items-center gap-3 py-2 text-center">
+                            <p className="text-[12.5px] text-text-secondary">Tạo tài khoản trước khi thanh toán để không mất quán và gói đã trả khi đổi máy.</p>
+                            <button onClick={() => setSaveOpen(true)} className="w-full py-3 rounded-[12px] bg-primary text-bg text-[14px] font-black uppercase active:scale-[0.98] transition-all">
+                                Tạo tài khoản
+                            </button>
+                        </div>
+                    ) : <div className="flex justify-center py-1">
                         <div className={`relative w-[min(62%,220px)] aspect-square shrink-0 rounded-[16px] flex items-center justify-center overflow-hidden bg-surface-light text-text-dim ${reference ? 'p-1 border-2 border-dashed border-text-dim' : 'border border-border/60'}`}>
                             <Corner className="top-2 left-2 border-t-2 border-l-2 rounded-tl-[6px]" />
                             <Corner className="top-2 right-2 border-t-2 border-r-2 rounded-tr-[6px]" />
@@ -333,7 +344,8 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                                     )
                                     : <Loader2 size={28} strokeWidth={1.8} className="animate-spin text-text-dim" />}
                         </div>
-                    </div>
+                    </div>}
+                    {saveOpen && <SaveAccountModal onClose={() => setSaveOpen(false)} />}
 
                     {/* Tổng tiền — ngay dưới QR, không nhãn */}
                     {addrCount > 0 && (
@@ -354,7 +366,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                     )}
 
                     {/* Thông tin thanh toán — ngân hàng + STK + nội dung CK */}
-                    {addrCount > 0 ? (
+                    {isAnonymous ? null : addrCount > 0 ? (
                         <div className="mt-3.5 pt-3.5 border-t border-border/40 flex flex-col gap-2.5">
                             <CopyRow label="Ngân hàng" value={BANK_INFO.bank} />
                             <CopyRow label="Số tài khoản" value={BANK_INFO.accountNumber} onCopy={() => copy(BANK_INFO.accountNumber, 'stk')} copied={copied === 'stk'} />
