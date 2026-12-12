@@ -110,7 +110,7 @@ export function mergeFetchedOrders(prev: Row[], fetchedOrders: Row[]) {
 
 // ---- Gửi đơn: số liệu + hàng lạc quan ----
 
-export interface SubmitTotals {
+interface SubmitTotals {
     costPerItem: CostPerItem
     cartCost: number
     itemTotal: number

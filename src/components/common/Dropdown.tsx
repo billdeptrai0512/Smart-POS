@@ -8,7 +8,7 @@ import { keepInViewport } from '../../utils/keepInViewport'
 // align: panel bám mép phải ('right', mặc định), mép trái ('left') hay canh giữa ('center') của nút — nút đứng sát lề trái thì dùng 'left',
 // kẻo panel rộng hơn nút tràn ra ngoài màn hình.
 // items: { value, label, count?, divider? } = lựa chọn (divider = vạch ngăn phía trên) | { action, label, onClick, icon?, divider? } = dòng hành động (vd. "Quản lý"), đặt ở vị trí tuỳ ý trong items.
-export type DropdownItem =
+type DropdownItem =
     | { value: string; label: ReactNode; count?: ReactNode; divider?: boolean }
     | { action: string; label: ReactNode; onClick: () => void; icon?: ReactNode; divider?: boolean }
 

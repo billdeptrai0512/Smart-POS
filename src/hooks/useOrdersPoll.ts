@@ -119,7 +119,7 @@ export function diffOrderHeads(localOrders: Row[], heads: Row[], knownIds: Set<U
 
 // localOrdersRef: bản đọc-đồng-bộ của todayOrders (POSContext.todayOrdersRef). Phải là ref —
 // vòng poll sống trong effect, đọc state trực tiếp là đọc mãi bản của lần mount đầu.
-export interface OrdersPollChange { newOrders: Row[]; patched: Row[]; moneyChanged: boolean; tableChanged: boolean }
+interface OrdersPollChange { newOrders: Row[]; patched: Row[]; moneyChanged: boolean; tableChanged: boolean }
 
 export function useOrdersPoll({ addressId, localOrdersRef, onChange, onResume }: {
     addressId: UUID | null; localOrdersRef: { current: Row[] }

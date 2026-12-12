@@ -14,9 +14,9 @@ import { STORAGE_KEYS } from '../constants/storageKeys'
 import { readJSON, writeJSON } from '../utils/storage'
 import { Outlet } from 'react-router-dom'
 
-export type WarehouseRole = 'none' | 'hub' | 'member' | 'nohub' | 'pending'
+type WarehouseRole = 'none' | 'hub' | 'member' | 'nohub' | 'pending'
 
-export interface AddressContextValue {
+interface AddressContextValue {
     addresses: Address[]
     selectedAddress: SelectedAddress | null
     /** selectedAddress?.id ?? null — null = "Mẫu mặc định" của admin (hoặc chưa chọn; các trang POS đã được RequireAddress chặn). */

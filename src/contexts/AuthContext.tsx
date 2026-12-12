@@ -7,7 +7,7 @@ import { markGuestFunnelSignup, markLoginPageMember } from '../services/onboardi
 import { STORAGE_KEYS } from '../constants/storageKeys'
 import { readJSON, writeJSON } from '../utils/storage'
 
-export interface AuthContextValue {
+interface AuthContextValue {
     user: User | null
     profile: Profile | null
     loading: boolean

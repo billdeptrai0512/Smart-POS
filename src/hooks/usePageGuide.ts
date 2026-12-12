@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext'
 // Mỗi tài khoản (chủ, quản lý, nhân viên PIN) xem guide của mỗi trang tới khi tự bấm dải cho xong (finish) —
 // thoát/tải lại giữa chừng thì lần sau vẫn hiện. Xong thì ghi vào user_metadata.guides_seen nên đổi máy/xoá cache không hiện lại.
 // Tài khoản tạo trước GUIDE_RELEASE coi như đã quen app — không hiện.
-export const GUIDE_RELEASE = '2026-12-12'
+const GUIDE_RELEASE = '2026-12-12'
 
 export function usePageGuide(page: string) {
     const { user } = useAuth()

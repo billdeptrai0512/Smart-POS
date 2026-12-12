@@ -16,7 +16,7 @@ import type { ProductionRow } from '../utils/production'
 import { dateStringVN, addDaysVN } from '../utils/dateVN'
 import { normalizeIngredientKey, setIngredientDisplayNames } from '../utils/ingredients'
 
-export interface ProductContextValue {
+interface ProductContextValue {
     /** Món bán (đã loại thành phẩm). */
     products: Product[]
     /** Thành phẩm (products.is_batch): công thức mẻ nằm trong `recipes` theo product_id. */

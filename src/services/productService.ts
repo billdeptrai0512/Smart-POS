@@ -206,14 +206,6 @@ export async function updateExtrasSortOrder(orderedExtraIds: UUID[]) {
     if (error) throw error
 }
 
-export async function updateProductExtraSticky(extraId: UUID, isSticky: boolean) {
-    const { error } = await supabase
-        .from('product_extras')
-        .update({ is_sticky: isSticky })
-        .eq('id', extraId)
-    if (error) throw error
-}
-
 export async function deleteProductExtra(extraId: UUID) {
     const { error } = await supabase
         .from('product_extras')

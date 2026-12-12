@@ -9,7 +9,7 @@ import type { DiscountProgram } from '../utils/discountPrograms'
 // (public/templates/mau-nhap-lieu.xlsx) — sửa trực tiếp trong file này rồi nạp lại qua
 // ExcelImportModal sẽ CẬP NHẬT (không tạo trùng) đúng những gì đã sửa.
 
-export interface ExportInput {
+interface ExportInput {
     addressName?: string | null
     products: Product[]
     toppings: CartTopping[]

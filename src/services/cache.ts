@@ -2,14 +2,7 @@
 // the user toggles between tabs/views that refetch the same endpoint —
 // 30s lets repeated reads feel instant without holding stale data long.
 //
-// Mutations call invalidate(...) to drop stale entries before the next read.
-//
-// Usage:
-//   const cache = createCache(30_000)
-//   export async function fetchX(addressId) {
-//       return cache.through(['x', addressId], () => actuallyFetch(addressId))
-//   }
-//   export function invalidateX(addressId) { cache.invalidate(['x', addressId]) }
+// Dùng các instance bên dưới: reads qua cache.through([...key], fetch); ghi xong gọi invalidateReportCache/invalidateInflight.
 
 function createCache(ttlMs: number) {
     // Map<string, { data, t }>

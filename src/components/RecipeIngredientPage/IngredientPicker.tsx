@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Pencil } from 'lucide-react'
 
-export interface NewIngredientInput { key: string; unit: string; displayName: string; unitCost: number }
+interface NewIngredientInput { key: string; unit: string; displayName: string; unitCost: number }
 
 interface Props {
     existingIngredients?: string[]

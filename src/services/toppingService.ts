@@ -88,13 +88,6 @@ export async function fetchToppingIngredients(toppingIds: UUID[] | null = null) 
     return map
 }
 
-export async function upsertToppingIngredient(toppingId: UUID, ingredient: string, amount: number, unit: string | null = null) {
-    const payload: Row = { topping_id: toppingId, ingredient, amount }
-    if (unit) payload.unit = unit
-    const { error } = await supabase.from('topping_ingredients').upsert(payload, { onConflict: 'topping_id,ingredient' })
-    if (error) throw error
-}
-
 // ---- Product<->Topping links (nhiều-nhiều: món nào dùng topping nào) ----
 
 // Trả về mảng {product_id, topping_id} thô — caller tự dựng map theo chiều cần

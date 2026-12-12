@@ -17,7 +17,7 @@ const isValidISODate = (iso: string | null): iso is string => !!iso && ISO_DATE_
 //
 // Exported for tests: the same-day normalisation below is the kind of thing that
 // silently rots, and the hook itself needs a router to instantiate.
-export interface DateScopeSeed { scope?: string; offset?: number; customRange?: { startISO: string; endISO: string } | null }
+interface DateScopeSeed { scope?: string; offset?: number; customRange?: { startISO: string; endISO: string } | null }
 
 export function readParamsSeed(sp: URLSearchParams): DateScopeSeed | null {
     const scope = sp.get('scope')

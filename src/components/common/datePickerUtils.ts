@@ -29,7 +29,7 @@ function daysInMonth(viewDate: Date) {
 //   day     — 1..31 (day-of-month number to render in the cell)
 //   outside — true when cell belongs to previous/next month
 //   weekday — 0=Mon..6=Sun
-export interface MonthCell { iso: string; day: number; outside: boolean; weekday: number }
+interface MonthCell { iso: string; day: number; outside: boolean; weekday: number }
 
 export function getMonthGrid(viewDate: Date) {
     const monthStart = startOfMonthVN(viewDate)

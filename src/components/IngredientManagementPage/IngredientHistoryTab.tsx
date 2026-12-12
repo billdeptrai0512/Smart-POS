@@ -10,7 +10,7 @@ import type { Pack2 } from '../../utils/inventory'
 import type { Row } from '../../types/domain'
 
 /** Tổng hợp khoảng ngày đang xem (IngredientDetailPage tính từ history). */
-export interface RestockSummary { totalQty: number; totalSpent: number; totalOwing: number; withdrawQty: number; withdrawValue: number; madeQty?: number; usedQty?: number }
+interface RestockSummary { totalQty: number; totalSpent: number; totalOwing: number; withdrawQty: number; withdrawValue: number; madeQty?: number; usedQty?: number }
 
 interface PackProps {
     unit: string

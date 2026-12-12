@@ -13,7 +13,7 @@ import {
 import { isIngredientReferenced } from '../utils/toppingStock'
 import { updateToppingSource, type ToppingSource } from '../services/toppingService'
 
-export interface ToppingIng { topping_id: string; ingredient: string; amount: number; unit?: string | null }
+interface ToppingIng { topping_id: string; ingredient: string; amount: number; unit?: string | null }
 
 // Dữ liệu + thao tác của 1 topping cho trang chi tiết công thức (RecipeIngredientPage dùng chung trang với món/thành phẩm).
 // Topping chỉ là trung gian: 1 nguồn tồn kho (nguyên liệu / thành phẩm) + lượng mỗi phần. Tự nấu → tạo thành phẩm riêng rồi trỏ vào.

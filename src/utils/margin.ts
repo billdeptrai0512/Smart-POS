@@ -4,7 +4,7 @@
 /** Giá vốn chiếm trên mức này (% giá bán) thì tô cảnh báo. Mốc quen thuộc của quán đồ uống. */
 export const COST_WARN_PCT = 40
 
-export interface Margin {
+interface Margin {
     /** Giá bán − giá vốn, làm tròn đồng. */
     profit: number
     /** Giá vốn / giá bán × 100, làm tròn; null khi giá bán ≤ 0 (không có % để chia). */

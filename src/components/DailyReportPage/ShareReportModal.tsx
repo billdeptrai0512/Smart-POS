@@ -5,7 +5,7 @@ import { formatVND } from '../../utils'
 import { timeStringVN } from '../../utils/dateVN'
 import { useShareImage } from '../../lib/shareImage'
 
-export interface ShareReportData {
+interface ShareReportData {
     addressName?: string | null
     dateLabel?: string
     revenue: number

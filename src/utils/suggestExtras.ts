@@ -1,7 +1,7 @@
 import type { CartExtra } from '../types/domain'
 import { r1, type ExtraIngredients, type ExtraIngRow, type RecipeRow } from './inventory'
 
-export interface SuggestedItem { ingredient: string; amount: number; unit: string }
+interface SuggestedItem { ingredient: string; amount: number; unit: string }
 export interface ExtraSuggestion { name: string; price: number; /** số món của quán đang dùng tùy chọn này */ count: number; items: SuggestedItem[] }
 
 interface Input {

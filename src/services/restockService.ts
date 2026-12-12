@@ -205,7 +205,7 @@ export async function processIngredientRestock(addressId: UUID | null, ingredien
 export const RESTOCK_EVENT = 'smartpos:restock'
 
 // Sửa một phiếu nhập kho tại chỗ (RPC edit_ingredient_restock)
-export async function editIngredientRestock(addressId: UUID, expenseId: UUID, opts: Row = {}) {
+async function editIngredientRestock(addressId: UUID, expenseId: UUID, opts: Row = {}) {
     const {
         qty,
         subtotal,

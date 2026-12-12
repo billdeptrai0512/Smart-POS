@@ -8,7 +8,7 @@ import type { TableLine } from '../../services/orderService'
 // bản @media print như PrintBill. Chữ to hơn bill quầy: bếp đọc từ xa.
 const BULLET = { paddingLeft: 12, fontSize: 15, fontWeight: 600 }
 
-export interface KitchenTicketData {
+interface KitchenTicketData {
     orderNo: number | null
     tableName?: string | null
     lines: TableLine[]

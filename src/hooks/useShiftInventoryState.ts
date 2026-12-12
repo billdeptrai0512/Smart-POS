@@ -45,7 +45,7 @@ type FlagMap = Record<string, boolean>
 interface InventoryState { opening: StrMap; openingLocked: FlagMap; restock: StrMap; inventory: StrMap; skipped: FlagMap }
 const emptyState = (): InventoryState => ({ opening: {}, openingLocked: {}, restock: {}, inventory: {}, skipped: {} })
 
-export interface ShiftSeed {
+interface ShiftSeed {
     seedReady?: boolean; isDayScope?: boolean; todayClosing?: Row | null; yesterdayClosing?: Row | null; ingredientRows?: Row[] | null
 }
 

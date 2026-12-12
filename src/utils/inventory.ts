@@ -606,7 +606,7 @@ export function netStockOf(stock: Row | null | undefined, tareWeight: number | n
 
 // Trạng thái tách theo nơi chứa: tồn KHO và tồn QUẦY thật (đã trừ bì). 'out' = ≤ 0; 'low' = dưới
 // mức ít nhất (min_stock / min_counter_stock, null/0 = không đặt). null = ổn hoặc chưa có số.
-export type StockLevel = 'out' | 'low' | null
+type StockLevel = 'out' | 'low' | null
 export function stockStatusOf(stock: Row | null | undefined, { tareWeight, minStock, minCounterStock }: { tareWeight?: number | null; minStock?: number | null; minCounterStock?: number | null }, unit: string): { warehouse: StockLevel; counter: StockLevel } {
     const level = (v: number | null | undefined, min: number | null | undefined): StockLevel =>
         v == null ? null : v <= 0 ? 'out' : (min ?? 0) > 0 && v < min! ? 'low' : null

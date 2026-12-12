@@ -3,7 +3,7 @@ import { BottomSheet } from '../components/common/ModalShell'
 
 // Promise-based confirm thay cho window.confirm — vốn bị chặn/treo trong webview
 // & preview panel. `await confirm(...)` trả boolean.
-export interface ConfirmOptions { title?: string; detail?: string; cancelLabel?: string; confirmLabel?: string; danger?: boolean }
+interface ConfirmOptions { title?: string; detail?: string; cancelLabel?: string; confirmLabel?: string; danger?: boolean }
 type ConfirmFn = (arg: string | ConfirmOptions) => Promise<boolean>
 
 const ConfirmContext = createContext<ConfirmFn>(() => Promise.resolve(false))

@@ -10,7 +10,7 @@ import { onTabReturn } from '../utils/tabVisibility'
 
 export interface StaffMember { id: string; name: string; role: string; username: string }
 
-export interface AddressStatsContextValue {
+interface AddressStatsContextValue {
     cupsMap: Record<string, number>
     revenueMap: Record<string, number>
     prevCupsMap: Record<string, number>

@@ -18,7 +18,7 @@ function isUniqueViolation(error: SupabaseError) {
 // không refetch/realtime), nhân viên máy B kiểm kê xong, A bấm "Lưu thực thu" → insert đụng
 // unique → update mang inventory_report=[] → xoá toàn bộ kiểm kê của B. Cash field thì vẫn
 // update bình thường (last-write-wins là chấp nhận được với số đếm tiền).
-export function stripInsertOnlyDefaults(data: Row) {
+function stripInsertOnlyDefaults(data: Row) {
     const safe = { ...data }
     if (Array.isArray(safe.inventory_report) && safe.inventory_report.length === 0) delete safe.inventory_report
     if (safe.note === '') delete safe.note

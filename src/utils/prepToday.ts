@@ -257,7 +257,7 @@ export const poolOf = (ingredient: string, pool?: UsageMap | null) => Math.max(0
 // ponytail: chưa trừ phần "đã soạn nhưng chưa ghi" — chờ phiếu xuất kho nội bộ.
 // sampleDays = số ngày CÓ đơn làm mẫu cho `forecast` (ít → ước lượng thô, UI gắn nhãn).
 export interface GroupPrepBranch { id: string; name: string; ingredientsList: Row[]; counterStock: UsageMap; forecast: UsageMap; sampleDays?: number }
-export interface GroupPrepRow {
+interface GroupPrepRow {
     ingredient: string
     unit: string
     minStock: number

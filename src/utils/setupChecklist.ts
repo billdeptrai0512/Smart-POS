@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react'
 // checklist này (TopNav).
 // ponytail: tiến độ nằm ở localStorage của máy này — làm trên máy khác thì máy này vẫn báo chưa xong.
 // Có bản ghi = quán mới (LoginPage ghi lúc tạo quán); quán ẩn danh tạo trước bản này không có bản ghi → coi như {}.
-export interface SetupProgress { counter?: boolean; warehouse?: boolean; order?: boolean; cash?: boolean }
+interface SetupProgress { counter?: boolean; warehouse?: boolean; order?: boolean; cash?: boolean }
 
 const KEY = 'setup_checklist:'
 const EVENT = 'setup-checklist-change'

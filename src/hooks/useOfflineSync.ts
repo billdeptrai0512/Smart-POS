@@ -5,7 +5,7 @@ import { readJSON, writeJSON } from '../utils/storage'
 import type { Row, UUID } from '../types/domain'
 
 // Đơn xếp hàng offline (camelCase — khác shape của bảng orders).
-export interface PendingOrder {
+interface PendingOrder {
     id: UUID; orderItems: Row[]; total: number; totalCost: number; discountAmount: number
     paymentMethod: string | null; addressId: UUID | null; staffName: string | null; tableName: string | null; createdAt: string
 }

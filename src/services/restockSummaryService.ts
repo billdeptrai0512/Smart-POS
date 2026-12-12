@@ -46,7 +46,7 @@ export function aggregateRestockSummary(expenses: Row[], closings: Row[], fromMs
 }
 
 // Gộp theo nguyên liệu; addressId ≠ null → chỉ tính phần của địa chỉ đó (nhập ghi ở địa chỉ nào thì thuộc địa chỉ đó).
-export interface IngredientSummary { ingredient: string; qty: number; spent: number; owing: number; withdrawnQty: number; withdrawn: Record<UUID, number> }
+interface IngredientSummary { ingredient: string; qty: number; spent: number; owing: number; withdrawnQty: number; withdrawn: Record<UUID, number> }
 export function groupByIngredient(rows: RestockSummaryRow[], addressId: UUID | null): IngredientSummary[] {
     const by: Record<string, IngredientSummary> = {}
     for (const r of rows) {
