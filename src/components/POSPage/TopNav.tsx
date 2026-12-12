@@ -14,6 +14,8 @@ import AnchoredPanel from '../common/AnchoredPanel'
 import { ingredientDetailPath } from '../../utils/ingredients'
 import WarehousePrepNotice, { RestockCount, restockCacheKey } from '../IngredientManagementPage/WarehousePrepNotice'
 import PrepPinBar from '../common/PrepPinBar'
+import SetupChecklistSheet from '../common/SetupChecklistSheet'
+import { useSetupChecklist } from '../../utils/setupChecklist'
 import AddressSwitcher from './AddressSwitcher'
 import { NAV_SECTIONS, type NavItem } from '../../constants/navSections'
 import { NAV_ICON_BTN, PILL_TONES } from '../../constants/navStyles'
@@ -68,8 +70,10 @@ export default function TopNav() {
     const [restockCount, setRestockCount] = useState(0)
     // Ngoài /pos: số đã tính gần nhất trong hôm nay (sheet này hoặc /addresses ghi cache) — không tải gì thêm.
     const cached = canRestock && addressId ? readStockStats()[restockCacheKey(warehouseRole === 'hub', addressId, selectedAddress?.warehouse_group_id)]?.need ?? 0 : 0
-    // +1: dòng "Lưu tài khoản" ở đầu sheet chuông (NoticeSheet) khi quán chưa lưu tài khoản.
-    const n = (onPos ? prepCount : restockSpot ? (restock.bought ? 0 : restockCount) : cached) + (isAnonymous ? 1 : 0)
+    // Quán mới (Tạo quán) còn việc setup → chuông chỉ là checklist 2 việc (Kiểm kê, Tạo tài khoản), số = việc còn lại.
+    const setupChecklist = useSetupChecklist(addressId, isAnonymous)
+    const setup = isGuest ? null : setupChecklist
+    const n = setup ? setup.remaining : onPos ? prepCount : restockSpot ? (restock.bought ? 0 : restockCount) : cached
     const prep = useOnboardingProgress('prepProgress', { isGuest, addressId })
     // spot: còn trong bước 1 (tới khi khách bấm ✓ chốt prep.done). Chuông nhấp nháy khi sheet đóng; lớp tối giữ nguyên cả lúc sheet mở.
     // `|| bellOpen`: lấy đủ hàng thì n về 0 nhưng chưa bấm ✓ — lớp tối chưa được tắt.
@@ -77,7 +81,7 @@ export default function TopNav() {
     const spot = prepSpot || restockSpot
     // Khách dùng thử cũng có chuông trên /pos (y như người dùng thật) — chuông sáng nhịp guide tới khi lấy hàng xong.
     // Khách ngoài /pos: luôn có chuông như chủ quán 1 địa chỉ.
-    const hasBell = onPos ? isOnline : isGuest || canRestock
+    const hasBell = !!setup || (onPos ? isOnline : isGuest || canRestock)
     const bellHint = spot && !bellOpen
     // Ngoài guide: /pos còn việc cần chuẩn bị → chuông nhấp nháy nhịp calm (như pill "Bạn cần chuẩn bị").
 
@@ -131,8 +135,9 @@ export default function TopNav() {
                 </AnchoredPanel>
             )}
             {restockStep && !bellOpen && addressId && <RestockCount addressId={addressId} onCount={setRestockCount} />}
-            {onPos && isOnline && <PrepPinBar bell={{ open: bellOpen, onClose: () => setBellOpen(false), onCount: setPrepCount }} />}
-            {!onPos && bellOpen && (canRestock || isGuest) && (
+            {setup && bellOpen && <SetupChecklistSheet setup={setup} onClose={() => setBellOpen(false)} />}
+            {onPos && isOnline && <PrepPinBar bell={{ open: bellOpen && !setup, onClose: () => setBellOpen(false), onCount: setPrepCount }} />}
+            {!setup && !onPos && bellOpen && (canRestock || isGuest) && (
                 <WarehousePrepNotice
                     hint={restockSpot}
                     onClose={() => setBellOpen(false)}

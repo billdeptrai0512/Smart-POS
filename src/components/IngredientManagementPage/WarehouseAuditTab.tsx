@@ -15,6 +15,7 @@ import { readJSON, writeJSON } from '../../utils/storage'
 import { warehouseCountKey } from '../../constants/storageKeys'
 import CollapsibleCard from '../DailyReportPage/CollapsibleCard'
 import type { IngredientConfig, Row, UUID } from '../../types/domain'
+import { markSetupStep } from '../../utils/setupChecklist'
 
 // Tab "Tồn kho" của trang Kiểm kê, theo tab Tồn quầy: gõ Thực tế là giữ nháp (chưa đụng kho), bấm "Xác nhận" thì số
 // đếm mới thành tồn kho — mỗi dòng lệch ghi một phiếu hiệu chỉnh. Ô trống = không đếm, giữ nguyên.
@@ -83,6 +84,7 @@ export default function WarehouseAuditTab({ addressId, ingredients, stockByIngre
         }
         update(c => ({ ...c, date: dateStringVN(), confirmedAt: new Date().toISOString() }))
         await Promise.all([reload(), refreshTodayExpenses?.()])
+        markSetupStep(addressId, 'warehouse')
         showToast('Đã xác nhận kiểm kho', 'success')
     })
 

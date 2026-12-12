@@ -8,6 +8,7 @@ import FloatingLabelInput from '../components/common/FloatingLabelInput'
 import { errorMessage } from '../utils/errorMessage'
 import { capitalizeWords } from '../utils'
 import { trackLoginPageVisit } from '../services/onboardingFunnelService'
+import { startSetupChecklist } from '../utils/setupChecklist'
 
 // Supabase auth trả message tiếng Anh — dịch những lỗi login thường gặp
 const AUTH_ERROR_VI: Record<string, string> = {
@@ -44,6 +45,7 @@ export default function LoginPage() {
         setGuestLoading(true)
         try {
             const { address } = await startShop(shopName)
+            if (address) startSetupChecklist(address.id)
             // Địa chỉ đầu tiên tự có dùng thử 3 ngày (trigger 20261209) → vào thẳng Thực đơn, không qua cổng gói.
             navigate(address ? '/category/recipes' : '/addresses', { replace: true, state: address ? { from: '/addresses' } : undefined })
         } catch (err) {

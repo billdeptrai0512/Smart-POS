@@ -33,6 +33,7 @@ import InventoryReportCard, { type HintStep } from '../DailyReportPage/Inventory
 import PastInventoryEditor from '../DailyReportPage/PastInventoryEditor'
 import RangeLossCard from '../DailyReportPage/RangeLossCard'
 import MissingCupSuspicionCard from '../DailyReportPage/MissingCupSuspicionCard'
+import { markSetupStep } from '../../utils/setupChecklist'
 
 // Tab "Kiểm kê" của /inventory — chuyển từ tab Kiểm kê của /report sang đây. Hôm nay:
 // đếm Cuối kỳ + nhập thêm rồi "Lưu"; ngày cũ: sửa Cuối kỳ của phiếu đã chốt; tuần/tháng/tuỳ
@@ -289,6 +290,7 @@ export default function InventoryAuditTab({ dateScope, inventoryProgress, setInv
             const [fresh] = await Promise.all([fetchDailyReportContext(addressId), inventory.reloadStocks()])
             setShiftClosing(fresh?.shift_closing || row)
             if (fresh?.shift_closing) inventory.setExistingClosing(fresh.shift_closing)
+            markSetupStep(addressId, 'counter')
             showToast('Đã xác nhận kiểm kê lần cuối', 'success')
         } catch (err) {
             showError(err, 'Xác nhận kiểm kê')
