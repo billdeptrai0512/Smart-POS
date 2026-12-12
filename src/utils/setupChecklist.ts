@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
-// Checklist "Việc cần làm" của quán mới (tạo bằng "Tạo quán"): 1) Kiểm kê — đã bấm Xác nhận ở cả tab Tồn quầy
-// lẫn Tồn kho; 2) Tạo tài khoản (hết ẩn danh). Còn việc thì chuông chỉ hiện checklist này (TopNav).
+// Checklist "Việc cần làm" của quán mới (tạo bằng "Tạo quán"): 1) Tạo tài khoản (hết ẩn danh); 2) Kiểm kê — đã bấm Xác nhận ở cả tab Tồn quầy
+// lẫn Tồn kho. Còn việc thì chuông chỉ hiện checklist này (TopNav).
 // ponytail: tiến độ nằm ở localStorage của máy này — kiểm kê trên máy khác thì máy này vẫn báo chưa xong.
 // Có bản ghi = quán mới (LoginPage ghi lúc tạo quán); quán ẩn danh tạo trước bản này không có bản ghi → coi như {}.
 export interface SetupProgress { counter?: boolean; warehouse?: boolean }

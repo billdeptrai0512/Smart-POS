@@ -7,13 +7,13 @@ import type { useSetupChecklist } from '../../utils/setupChecklist'
 
 type Setup = NonNullable<ReturnType<typeof useSetupChecklist>>
 
-// Bảng chuông của quán mới: chỉ 2 việc theo thứ tự — Kiểm kê (Tồn quầy + Tồn kho) rồi Tạo tài khoản. Việc xong thì gạch.
+// Bảng chuông của quán mới: chỉ 2 việc theo thứ tự — Tạo tài khoản (nhanh, giữ được thực đơn đã nhập) rồi Kiểm kê (Tồn quầy + Tồn kho). Việc xong thì gạch.
 export default function SetupChecklistSheet({ setup, onClose }: { setup: Setup; onClose: () => void }) {
     const navigate = useNavigate()
     const [saveOpen, setSaveOpen] = useState(false)
     const rows = [
-        { label: 'Kiểm kê', done: setup.audit, go: () => { onClose(); navigate(`/inventory/${setup.counter ? 'warehouse' : 'management'}`) } },
         { label: 'Tạo tài khoản', done: setup.account, go: () => setSaveOpen(true) },
+        { label: 'Kiểm kê', done: setup.audit, go: () => { onClose(); navigate(`/inventory/${setup.counter ? 'warehouse' : 'management'}`) } },
     ]
     return (
         <NoticeSheet icon={null} title="Việc cần làm" count={`${2 - setup.remaining}/2 đã xong`} onClose={onClose} hideAccountRow>
