@@ -243,19 +243,7 @@ function OnboardingFunnelCard({ byRange, loaded, visits }: { byRange: Record<str
         <div className={CARD}>
             <div className="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-border/60">
                 <h3 className={CARD_TITLE}>Phễu khách mới</h3>
-                {byRange && (
-                    <div className="flex gap-0.5 shrink-0 p-0.5 rounded-[10px] bg-surface-light">
-                        {RANGE_TABS.map((t) => (
-                            <button
-                                key={t.key}
-                                onClick={() => setRange(t.key)}
-                                className={`text-[10px] font-bold px-2.5 py-1 rounded-[8px] transition-colors ${range === t.key ? 'bg-primary text-white' : 'text-text-dim hover:text-text-secondary'}`}
-                            >
-                                {t.label}
-                            </button>
-                        ))}
-                    </div>
-                )}
+                {byRange && <RangeTabs range={range} onChange={setRange} />}
             </div>
             <div className="mt-1">
                 {funnel?.stages?.length ? (
@@ -270,6 +258,23 @@ function OnboardingFunnelCard({ byRange, loaded, visits }: { byRange: Record<str
     )
 }
 
+// Nút chọn khoảng thời gian (Hôm nay / Tuần này / Tất cả) ở header hai thẻ phễu.
+function RangeTabs({ range, onChange }: { range: string; onChange: (key: string) => void }) {
+    return (
+        <div className="flex gap-0.5 shrink-0 p-0.5 rounded-[10px] bg-surface-light">
+            {RANGE_TABS.map((t) => (
+                <button
+                    key={t.key}
+                    onClick={() => onChange(t.key)}
+                    className={`text-[10px] font-bold px-2.5 py-1 rounded-[8px] transition-colors ${range === t.key ? 'bg-primary text-white' : 'text-text-dim hover:text-text-secondary'}`}
+                >
+                    {t.label}
+                </button>
+            ))}
+        </div>
+    )
+}
+
 // Phễu quán mới (luồng "Tạo quán", 20261212_new_shop_funnel.sql): mỗi mốc là % số quán mới đã đạt, đếm ĐỘC LẬP —
 // Tạo tài khoản và Kiểm kê làm trước sau tuỳ người nên thanh dưới có thể dài hơn thanh trên. Chưa apply RPC → ẩn thẻ.
 function NewShopFunnelCard({ byRange }: { byRange: Record<string, NewShopFunnel> }) {
@@ -280,17 +285,7 @@ function NewShopFunnelCard({ byRange }: { byRange: Record<string, NewShopFunnel>
         <div className={CARD}>
             <div className="flex items-center justify-between gap-2 mb-3 pb-3 border-b border-border/60">
                 <h3 className={CARD_TITLE}>Phễu quán mới</h3>
-                <div className="flex gap-0.5 shrink-0 p-0.5 rounded-[10px] bg-surface-light">
-                    {RANGE_TABS.map((t) => (
-                        <button
-                            key={t.key}
-                            onClick={() => setRange(t.key)}
-                            className={`text-[10px] font-bold px-2.5 py-1 rounded-[8px] transition-colors ${range === t.key ? 'bg-primary text-white' : 'text-text-dim hover:text-text-secondary'}`}
-                        >
-                            {t.label}
-                        </button>
-                    ))}
-                </div>
+                <RangeTabs range={range} onChange={setRange} />
             </div>
             {f?.total ? (
                 <div className="flex flex-col gap-3">
