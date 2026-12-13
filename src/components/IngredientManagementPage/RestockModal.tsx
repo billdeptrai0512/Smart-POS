@@ -330,14 +330,14 @@ export default function RestockModal({
                                 onChange={setSubtotal}
                                 onKeyDown={e => { if (e.key === 'Enter') handleSubmit() }}
                                 size="sm"
-                                className="w-32"
+                                className="w-40"
                             />
                         </div>
 
                         {/* Chi phí thêm */}
                         <div className="flex items-center justify-between gap-3">
                             <span className="text-[12px] font-bold text-text-secondary uppercase tracking-wide">Chi phí</span>
-                            <MoneyInput value={extraCostInput} onChange={setExtraCostInput} size="sm" className="w-32" />
+                            <MoneyInput value={extraCostInput} onChange={setExtraCostInput} size="sm" className="w-40" />
                         </div>
 
                         {/* Giảm giá — toggle đ/% nằm trong ô, sát phải */}
