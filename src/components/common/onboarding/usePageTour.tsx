@@ -3,6 +3,7 @@ import FocusMask, { type MaskTarget } from '../FocusMask'
 import PageGuideBar, { GUIDE_BAR_CLS } from './PageGuideBar'
 import Typewriter from '../Typewriter'
 import { usePageGuide } from '../../../hooks/usePageGuide'
+import { startTour } from '../../../utils/tourState'
 
 // Một bước guide: dải chữ + những chỗ được sáng (đọc DOM lúc đo — thường là querySelector theo data-guide; mảng = 1 lỗ ôm cả nhóm).
 // inline: dải chữ của bước này không nằm ở chỗ dải cố định mà ở chỗ trang tự đặt `inlineBar` — cho chữ sát chỗ đang minh hoạ.
@@ -22,6 +23,9 @@ export function usePageTour(page: string, steps: TourStep[], barClassName = 'pt-
     const idx = Math.min(i, steps.length - 1)
     const step = guide.show && steps.length ? steps[idx] : undefined
     const next = () => (i + 1 >= steps.length ? guide.finish() : setI(i + 1))
+
+    const touring = !!step
+    useEffect(() => (touring ? startTour() : undefined), [touring])
 
     // Cuộn chỗ cần xem vào màn hình trước khi lớp tối đo lỗ (FocusMask đo sau `delay`).
     useEffect(() => {
