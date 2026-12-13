@@ -138,15 +138,6 @@ export function IngredientStockPanel({
     const warehouseStart = warehouseNow + todayRestock - todayRefill
     return (
         <>
-            {(minStock != null || canEdit) && (
-                <Panel>
-                    <MinStockRow
-                        label="Tồn kho ít nhất" minStock={minStock} unit={unit}
-                        hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
-                        canEdit={canEdit} onSave={onSaveMinStock}
-                    />
-                </Panel>
-            )}
             <Panel>
                 <div className="flex flex-col divide-y divide-border/40">
                     <DailyQtyRow label="Tồn kho đầu ngày" value={warehouseStart} unit={unit} hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2} />
@@ -164,6 +155,13 @@ export function IngredientStockPanel({
                         canEdit={canEdit} editable onSave={onSaveWarehouse}
                         groupNote={warehouseGroupNote}
                     />
+                    {(minStock != null || canEdit) && (
+                        <MinStockRow
+                            label="Tồn kho ít nhất" minStock={minStock} unit={unit}
+                            hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
+                            canEdit={canEdit} onSave={onSaveMinStock}
+                        />
+                    )}
                 </div>
             </Panel>
         </>
@@ -212,15 +210,6 @@ export function IngredientCounterPanel({
         : null
     return (
         <>
-            {showMinCounter && (
-                <Panel>
-                    <MinStockRow
-                        label="Tồn quầy ít nhất" minStock={minCounterStock} unit={unit}
-                        hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
-                        canEdit={canEdit} onSave={onSaveMinCounter}
-                    />
-                </Panel>
-            )}
             <Panel>
                 <QtyRow
                     label="Tồn quầy hiện có"
@@ -238,6 +227,13 @@ export function IngredientCounterPanel({
                         label="Tồn quầy thực" value={counterReal} unit={unit}
                         hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                         canEdit={false} editable={false}
+                    />
+                )}
+                {showMinCounter && (
+                    <MinStockRow
+                        label="Tồn quầy ít nhất" minStock={minCounterStock} unit={unit}
+                        hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
+                        canEdit={canEdit} onSave={onSaveMinCounter}
                     />
                 )}
             </Panel>
