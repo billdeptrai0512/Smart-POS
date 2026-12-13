@@ -532,12 +532,15 @@ function MinStockRow({ label, minStock, unit, hasPack, packSize, packUnit, pack2
                     )}
                 </button>
             ) : (
-                <button
-                    onClick={start}
-                    className={ADD_BTN}
-                >
-                    +
-                </button>
+                <div className="flex items-center gap-1.5">
+                    <button
+                        onClick={start}
+                        className={ADD_BTN}
+                    >
+                        +
+                    </button>
+                    <span className="text-[12px] text-text-dim font-medium">{unit}</span>
+                </div>
             )}
         </Row>
     )
@@ -608,12 +611,15 @@ function TareRow({ tareWeight, unit, canEdit, onSave }: { tareWeight?: number | 
                     − {tareGrams} <span className="text-text-dim font-medium">g</span>
                 </button>
             ) : (
-                <button
-                    onClick={start}
-                    className={ADD_BTN}
-                >
-                    +
-                </button>
+                <div className="flex items-center gap-1.5">
+                    <button
+                        onClick={start}
+                        className={ADD_BTN}
+                    >
+                        +
+                    </button>
+                    <span className="text-[12px] text-text-dim font-medium">g</span>
+                </div>
             )}
         </Row>
     )
