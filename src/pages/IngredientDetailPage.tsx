@@ -582,7 +582,7 @@ export default function IngredientDetailPage() {
                                     onClick={() => setRestockOpen(true)}
                                     className="flex-1 text-[12px] font-black uppercase text-bg bg-primary rounded-[12px] px-3 py-2.5 hover:brightness-110 active:scale-[0.99] transition-all"
                                 >
-                                    Nhập kho
+                                    Nhập kho mới
                                 </button>
                             </div>
                         )}
