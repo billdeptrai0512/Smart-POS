@@ -402,12 +402,12 @@ export default function RestockModal({
                             owing > 0 ? (
                                 <div className="flex items-center justify-between gap-3">
                                     <span className="text-[12px] font-bold text-text-secondary uppercase tracking-wide">Còn nợ</span>
-                                    <span className="text-[14px] font-black text-warning tabular-nums">{formatVND(owing)}</span>
+                                    <div className={`bg-surface-light border border-border/60 rounded-[12px] px-2.5 py-1.5 text-right text-[13px] font-black text-warning tabular-nums ${boxWidth}`}>{formatVND(owing)}</div>
                                 </div>
                             ) : (
                                 <div className="flex items-center justify-between gap-3">
                                     <span className="text-[12px] font-bold text-text-secondary uppercase tracking-wide">Trạng thái</span>
-                                    <span className="text-[14px] font-black text-success tabular-nums">Đã trả đủ ✓</span>
+                                    <div className={`bg-surface-light border border-border/60 rounded-[12px] px-2.5 py-1.5 text-right text-[13px] font-black text-success tabular-nums ${boxWidth}`}>Đã trả đủ ✓</div>
                                 </div>
                             )
                         )}
