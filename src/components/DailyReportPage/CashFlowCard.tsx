@@ -356,7 +356,7 @@ export default function CashFlowCard({
                         <PanelRow label="Chi phí" value={formatVND(inShiftOpsCash)} valueClassName="text-warning" />
                         {/* NVL/đi chợ trả tiền mặt TRƯỚC chốt cũng là tiền rút từ két trong ca →
                             cộng vào Thực thu. Hiện riêng để tổng nhìn ra được phần cộng lại. */}
-                        <PanelRow label="Bổ sung nguyên liệu" value={formatVND(inShiftRefillCash)} valueClassName="text-warning" />
+                        <PanelRow label="Nhập kho mới" value={formatVND(inShiftRefillCash)} valueClassName="text-warning" />
                     </div>
                 </div>
             </ReportPanel>
