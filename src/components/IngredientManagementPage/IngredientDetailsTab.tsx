@@ -211,14 +211,12 @@ export function IngredientCounterPanel({
     return (
         <>
             <Panel>
-                {counterCountedOn && (
-                    <QtyRow
-                        label="Tồn quầy cuối kỳ" value={counterCountedValue} unit={unit}
-                        hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
-                        canEdit={false} editable={false}
-                        note={countedLabelVN(counterCountedOn, counterCountedAt, true)}
-                    />
-                )}
+                <QtyRow
+                    label="Tồn quầy cuối kỳ" value={counterCountedValue} unit={unit}
+                    hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
+                    canEdit={false} editable={false}
+                    note={counterCountedOn ? countedLabelVN(counterCountedOn, counterCountedAt, true) : 'Chưa kiểm kê'}
+                />
                 <QtyRow
                     label="Tồn quầy hiện có"
                     value={counterStock} unit={unit}
