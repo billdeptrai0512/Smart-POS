@@ -7,7 +7,7 @@ import ShareReportModal from './ShareReportModal'
 import { ReportPanel, PanelRow } from './ReportPanel'
 import { ingredientLabel, INGREDIENT_CATEGORIES, normalizeIngredientCategory } from '../../utils/ingredients'
 import { capitalizeWords } from '../../utils/text'
-import { groupMeta } from '../../constants/expenseGroups'
+import { EXPENSE_GROUPS, groupMeta } from '../../constants/expenseGroups'
 import { useClickOutside } from '../../hooks/useClickOutside'
 import { keepInViewport } from '../../utils/keepInViewport'
 import { computeCashFlowTotals } from '../../utils/reportStats'
@@ -129,7 +129,7 @@ export default function CashFlowCard({
     // phần đắt nhất). Scope tháng ~200 chi phí + ~150 payment.
     const {
         totalExpenses, shiftExpenses, afterShiftOps,
-        operating, overhead, nonOp, inventoryBlocks, inventoryTotal,
+        operating, overhead, nonOp, inventoryBlocks, inventoryTotal, inShiftByGroup,
     } = useMemo(() => {
         // Payments của ngày (đã filter theo paid_at bởi report RPC). Tách nhóm để HIỂN THỊ:
         //   nvlPayments      = đi chợ NVL (loại free_form)
@@ -209,6 +209,12 @@ export default function CashFlowCard({
             const groups = buildLabelGroups(tagged[key])
             return { groups, total: groups.reduce((s, g) => s + g.total, 0) }
         }
+        // "Phát sinh trong ca" tách theo phân loại chi phí; Vận hành luôn hiện, nhóm khác chỉ khi có chi.
+        const inShiftByGroup = EXPENSE_GROUPS.map(g => ({
+            label: g.key === 'inventory' ? g.label : `Chi phí ${g.label.toLowerCase()}`,
+            key: g.key,
+            total: tagged[g.key].reduce((s, { e, phase }) => s + (phase === 'inShift' && !e.metadata?.adjustment ? Number(e.amount) || 0 : 0), 0),
+        })).filter(g => g.key === 'operating' || g.total !== 0)
         const operating = sectionOf('operating')
         const overhead = sectionOf('overhead')
         const nonOp = sectionOf('non_operating')
@@ -266,7 +272,7 @@ export default function CashFlowCard({
 
         return {
             totalExpenses, shiftExpenses, afterShiftOps,
-            operating, overhead, nonOp, inventoryBlocks, inventoryTotal,
+            operating, overhead, nonOp, inventoryBlocks, inventoryTotal, inShiftByGroup,
         }
     }, [payments, expenses, expenseCategories, ingredientConfigs, ingredientGroups, dailyExpense, refillFreeForm])
 
@@ -276,7 +282,7 @@ export default function CashFlowCard({
     //    trừ Thực nhận, không cộng Thực thu.
     const {
         actualTotal, takeHomeCash, takeHomeTransfer, takeHome,
-        inShiftRefillCash, inShiftOpsCash,
+        inShiftRefillCash,
     } = computeCashFlowTotals({ liveCash, liveTransfer, payments, shiftExpenses, afterShiftExpenses: afterShiftOps })
 
     const money = (v: number) => (cashNotEntered ? '—' : formatVND(v))
@@ -289,7 +295,7 @@ export default function CashFlowCard({
             <PrintRule />
             <PrintRow label="Tiền mặt">{formatVND(liveCash)}</PrintRow>
             <PrintRow label="Chuyển khoản">{formatVND(liveTransfer)}</PrintRow>
-            <PrintRow label="Chi phí trong ca">{formatVND(inShiftOpsCash)}</PrintRow>
+            {inShiftByGroup.map(g => <PrintRow key={g.key} label={g.label}>{formatVND(g.total)}</PrintRow>)}
             {inShiftRefillCash > 0 && <PrintRow label="Mua NVL trong ca">{formatVND(inShiftRefillCash)}</PrintRow>}
             <PrintRow label="TỔNG THỰC THU" strong>{formatVND(actualTotal)}</PrintRow>
             <PrintRule />
@@ -353,7 +359,7 @@ export default function CashFlowCard({
                     )}
                     <div className="flex flex-col gap-1.5 rounded-[12px] bg-surface-light/60 border border-border/40 px-2.5 py-2">
                         <span className="text-[10.5px] font-black uppercase tracking-wide text-text-dim">Phát sinh trong ca</span>
-                        <PanelRow label="Chi phí" value={formatVND(inShiftOpsCash)} valueClassName="text-warning" />
+                        {inShiftByGroup.map(g => <PanelRow key={g.key} label={g.label} value={formatVND(g.total)} valueClassName="text-warning" />)}
                         {/* NVL/đi chợ trả tiền mặt TRƯỚC chốt cũng là tiền rút từ két trong ca →
                             cộng vào Thực thu. Hiện riêng để tổng nhìn ra được phần cộng lại. */}
                         <PanelRow label="Nhập kho mới" value={formatVND(inShiftRefillCash)} valueClassName="text-warning" />
@@ -431,7 +437,7 @@ export default function CashFlowCard({
                         revenue: printInfo?.revenue || 0, cups: printInfo?.cups || 0,
                         cash: liveCash, transfer: liveTransfer, totalExpenses,
                         takeHome: cashNotEntered ? null : takeHome,
-                        inShiftOpsCash, inShiftRefillCash,
+                        inShiftByGroup, inShiftRefillCash,
                         actualTotal: cashNotEntered ? null : actualTotal,
                         takeHomeCash: cashNotEntered ? null : takeHomeCash,
                         takeHomeTransfer: cashNotEntered ? null : takeHomeTransfer,

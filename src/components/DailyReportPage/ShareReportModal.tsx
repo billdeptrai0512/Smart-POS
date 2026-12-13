@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Dialog } from '../common/ModalShell'
 import { formatVND } from '../../utils'
@@ -15,7 +15,7 @@ interface ShareReportData {
     totalExpenses: number
     takeHome: number | null // null = chưa nhập thực thu → "—"
     // Thực thu như panel Thực thu: TM + CK + chi tiền mặt trong ca (dựng lại doanh thu tiền mặt) = Tổng thực thu.
-    inShiftOpsCash: number
+    inShiftByGroup: { key: string; label: string; total: number }[]
     inShiftRefillCash: number
     actualTotal: number | null
     takeHomeCash: number | null // tách Thực nhận như panel Thực nhận; null cùng lúc với takeHome
@@ -76,7 +76,7 @@ function ReportImage({ data, createdAt }: { data: ShareReportData; createdAt: st
                 {section('Thực thu', <>
                     {row('Tiền mặt', formatVND(data.cash))}
                     {row('Chuyển khoản', formatVND(data.transfer))}
-                    {data.inShiftOpsCash > 0 && row('Chi phí trong ca', formatVND(data.inShiftOpsCash))}
+                    {data.inShiftByGroup.filter(g => g.total > 0).map(g => <Fragment key={g.key}>{row(g.label, formatVND(g.total))}</Fragment>)}
                     {data.inShiftRefillCash > 0 && row('Mua NVL trong ca', formatVND(data.inShiftRefillCash))}
                     <div style={{ borderTop: `1px solid ${LINE}`, margin: '4px 0' }} />
                     {row('Tổng thực thu', vnd(data.actualTotal), true)}
