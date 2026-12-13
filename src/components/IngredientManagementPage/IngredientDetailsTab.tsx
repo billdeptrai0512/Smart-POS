@@ -215,7 +215,7 @@ export function IngredientCounterPanel({
                     label="Tồn quầy cuối kỳ" value={counterCountedValue} unit={unit}
                     hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                     canEdit={false} editable={false}
-                    note={counterCountedOn ? countedLabelVN(counterCountedOn, counterCountedAt, true) : 'Chưa kiểm kê'}
+                    note={counterCountedOn ? countedLabelVN(counterCountedOn, counterCountedAt, true) : counterCountedOn === null ? 'Chưa kiểm kê' : null}
                 />
                 <QtyRow
                     label="Tồn quầy hiện có"
@@ -616,6 +616,8 @@ function TareRow({ tareWeight, unit, canEdit, onSave }: { tareWeight?: number | 
                 >
                     − {tareGrams} <span className="text-text-dim font-medium">g</span>
                 </button>
+            ) : !canEdit ? (
+                <span className="text-[13px] font-bold text-text-dim">—</span>
             ) : (
                 <div className="flex items-center gap-1.5">
                     <button

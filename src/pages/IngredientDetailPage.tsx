@@ -97,7 +97,7 @@ export default function IngredientDetailPage() {
     const [viewMode, setViewMode] = useState(() => new URLSearchParams(location.search).get('tab') === 'history' ? 'history' : 'details')
     const [history, setHistory] = useState<Row[]>([])
     const [loading, setLoading] = useState(true)
-    const [stockData, setStockData] = useState<Row | null>(null)
+    const [stockData, setStockData] = useState<Row | null>()   // undefined = đang tải
     const [dailyContext, setDailyContext] = useState<Row | null>(null)
     const { saving, withSaving, setSaving } = useSavingAction(showError)
     const [packModalOpen, setPackModalOpen] = useState(false)
@@ -568,9 +568,9 @@ export default function IngredientDetailPage() {
                             minCounterStock={minCounterStock}
                             onSaveMinCounter={saveMinCounter}
                             counterStock={stockData?.counter_stock ?? null}
-                            counterCountedOn={counted?.counter_counted_on ?? null}
+                            counterCountedOn={stockData === undefined ? undefined : counted?.counter_counted_on ?? null}
                             counterCountedAt={counted?.counter_counted_at ?? null}
-                            counterCountedValue={counted?.counter_counted_value ?? null}
+                            counterCountedValue={counted?.counter_counted_value ?? (counted?.counter_counted_on ? counted.counter_stock : null)}
                             currentStock={currentStock}
                             canEdit={canEdit}
                             onSaveCounter={saveCounter}
