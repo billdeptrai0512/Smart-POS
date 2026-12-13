@@ -211,12 +211,19 @@ export function IngredientCounterPanel({
     return (
         <>
             <Panel>
+                {counterCountedOn && (
+                    <QtyRow
+                        label="Tồn quầy cuối kỳ" value={counterCountedValue} unit={unit}
+                        hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
+                        canEdit={false} editable={false}
+                        note={countedLabelVN(counterCountedOn, counterCountedAt, true)}
+                    />
+                )}
                 <QtyRow
                     label="Tồn quầy hiện có"
                     value={counterStock} unit={unit}
                     hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                     canEdit={canEdit} editable onSave={onSaveCounter}
-                    note={counterCountedOn ? `Kiểm kê lần cuối: ${counterCountedValue != null ? `${r1(counterCountedValue)} ${unit} · ` : ''}${countedLabelVN(counterCountedOn, counterCountedAt, true)}` : null}
                 />
                 {showTare && (
                     <TareRow tareWeight={tareWeight} unit={unit} canEdit={canEdit} onSave={onSaveTareWeight} />
