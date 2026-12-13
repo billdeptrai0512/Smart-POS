@@ -2,7 +2,7 @@ import { memo, useState, type ReactNode } from 'react'
 import type { Discount, Row, UUID } from '../../types/domain'
 import type { HistoryOrder, HistoryOrderItem } from '../../hooks/useFormatHistoryOrders'
 import { useNavigate } from 'react-router-dom'
-import { Percent, Trash2, Printer, Loader } from 'lucide-react'
+import { Percent, Trash2, Printer, Loader, Pencil, ArrowLeft } from 'lucide-react'
 import { formatVND, computeDiscount, discountToPercent, NO_DISCOUNT } from '../../utils'
 import { dateShortVN, timeStringVN } from '../../utils/dateVN'
 import { priceLineFor } from '../../utils/billLines'
@@ -17,7 +17,9 @@ import { useAddress } from '../../contexts/AddressContext'
 import DiscountEditor from '../POSPage/DiscountEditor'
 import PrintBill from '../common/PrintBill'
 import Toast from '../POSPage/Toast'
-import { ROUND_ICON_BTN } from '../common/ModalShell'
+import { CardMenu, MenuRow } from '../common/CardMenu'
+import { tapProps } from '../../utils/tapProps'
+import { useCart } from '../../contexts/CartContext'
 
 
 // Pill nhỏ dùng cho giờ/mã đơn/tên bàn/tên nhân viên trên thẻ đơn — cùng khuôn
@@ -132,6 +134,9 @@ const OrderCard = memo(function OrderCard({ order, isDeleting, setDeletingId, on
     const { products, productExtras, productDiscounts, toppings } = useProducts()
     const { selectedAddress } = useAddress()
     const { toast, showError } = useToast()
+    const { editOrderInCart } = useCart()
+    const [open, setOpen] = useState(false) // popup thao tác của đơn
+    const [discounting, setDiscounting] = useState(false) // bấm "Giảm giá" → hiện nút % từng món trên thẻ nổi
     // Cùng pattern CartListModal (giỏ hàng chưa gửi), áp cho đơn ĐÃ CHỐT.
     const { editingId: editingItemId, preview, setPreview, toggleEditing } = useDiscountEditing()
     const date = new Date(order.createdAt)
@@ -139,8 +144,12 @@ const OrderCard = memo(function OrderCard({ order, isDeleting, setDeletingId, on
 
     const discountAmount = order.discountAmount || 0
     const subtotal = order.total + discountAmount // pre-discount price (cho tổng gạch ngang + bill in)
-    // Online, non-deleted orders are the only ones we can edit/discount against the DB.
-    const editable = !order.deletedAt && !order.isOffline
+    // Giảm giá CẢ ĐƠN chưa gán vào dòng nào (đơn cũ trước khi có giảm theo dòng). Không hiện riêng thì
+    // thẻ ghi tổng 0đ mà dòng món vẫn ghi giá đủ — trông như sai tiền.
+    const orderLevelDiscount = Math.max(0, discountAmount - (order.items || []).reduce((s, it) => s + (it.discountAmount || 0), 0))
+    // Online, non-deleted orders are the only ones we can edit/discount against the DB. Hàng lạc quan
+    // (vừa tạo/sửa, chưa có id order_items thật) cũng chưa — xem syncOrderRow ở POSContext.
+    const editable = !order.deletedAt && !order.isOffline && !order.isOptimistic
 
     const { billRef, printArmed, arm } = usePrintArmed(
         selectedAddress?.counter_printer_ip,
@@ -170,7 +179,7 @@ const OrderCard = memo(function OrderCard({ order, isDeleting, setDeletingId, on
         // — sửa/bỏ ở ô này là ghi đè luôn phần đó (món về giá gốc trong khi khách đã trả giá chương
         // trình), nên nói thẳng cho người bấm biết.
         const listPrice = products.find(p => p.id === item.productId)?.price || 0
-        const programAmount = Math.max(0, listPrice - (resolveDiscountedPrice(listPrice, productDiscounts[item.productId], order.tableName || null) ?? listPrice)) * item.quantity
+        const programAmount = Math.max(0, listPrice - (resolveDiscountedPrice(listPrice, productDiscounts[item.productId], order.tableName || null, order.createdAt) ?? listPrice)) * item.quantity
         const discountNote = committedAmount > 0 && programAmount > 0
             ? `Đang gồm ${formatVND(programAmount)} giảm giá chương trình — sửa ở đây là ghi đè phần đó.`
             : null
@@ -186,9 +195,25 @@ const OrderCard = memo(function OrderCard({ order, isDeleting, setDeletingId, on
         if (isDeleting) return
         const text = order.items?.map(i => i.text).join(', ') || ''
         if (await confirm({ title: `Xóa đơn ${text} (${formatVND(order.total)})?`, detail: 'Hành động này không thể hoàn tác!', danger: true, confirmLabel: 'Xóa' })) {
+            closePopup()
             setDeletingId(order.id)
             onDeleteOrder(order.id).finally(() => setDeletingId(null))
         }
+    }
+
+    // Sửa tại chỗ: nạp món vào giỏ POS ở chế độ sửa, bấm Lưu sửa là ghi đè đúng đơn này (giữ số,
+    // giờ, bàn). Không in phiếu bếp — đơn đã lên Nhật ký thường là món đã làm. Luôn sang /pos: lỗi
+    // (giỏ đang có món, mất mạng) hiện ở toast bên đó, cạnh cái giỏ cần dọn.
+    function handleEdit() {
+        editOrderInCart({
+            id: order.id, orderNo: order.orderNo ?? null, tableName: order.tableName, createdAt: order.createdAt,
+            total: order.total, discountAmount: order.discountAmount || 0,
+            items: order.items.map(it => ({
+                productId: it.productId, qty: it.quantity, extraIds: it.extraIds, toppingIds: it.toppingIds || [],
+                note: it.note, discountAmount: it.discountAmount || 0,
+            })),
+        }, false)
+        navigate('/pos')
     }
 
     // Giảm giá riêng dòng `item` — ghi lại dòng đó VÀ tổng đơn (cộng dồn tất cả dòng)
@@ -197,15 +222,70 @@ const OrderCard = memo(function OrderCard({ order, isDeleting, setDeletingId, on
         const itemDiscount = computeDiscount(lineSubtotal(item), d).discountAmount
         const nextItems = (order.items || []).map(it => it.id === item.id ? { ...it, discountAmount: itemDiscount } : it)
         const grossTotal = nextItems.reduce((sum, it) => sum + lineSubtotal(it), 0)
-        const nextDiscountTotal = nextItems.reduce((sum, it) => sum + (it.discountAmount || 0), 0)
+        // + orderLevelDiscount: giảm một dòng không được xoá mất phần giảm giá cả đơn đang có.
+        // Kẹp ở tiền hàng: giảm thêm dòng trên đơn đã giảm cả đơn không được ra tổng âm.
+        const nextDiscountTotal = Math.min(grossTotal, nextItems.reduce((sum, it) => sum + (it.discountAmount || 0), 0) + orderLevelDiscount)
         onUpdateDiscount(order.id, grossTotal - nextDiscountTotal, nextDiscountTotal, [{ id: item.id!, discount_amount: itemDiscount }])
         toggleEditing(item.id!)
     }
 
-    return (
-        <div className={`bg-surface border rounded-[20px] p-4 shadow-sm flex flex-col gap-2 relative overflow-hidden transition-shadow duration-[1500ms] ${isNew ? 'border-primary shadow-[0_0_16px_rgba(255,107,53,0.45)]' : 'border-border/60'}`}>
-            <Toast toast={toast} />
-            {/* Đơn vừa nhận realtime từ máy khác — glow cam vài giây rồi tự tắt (justArrivedIds ở POSContext) để nhân viên quầy nhận ra ngay, không phải nhìn chằm chằm danh sách */}
+    // Danh sách món. Đang sửa giảm giá một dòng thì dòng đó hiện giá xem trước (preview).
+    const itemRows = () => (
+        <div className="pl-2 flex flex-col gap-1.5">
+            {order.items?.length > 0 ? order.items.map((item, idx) => {
+                const { itemName, itemExtras, itemSubtotal, liveDiscount, liveFinal } = deriveItem(item)
+                return (
+                    <div key={item.id ?? idx} className="flex flex-col gap-1.5 w-full">
+                        <div className="flex items-start gap-2 w-full">
+                            <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                                <span className={`text-[14px] leading-snug font-medium whitespace-pre-wrap text-text ${order.deletedAt ? 'line-through' : ''}`}>{item.quantity} {itemName}</span>
+                                {itemExtras.map(e => (
+                                    <span key={e.id} className={`pl-2.5 text-[12px] leading-snug text-text-secondary/70 ${order.deletedAt ? 'line-through' : ''}`}>• {e.name}</span>
+                                ))}
+                                {item.note && (
+                                    <span className={`pl-2.5 text-[12px] leading-snug italic text-text-secondary break-words ${order.deletedAt ? 'line-through' : ''}`}>Ghi chú: {item.note}</span>
+                                )}
+                            </div>
+                            <span className="shrink-0 flex items-center gap-1.5">
+                                {liveDiscount > 0 && (
+                                    <span className="text-[10px] font-bold text-text-secondary/60 line-through tabular-nums">{formatVND(itemSubtotal)}</span>
+                                )}
+                                <span className="text-[12px] font-bold tabular-nums text-text"> {formatVND(liveFinal)}</span>
+                            </span>
+                        </div>
+                    </div>
+                )
+            }) : (
+                <span className="text-text text-[14px] leading-snug font-medium whitespace-pre-wrap">Không có chi tiết</span>
+            )}
+            {orderLevelDiscount > 0 && (
+                <div className="flex items-center justify-between gap-2 text-[12px] font-bold">
+                    <span className="text-text-secondary">Giảm giá</span>
+                    <span className="tabular-nums text-warning">-{formatVND(orderLevelDiscount)}</span>
+                </div>
+            )}
+        </div>
+    )
+
+    const editedPill = order.editedAt && !order.deletedAt && (
+        <span className="shrink-0 bg-warning/10 border border-warning/40 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-warning">Đã sửa</span>
+    )
+
+    // Nội dung thẻ — dùng chung cho thẻ trong danh sách (chỉ đọc) và thẻ nổi lên trong popup
+    // (interactive: thêm nút % giảm giá từng dòng + các bản trước khi sửa).
+    const closePopup = () => { setOpen(false); setDiscounting(false); if (editingItemId) toggleEditing(editingItemId) }
+    // Giảm giá: khối lựa chọn dưới thẻ đổi thành ô giảm giá. 1 món → mở thẳng ô của món đó;
+    // nhiều món → danh sách món để chọn.
+    const editingItem = discounting ? order.items.find(it => it.id && it.id === editingItemId) : undefined
+    const editingRow = editingItem && { item: editingItem, ...deriveItem(editingItem) }
+    function startDiscount() {
+        setDiscounting(true)
+        const only = order.items.length === 1 ? order.items[0].id : null
+        if (only && editingItemId !== only) toggleEditing(only)
+    }
+
+    const cardContent = (interactive: boolean) => (
+        <>
             {order.deletedAt && (
                 <div className="absolute top-0 left-0 bg-danger/10 text-danger text-[10px] font-bold px-3 py-1.5 rounded-br-[14px] border-r border-b border-danger/10 flex items-center gap-1.5 uppercase tracking-wider z-10">
                     <span className="w-1.5 h-1.5 rounded-full bg-danger animate-pulse" />
@@ -224,13 +304,14 @@ const OrderCard = memo(function OrderCard({ order, isDeleting, setDeletingId, on
                 <div>
                     <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                            <span className={`${PILL} tabular-nums`}>{time}</span>
                             {order.tableName ? (
                                 // Bàn còn đang mở (openTables) thì bấm nhảy thẳng tới modal chi tiết của
                                 // bàn đó ở /pos — bàn đã tính tiền/đóng thì chỉ mở lưới chọn bàn (TableModal
                                 // tự bỏ qua "detail" không khớp openTables, không lỗi).
                                 <button
                                     type="button"
-                                    onClick={() => navigate('/pos', { state: { openTableDetail: order.tableName } })}
+                                    onClick={(e) => { e.stopPropagation(); navigate('/pos', { state: { openTableDetail: order.tableName } }) }}
                                     className={`${PILL} uppercase tracking-wide hover:text-primary hover:border-primary/40 transition-colors`}
                                 >
                                     {order.tableName}
@@ -238,7 +319,7 @@ const OrderCard = memo(function OrderCard({ order, isDeleting, setDeletingId, on
                             ) : (
                                 <span className={`${PILL} uppercase tracking-wide`}>Mang đi</span>
                             )}
-                            <span className={`${PILL} tabular-nums`}>{time}</span>
+                            {editedPill}
                         </div>
                         {!order.deletedAt && (
                             <span className="shrink-0 text-primary leading-none text-[14px] font-bold tabular-nums">
@@ -248,100 +329,101 @@ const OrderCard = memo(function OrderCard({ order, isDeleting, setDeletingId, on
                     </div>
                     <div className="border-t border-border/40 my-1.5" />
                 </div>
-                <div className="pl-2 flex flex-col gap-1.5">
-                    {order.items?.length > 0 ? order.items.map((item, idx) => {
-                            const { itemName, itemExtras, itemSubtotal, seedDiscount, editing, displayDiscount, liveDiscount, liveFinal, discountNote } = deriveItem(item)
+                {itemRows()}
 
-                            return (
-                                <div key={item.id ?? idx} className="flex flex-col gap-1.5 w-full">
-                                    <div className="flex items-start gap-2 w-full">
-                                        <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-                                            <span className={`text-[14px] leading-snug font-medium whitespace-pre-wrap text-text ${order.deletedAt ? 'line-through' : ''}`}>{item.quantity} {itemName}</span>
-                                            {itemExtras.map(e => (
-                                                <span key={e.id} className={`pl-2.5 text-[12px] leading-snug text-text-secondary/70 ${order.deletedAt ? 'line-through' : ''}`}>• {e.name}</span>
-                                            ))}
-                                            {item.note && (
-                                                <span className={`pl-2.5 text-[12px] leading-snug italic text-text-secondary break-words ${order.deletedAt ? 'line-through' : ''}`}>Ghi chú: {item.note}</span>
-                                            )}
-                                        </div>
-                                        <span className="shrink-0 flex items-center gap-1.5">
-                                            {liveDiscount > 0 && (
-                                                <span className="text-[10px] font-bold text-text-secondary/60 line-through tabular-nums">{formatVND(itemSubtotal)}</span>
-                                            )}
-                                            <span className="text-[12px] font-bold tabular-nums text-text"> {formatVND(liveFinal)}</span>
-                                        </span>
-                                        {editable && item.id && (
-                                            <button
-                                                onClick={() => toggleEditing(item.id!)}
-                                                aria-label={`Giảm giá ${item.text}`}
-                                                className={`shrink-0 h-[22px] min-w-[22px] px-2 rounded-full border flex items-center justify-center transition-colors ${liveDiscount > 0 ? 'bg-warning/10 border-warning/50 text-warning' : 'bg-surface-light border-border/60 text-text-secondary hover:text-text'}`}
-                                            >
-                                                {liveDiscount > 0
-                                                    ? <span className="text-[11px] font-black tabular-nums">-{displayDiscount.type === 'percent' ? `${displayDiscount.value}%` : formatVND(displayDiscount.value)}</span>
-                                                    : <Percent size={12} strokeWidth={2.5} />}
-                                            </button>
-                                        )}
-                                    </div>
-                                    {editing && (
-                                        <div className="pb-2 space-y-3">
-                                            <DiscountEditor
-                                                discount={seedDiscount}
-                                                note={discountNote}
-                                                onPreview={setPreview}
-                                                secondaryLabel="Hủy"
-                                                onSecondary={() => toggleEditing(item.id!)}
-                                                onApply={(d) => handleItemDiscount(item, d)}
-                                            />
-                                        </div>
-                                    )}
+                {/* Các bản TRƯỚC khi sửa — mới nhất lên trên, món + tổng cũ gạch ngang. */}
+                {interactive && order.editedAt && (
+                    <div className="rounded-[14px] bg-surface-light/60 border border-warning/25 p-3 flex flex-col gap-3">
+                        {[...(order.editHistory || [])].reverse().map(v => (
+                            <div key={v.replaced_at} className="flex flex-col gap-1">
+                                <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                                    <span className="min-w-0 truncate text-warning">
+                                        Sửa lúc {timeStringVN(new Date(v.replaced_at))} {dateShortVN(new Date(v.replaced_at))}{v.replaced_by ? ` · ${v.replaced_by}` : ''}
+                                    </span>
+                                    <span className="shrink-0 tabular-nums text-text-secondary/60 line-through">{formatVND(v.total)}</span>
                                 </div>
-                            )
-                        }) : (
-                            <span className="text-text text-[14px] leading-snug font-medium whitespace-pre-wrap">Không có chi tiết</span>
-                        )}
-                </div>
+                                {v.items.map((it, i) => (
+                                    <span key={i} className="pl-2 text-[12px] leading-snug text-text-secondary/60 line-through">
+                                        {it.quantity} {it.name}{it.options ? ` (${it.options.split(', ').join(' - ')})` : ''}{it.note ? ` — ${it.note}` : ''}
+                                    </span>
+                                ))}
+                            </div>
+                        ))}
+                    </div>
+                )}
 
-                <div className="border-t border-border/40 pt-2 flex justify-between items-center gap-3 leading-none">
-                    {/* Giờ đã lên đầu thẻ (header), mã đơn dồn xuống đây chung
-                        với người tạo — cả hai đều là thông tin tra cứu, không cần nổi bật riêng
-                        một hàng ở trên. Cùng kiểu pill (border+background) với giờ/tên bàn ở
-                        header để đồng bộ. */}
-                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                {(order.orderNo != null || order.staffName) && (
+                    <div className="border-t border-border/40 pt-2 flex items-center gap-1.5 min-w-0 leading-none">
                         {order.orderNo != null && (
                             <span className={`${PILL_LG} tabular-nums`}>#{order.orderNo}</span>
                         )}
                         {order.staffName && (
-                            <span className={`${PILL_LG} truncate`}>{order.staffName}</span>
+                            <span className={`${PILL_LG.replace('shrink-0', 'ml-auto min-w-0')} truncate`}>{order.staffName}</span>
                         )}
                     </div>
-                    <div className="shrink-0 flex items-center gap-2">
-                        {/* In bill: mọi đơn (mang đi lẫn đơn bàn) in được riêng lẻ từ Nhật ký — đơn bàn
-                            còn mở thì in gộp cả bàn qua TableDetailModal, đơn đã lên Nhật ký thì in
-                            đúng 1 lượt gọi món đó. Xoá: đơn offline chưa lên DB đi đường khác (hàng
-                            chờ), còn lại y hệt nhau — một nút, hai nguồn dữ liệu. */}
-                        {!order.deletedAt && (
-                            <>
-                                <button
-                                    onClick={arm}
-                                    disabled={printArmed}
-                                    aria-label="In bill"
-                                    className={`${ROUND_ICON_BTN} text-text-secondary hover:text-primary disabled:opacity-50`}
-                                >
-                                    {printArmed ? <Loader size={14} className="animate-spin" /> : <Printer size={14} strokeWidth={2.25} />}
-                                </button>
-                                <button
-                                    onClick={order.isOffline ? () => onDeleteOffline(order.createdAt_key!) : handleDelete}
-                                    disabled={!order.isOffline && isDeleting}
-                                    aria-label={order.isOffline ? 'Xóa đơn offline' : 'Xóa đơn'}
-                                    className={`${ROUND_ICON_BTN} ${order.isOffline ? 'text-warning/70' : 'text-text-secondary'} hover:text-danger disabled:opacity-50`}
-                                >
-                                    <Trash2 size={14} strokeWidth={2.25} />
-                                </button>
-                            </>
-                        )}
-                    </div>
-                </div>
+                )}
             </div>
+        </>
+    )
+
+    return (
+        <div
+            // Chạm thẻ = thẻ nổi lên giữa màn hình + khối lựa chọn (In / Sửa / Xóa hóa đơn) bên dưới,
+            // nằm NGOÀI thẻ. Đơn đã xoá thì không còn gì để làm.
+            {...tapProps(!order.deletedAt, () => setOpen(true))}
+            className={`relative bg-surface border rounded-[20px] p-4 flex flex-col gap-2 shadow-sm overflow-hidden transition-[box-shadow,border-color] duration-[1500ms] ${order.deletedAt ? '' : 'cursor-pointer hover:border-primary/30'} ${isNew ? 'border-primary shadow-[0_0_16px_rgba(255,107,53,0.45)]' : 'border-border/60'}`}
+        >
+            {!open && <Toast toast={toast} />}
+            {cardContent(false)}
+
+            {open && (
+                <CardMenu card={<><Toast toast={toast} />{cardContent(true)}</>} onClose={closePopup}>
+                    {!discounting ? (
+                        <>
+                        <MenuRow label="In hóa đơn" tone="text-primary" icon={printArmed ? <Loader size={16} className="animate-spin" /> : <Printer size={16} />} onClick={() => { if (!printArmed) arm() }} />
+                        {editable && <MenuRow label="Giảm giá" tone="text-success" icon={<Percent size={16} />} onClick={startDiscount} />}
+                        {editable && <MenuRow label="Sửa hóa đơn" tone="text-warning" icon={<Pencil size={16} />} onClick={handleEdit} />}
+                        <MenuRow
+                            label={order.isOffline ? 'Xóa đơn offline' : 'Xóa hóa đơn'}
+                            icon={<Trash2 size={16} />}
+                            tone="text-danger"
+                            danger
+                            onClick={order.isOffline ? () => { closePopup(); onDeleteOffline(order.createdAt_key!) } : handleDelete}
+                        />
+                        </>
+                    ) : editingRow ? (
+                        <div className="p-4 space-y-3">
+                            <p className="text-[13px] font-bold text-text">Giảm giá · {editingRow.item.quantity} {editingRow.itemName}</p>
+                            <DiscountEditor
+                                discount={editingRow.seedDiscount}
+                                note={editingRow.discountNote}
+                                onPreview={setPreview}
+                                secondaryLabel="Hủy"
+                                onSecondary={() => { toggleEditing(editingRow.item.id!); if (order.items.length === 1) setDiscounting(false) }}
+                                onApply={(d) => { handleItemDiscount(editingRow.item, d); setDiscounting(false) }}
+                            />
+                        </div>
+                    ) : (
+                        <>
+                            {order.items.filter(it => it.id).map(it => {
+                                const { itemName, displayDiscount, liveDiscount } = deriveItem(it)
+                                return (
+                                    <MenuRow
+                                        key={it.id}
+                                        label={`${it.quantity} ${itemName}`}
+                                        tone="text-warning"
+                                        icon={liveDiscount > 0
+                                            ? <span className="text-[12px] font-black tabular-nums">-{displayDiscount.type === 'percent' ? `${displayDiscount.value}%` : formatVND(displayDiscount.value)}</span>
+                                            : <Percent size={16} className="text-text-secondary" />}
+                                        onClick={() => toggleEditing(it.id!)}
+                                    />
+                                )
+                            })}
+                            <MenuRow label="Quay lại" tone="text-text-secondary" icon={<ArrowLeft size={16} />} onClick={() => setDiscounting(false)} />
+                        </>
+                    )}
+                </CardMenu>
+            )}
 
             {/* Chỉ mount khi đang in (printArmed) — nếu mount thường trực ở MỌI thẻ mang
                 đi thì nhiều thẻ cùng có id="print-bill" một lúc, CSS @media print (index.css)

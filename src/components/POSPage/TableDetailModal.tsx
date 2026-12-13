@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Trash2, Check, Printer, ArrowRightLeft, Loader } from 'lucide-react'
+import { ArrowLeft, Trash2, Check, Printer, ArrowRightLeft, Loader, Pencil } from 'lucide-react'
 import { useCart } from '../../contexts/CartContext'
 import { useHistory } from '../../contexts/HistoryContext'
 import { useProducts } from '../../contexts/ProductContext'
@@ -10,10 +10,12 @@ import { printBillJob } from '../../lib/escposBitmap'
 import { bumpOrderPrintCount } from '../../services/orderService'
 import { timeStringVN, openedLabelVN, dateShortVN, isSameDayVN } from '../../utils/dateVN'
 import { tablePriceLines } from '../../utils/billLines'
-import { Dialog, MODAL_PANEL, CHIP, CHIP_IDLE, CHIP_ICON, ROUND_ICON_BTN, TIME_PILL } from '../common/ModalShell'
+import { Dialog, MODAL_PANEL, CHIP, CHIP_IDLE, ROUND_ICON_BTN, TIME_PILL } from '../common/ModalShell'
+import { CardMenu, MenuRow } from '../common/CardMenu'
+import { tapProps } from '../../utils/tapProps'
 import PrintBill from '../common/PrintBill'
 import TableTargetPicker from './TableTargetPicker'
-import KitchenReprintButton from './KitchenReprintButton'
+import KitchenReprintRow from './KitchenReprintRow'
 import RoundLines from './RoundLines'
 import type { OpenTable, TableLine, TableRound } from '../../services/orderService'
 import type { UUID } from '../../types/domain'
@@ -33,7 +35,7 @@ interface Props { table: OpenTable; tableNames?: string[]; onClose: () => void; 
 
 export default function TableDetailModal({ table, tableNames = [], onClose, onPick }: Props) {
     const confirm = useConfirm()
-    const { handleCloseTable, reopenRoundIntoCart, toggleMark, orderCount, showError, reportError } = useCart()
+    const { handleCloseTable, editOrderInCart, toggleMark, orderCount, showError, reportError } = useCart()
     const { handleDeleteOrder } = useHistory()
     const { products, productExtras, toppings } = useProducts()
     const { selectedAddress } = useAddress()
@@ -51,6 +53,7 @@ export default function TableDetailModal({ table, tableNames = [], onClose, onPi
     // window.print() — thiếu cờ này thì bấm 2 lần liên tiếp trong lúc đang xử lý sẽ in/
     // tính tiền 2 lần, và người dùng không biết bấm có ăn hay chưa.
     const [billing, setBilling] = useState(false)
+    const [menuRoundId, setMenuRoundId] = useState<UUID | null>(null) // chạm thẻ đợt → CardMenu
 
     const linesLabel = (lines: TableLine[]) => lines.map(l => `${l.qty} ${l.name}`).join(', ')
 
@@ -79,10 +82,10 @@ export default function TableDetailModal({ table, tableNames = [], onClose, onPi
         [table.rounds, products, productExtras, toppings]
     )
 
-    async function handleEditRound(round: TableRound) {
-        // Cả chuỗi xoá-nạp-giỏ nằm trong POSContext (reopenRoundIntoCart) — ở đây chỉ
-        // còn việc đóng modal và chọn bàn khi nó báo xong.
-        if (await reopenRoundIntoCart(round)) onPick()
+    // Sửa tại chỗ (editOrderInCart): đợt giữ nguyên trong bàn, Lưu sửa ghi đè món. Đợt chưa ra
+    // món thì in lại phiếu bếp "SỬA #số".
+    function handleEditRound(round: TableRound) {
+        if (editOrderInCart({ ...round, tableName: table.name }, !round.servedAt)) onPick()
     }
 
     async function handleDeleteRound(round: TableRound) {
@@ -188,6 +191,36 @@ export default function TableDetailModal({ table, tableNames = [], onClose, onPi
     // dưới) — "Gộp bàn" ở header chỉ chuyển những đợt đã có id.
     const movableRoundIds = table.rounds.filter(r => r.id).map(r => r.id)
 
+    // Nội dung thẻ đợt — dùng chung cho thẻ trong danh sách và thẻ nổi lên trong CardMenu.
+    const roundCard = (round: TableRound) => (
+        <>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pb-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {!isSameDayVN(new Date(round.createdAt), new Date()) && <span className={TIME_PILL}>{dateShortVN(new Date(round.createdAt))}</span>}
+                    <span className={TIME_PILL}>{timeStringVN(new Date(round.createdAt))}</span>
+                </div>
+                <span className="ml-auto whitespace-nowrap text-[13px] font-black tabular-nums text-text">{formatVND(round.total)}</span>
+            </div>
+            <RoundLines lines={round.lines} />
+            {round.id && (
+                <div className="flex flex-wrap justify-end items-center gap-2 border-t border-border/40 pt-2">
+                    {([['servedAt', 'ra món'], ['paidAt', 'tính tiền']] as const).map(([key, label]) => (
+                        <button
+                            key={key}
+                            onClick={(e) => { e.stopPropagation(); toggleMark(round, key) }}
+                            className={`flex items-center gap-1.5 px-2.5 ${round[key]
+                                ? `${CHIP} bg-success/10 border-success/40 text-success`
+                                : `${CHIP_IDLE} hover:text-text hover:border-primary/40`}`}
+                        >
+                            {round[key] && <Check size={12} strokeWidth={3} />}
+                            {round[key] ? `Đã ${label}` : `Chưa ${label}`}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </>
+    )
+
     if (moving) {
         return (
             <TableTargetPicker
@@ -234,63 +267,26 @@ export default function TableDetailModal({ table, tableNames = [], onClose, onPi
 
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-2">
                 {table.rounds.map((round, i) => (
-                    <div key={round.id || i} className="rounded-[16px] border border-border/40 bg-surface-light/40 px-4 py-3">
-                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pb-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                {!isSameDayVN(new Date(round.createdAt), new Date()) && <span className={TIME_PILL}>{dateShortVN(new Date(round.createdAt))}</span>}
-                                <span className={TIME_PILL}>{timeStringVN(new Date(round.createdAt))}</span>
-                                {round.id && (
-                                    <button
-                                        onClick={() => handleEditRound(round)}
-                                        className={`${CHIP_IDLE} px-2.5 hover:text-text hover:border-primary/40`}
-                                    >
-                                        Sửa
-                                    </button>
-                                )}
-                            </div>
-                            <span className="ml-auto whitespace-nowrap text-[13px] font-black tabular-nums text-text">{formatVND(round.total)}</span>
-                        </div>
-                        <RoundLines lines={round.lines} />
-                        {/* Đợt offline chưa có id trong DB → chưa sửa/xoá/đánh dấu được,
-                            ẩn cả hàng nút thay vì để nút bấm vào không có gì xảy ra. */}
-                        {round.id && (
-                            <div className="flex flex-wrap items-center gap-2 border-t border-border/40 pt-2">
-                                <KitchenReprintButton round={round} tableName={table.name} />
-                                {/* Tách đợt này sang bàn khác — cùng màn chọn bàn đích với nút
-                                    "Gộp bàn" ở header, chỉ khác orderIds chỉ có mỗi đợt này. */}
-                                <button
-                                    onClick={() => startMove([round.id], `đợt ${openedLabelVN(round.createdAt)}`)}
-                                    aria-label={`Chuyển đợt ${openedLabelVN(round.createdAt)} sang bàn khác`}
-                                    className={`${CHIP_ICON} hover:text-text hover:border-primary/40`}
-                                >
-                                    <ArrowRightLeft size={12} strokeWidth={2.25} />
-                                </button>
-                                <button
-                                    onClick={() => handleDeleteRound(round)}
-                                    aria-label={`Xóa đợt ${openedLabelVN(round.createdAt)}`}
-                                    className={`${CHIP_ICON} hover:text-danger`}
-                                >
-                                    <Trash2 size={14} strokeWidth={2.25} />
-                                </button>
-                                {/* ml-auto trên cả cụm: hẹp quá thì cụm xuống dòng mà vẫn dạt phải. */}
-                                <div className="ml-auto flex flex-wrap justify-end items-center gap-2">
-                                    {([['servedAt', 'ra món'], ['paidAt', 'tính tiền']] as const).map(([key, label]) => (
-                                        <button
-                                            key={key}
-                                            onClick={() => toggleMark(round, key)}
-                                            className={`flex items-center gap-1.5 px-2.5 ${round[key]
-                                                ? `${CHIP} bg-success/10 border-success/40 text-success`
-                                                : `${CHIP_IDLE} hover:text-text hover:border-primary/40`}`}
-                                        >
-                                            {round[key] && <Check size={12} strokeWidth={3} />}
-                                            {round[key] ? `Đã ${label}` : `Chưa ${label}`}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
+                    // Đợt offline chưa có id trong DB → chưa sửa/xoá/đánh dấu được: thẻ không chạm được, ẩn hàng trạng thái.
+                    <div key={round.id || i} {...tapProps(!!round.id, () => setMenuRoundId(round.id))} className={`rounded-[16px] border border-border/40 bg-surface-light/40 px-4 py-3 ${round.id ? 'cursor-pointer hover:border-primary/30' : ''}`}>
+                        {roundCard(round)}
                     </div>
                 ))}
+                {menuRoundId && (() => {
+                    // Lấy bản mới nhất theo id (poll/toggle có thể đổi đợt khi menu đang mở); đợt biến mất → không hiện.
+                    const round = table.rounds.find(r => r.id === menuRoundId)
+                    if (!round) return null
+                    const close = () => setMenuRoundId(null)
+                    return (
+                        <CardMenu card={roundCard(round)} onClose={close}>
+                            <KitchenReprintRow round={round} tableName={table.name} />
+                            {/* Tách đợt này sang bàn khác — cùng màn chọn bàn đích với nút "Gộp bàn" ở header. */}
+                            <MenuRow label="Chuyển bàn" tone="text-info" icon={<ArrowRightLeft size={16} />} onClick={() => { close(); startMove([round.id], `đợt ${openedLabelVN(round.createdAt)}`) }} />
+                            <MenuRow label="Sửa đợt" tone="text-warning" icon={<Pencil size={16} />} onClick={() => { close(); handleEditRound(round) }} />
+                            <MenuRow label="Xóa đợt" tone="text-danger" danger icon={<Trash2 size={16} />} onClick={() => { close(); handleDeleteRound(round) }} />
+                        </CardMenu>
+                    )
+                })()}
             </div>
 
             <div className="shrink-0 flex gap-2 px-5 py-4 border-t border-border/40">

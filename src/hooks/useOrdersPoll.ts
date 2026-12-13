@@ -80,6 +80,7 @@ const MAX_HYDRATE = 25
 export function diffOrderHeads(localOrders: Row[], heads: Row[], knownIds: Set<UUID> | null = null) {
     const byId = new Map<UUID, Row>(localOrders.map(o => [o.id, o]))
     const newIds: UUID[] = []
+    const editedIds: UUID[] = []
     const patched: Row[] = []
     let moneyChanged = false
     let tableChanged = false
@@ -97,7 +98,10 @@ export function diffOrderHeads(localOrders: Row[], heads: Row[], knownIds: Set<U
             continue
         }
         const deleted = !local.deleted_at !== !head.deleted_at
-        const money = local.total !== head.total
+        // Sửa tại chỗ (edit_order) đổi cả MÓN — đầu đơn không chở món, nên nạp lại cả đơn.
+        const edited = (local.edited_at || null) !== (head.edited_at || null)
+        if (edited) editedIds.push(head.id)
+        const money = local.total !== head.total || edited
             || (local.discount_amount || 0) !== (head.discount_amount || 0)
             || deleted
         // paid_at / print_count: nhãn "Đã thu" / "Đã in bill" trên thẻ bàn (20260919).
@@ -109,17 +113,17 @@ export function diffOrderHeads(localOrders: Row[], heads: Row[], knownIds: Set<U
         // Xoá mềm một đơn của bàn đang mở cũng đổi tổng bàn, nên cờ bàn ăn theo cả `money`
         // khi đơn đó có bàn. Đơn mang đi chưa ra món bị xoá thì rơi khỏi thẻ Mang đi —
         // chỉ sửa chiết khấu đơn mang đi mới là không đụng lưới.
-        if (table || (money && head.table_name) || (deleted && !head.served_at)) tableChanged = true
+        if (table || (money && head.table_name) || ((deleted || edited) && !head.served_at)) tableChanged = true
         // Vá cả loại chỉ-đổi-cờ-bàn: không ghi lại vào bản local thì nhịp sau vẫn thấy lệch
         // và gọi refreshTables mãi mãi.
         if (money || table) patched.push(head)
     }
-    return { newIds, patched, moneyChanged, tableChanged }
+    return { newIds, editedIds, patched, moneyChanged, tableChanged }
 }
 
 // localOrdersRef: bản đọc-đồng-bộ của todayOrders (POSContext.todayOrdersRef). Phải là ref —
 // vòng poll sống trong effect, đọc state trực tiếp là đọc mãi bản của lần mount đầu.
-interface OrdersPollChange { newOrders: Row[]; patched: Row[]; moneyChanged: boolean; tableChanged: boolean }
+interface OrdersPollChange { newOrders: Row[]; editedOrders: Row[]; patched: Row[]; moneyChanged: boolean; tableChanged: boolean }
 
 export function useOrdersPoll({ addressId, localOrdersRef, onChange, onResume }: {
     addressId: UUID | null; localOrdersRef: { current: Row[] }
@@ -199,7 +203,7 @@ export function useOrdersPoll({ addressId, localOrdersRef, onChange, onResume }:
                 if (!heads) { revRef.current = rev; return }
 
                 const nextKnown = new Set<UUID>(heads.map((h: Row) => h.id))
-                const { newIds, patched, moneyChanged, tableChanged } = diffOrderHeads(localOrdersRef.current, heads, knownIdsRef.current)
+                const { newIds, editedIds, patched, moneyChanged, tableChanged } = diffOrderHeads(localOrdersRef.current, heads, knownIdsRef.current)
 
                 // HAI mốc (rev của server + knownIds của máy) phải chốt CÙNG LÚC, và chỉ khi
                 // đã áp xong. Chốt knownIds sớm là vô hiệu hoá luôn chốt rev: nhịp sau server
@@ -215,10 +219,13 @@ export function useOrdersPoll({ addressId, localOrdersRef, onChange, onResume }:
                     if (!stopped) onResumeRef.current?.()
                     return
                 }
-                const newOrders = newIds.length ? await fetchOrdersByIds(newIds) : []
+                const fetched = newIds.length || editedIds.length ? await fetchOrdersByIds([...newIds, ...editedIds]) : []
+                const edited = new Set(editedIds)
+                const newOrders = fetched.filter(o => !edited.has(o.id))
+                const editedOrders = fetched.filter(o => edited.has(o.id))
                 // Đổi màn trong lúc chờ mạng → đừng setState vào một provider đã tháo.
                 if (stopped) return
-                onChangeRef.current({ newOrders, patched, moneyChanged, tableChanged })
+                onChangeRef.current({ newOrders, editedOrders, patched, moneyChanged, tableChanged })
                 knownIdsRef.current = nextKnown
                 revRef.current = rev
             } catch (err) {

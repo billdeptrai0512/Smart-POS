@@ -2,7 +2,7 @@
 // cart-related values change (cart, active item, sticky extras, totals,
 // submission status, last order, online indicator).
 import { createContext, useContext, type Dispatch, type SetStateAction } from 'react'
-import type { CartExtra, CartItem, CartTopping, Discount, Row, UUID } from '../types/domain'
+import type { CartExtra, CartItem, CartTopping, Discount, EditingOrder, Row, UUID } from '../types/domain'
 import type { OpenTable, TableRound } from '../services/orderService'
 import type { LastOrder } from '../services/cartOps'
 import type { useToast } from '../hooks/useToast'
@@ -14,7 +14,9 @@ export interface CartContextValue extends ReturnType<typeof useToast> {
     handleToggleExtra: (extra: CartExtra) => void
     handleToggleStickyExtra: (extra: CartExtra) => void
     handleToggleTopping: (topping: CartTopping) => void
-    reopenRoundIntoCart: (round: Row) => Promise<boolean>
+    editOrderInCart: (round: Row, kitchen: boolean) => boolean
+    editing: EditingOrder | null
+    cancelEdit: () => void
     setItemDiscount: (cartItemId: UUID, discount: Discount) => void
     setItemNote: (cartItemId: UUID, note: string | null) => void
     handleConfirm: (discountAmount: number, tableName: string) => void

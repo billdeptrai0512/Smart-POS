@@ -46,6 +46,15 @@ describe('diffOrderHeads', () => {
         expect(moneyChanged).toBe(false)
     })
 
+    // Sửa tại chỗ (edit_order) đổi MÓN mà đầu đơn không chở món — cùng tổng tiền vẫn phải nạp lại cả đơn.
+    it('máy khác sửa món (edited_at đổi, cùng tổng) → editedIds, đơn mang đi chưa ra món đụng lưới', () => {
+        const { editedIds, moneyChanged, tableChanged } = diffOrderHeads([head()], [head({ edited_at: '2026-12-13T08:00:00Z' })], known('a'))
+
+        expect(editedIds).toEqual(['a'])
+        expect(moneyChanged).toBe(true)
+        expect(tableChanged).toBe(true)
+    })
+
     it('máy khác sửa chiết khấu đơn MANG ĐI → tiền đổi, lưới bàn thì không', () => {
         const local = [head({ total: 30000, discount_amount: 0 })]
         const { newIds, patched, moneyChanged, tableChanged } = diffOrderHeads(local, [head({ total: 25000, discount_amount: 5000 })])

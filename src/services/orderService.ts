@@ -38,6 +38,9 @@ const ORDER_SELECT = `
     created_at,
     deleted_at,
     deleted_by,
+    edited_at,
+    edited_by,
+    edit_history,
     served_at,
     paid_at,
     table_closed_at,
@@ -121,6 +124,26 @@ export async function fetchOrdersByIds(ids: UUID[]): Promise<any[]> {
 // resolved-amount như orders.discount_amount, không lưu %/đ đã chọn).
 const lineDiscountAmount = (item: CartItem) => computeDiscount(cartLineSubtotal(item), item.discount || NO_DISCOUNT).discountAmount
 
+const itemsPayload = (cart: CartItem[]) => cart.map(item => ({
+    product_id: item.productId,
+    quantity: item.quantity,
+    extra_ids: item.extras?.length > 0 ? item.extras.map(e => e.id).filter(Boolean) : [],
+    topping_ids: item.toppings?.length > 0 ? item.toppings.map(t => t.id).filter(Boolean) : [],
+    note: item.note || null,
+    discount_amount: lineDiscountAmount(item)
+}))
+
+// Sửa đơn TẠI CHỖ (20261213_edit_order_in_place): thay toàn bộ món, server tính lại tiền/giá vốn,
+// giữ id / số / giờ / bàn, chụp bản cũ vào edit_history. Cùng hợp đồng giá như submitOrder.
+export async function editOrder(orderId: UUID, cart: CartItem[], staffName: string | null, discountAmount: number): Promise<void> {
+    invalidateReportCache(null)
+    const { error } = await supabase.rpc('edit_order', {
+        p_order_id: orderId,
+        p_payload: { discount_amount: Math.round(discountAmount), staff_name: staffName, items: itemsPayload(cart) },
+    })
+    if (error) throw error
+}
+
 // Submit a complete order to Supabase using RPC for atomic transaction
 export async function submitOrder(
     cart: CartItem[],
@@ -144,14 +167,7 @@ export async function submitOrder(
         address_id: addressId,
         staff_name: staffName,
         table_name: tableName,
-        items: cart.map(item => ({
-            product_id: item.productId,
-            quantity: item.quantity,
-            extra_ids: item.extras?.length > 0 ? item.extras.map(e => e.id).filter(Boolean) : [],
-            topping_ids: item.toppings?.length > 0 ? item.toppings.map(t => t.id).filter(Boolean) : [],
-            note: item.note || null,
-            discount_amount: lineDiscountAmount(item)
-        }))
+        items: itemsPayload(cart),
     }
 
     // Call RPC function for single transaction order creation. id is
@@ -165,13 +181,6 @@ export async function submitOrder(
     return { id }
 }
 
-// order_no do bulk_create_orders cấp lúc ghi (RPC trả VOID) — phiếu bếp đọc lại sau khi
-// submitOrder xong để in số.
-export async function fetchOrderNo(id: UUID): Promise<number | null> {
-    const { data, error } = await supabase.from('orders').select('order_no').eq('id', id).single()
-    if (error) throw error
-    return data?.order_no ?? null
-}
 
 // Bulk submit offline orders in ONE HTTP Request
 export async function bulkSubmitOrders(ordersArray: any[]): Promise<boolean> {
@@ -252,7 +261,7 @@ export async function fetchOrdersByRange(addressId: UUID | null, start: Date, en
             return await fetchAllPages((from, to) => {
                 let query = supabase
                     .from('orders')
-                    .select(`id, order_no, total, total_cost, discount_amount, payment_method, staff_name, table_name, created_at, deleted_at, deleted_by, print_count,
+                    .select(`id, order_no, total, total_cost, discount_amount, payment_method, staff_name, table_name, created_at, deleted_at, deleted_by, edited_at, edited_by, edit_history, print_count,
                         order_items(id, quantity, options, product_id, unit_cost, extra_ids, topping_ids, discount_amount, note, products(name))`)
                     .gte('created_at', start.toISOString())
                     .lte('created_at', end.toISOString())

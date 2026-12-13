@@ -63,7 +63,6 @@ export const SUBMIT_BTN = 'w-full py-3.5 rounded-[14px] bg-surface-light border 
 export const CHIP = 'h-[26px] whitespace-nowrap rounded-full border text-[11px] font-black uppercase tracking-wider transition-colors'
 export const CHIP_IDLE = `${CHIP} bg-surface-light border-border/60 text-text-secondary`
 export const ROUND_ICON_BTN = 'shrink-0 w-[26px] h-[26px] rounded-full border bg-surface-light border-border/60 flex items-center justify-center transition-colors'
-export const CHIP_ICON = `${CHIP_IDLE} shrink-0 w-[26px] flex items-center justify-center`
 
 // Nút icon vuông 40px ở header trang (Trở về / Tiếp / Tải lại / Xoá...). BASE cho biến thể riêng
 // (primary), ICON_BTN(_MUTED) = nền xám, ICON_BTN_DANGER = viền đỏ.

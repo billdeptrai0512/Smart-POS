@@ -7,11 +7,18 @@ export interface HistoryOrderItem {
     extraIds: string[]; toppingIds?: string[]; discountAmount?: number; note: string | null
 }
 
+/** Một bản TRƯỚC khi sửa (orders.edit_history, xem 20261213_edit_order_in_place). */
+export interface OrderVersion {
+    replaced_at: string; replaced_by: string | null; total: number
+    items: { name: string; quantity: number; options: string | null; note: string | null }[]
+}
+
 /** Hàng của OrdersList: đơn online (từ DB) lẫn đơn offline chờ đồng bộ. */
 export interface HistoryOrder {
     id: string; orderNo?: number | null; printCount?: number; total: number; discountAmount?: number; cost: number
     createdAt: string; createdAt_key?: string; staffName?: string | null; tableName: string | null
-    deletedAt?: string | null; deletedBy?: string | null; isOffline: boolean; paymentMethod: string | null
+    deletedAt?: string | null; deletedBy?: string | null; isOffline: boolean; isOptimistic?: boolean; paymentMethod: string | null
+    editedAt?: string | null; editedBy?: string | null; editHistory?: OrderVersion[] | null
     items: HistoryOrderItem[]
 }
 
@@ -98,7 +105,11 @@ export function useFormatHistoryOrders({ baseOrders, pendingOrders, productById,
             tableName: o.table_name || null,
             deletedAt: o.deleted_at,
             deletedBy: o.deleted_by,
+            editedAt: o.edited_at || null,
+            editedBy: o.edited_by || null,
+            editHistory: o.edit_history || null,
             isOffline: false,
+            isOptimistic: !!o._optimistic,
             paymentMethod: o.payment_method || null,
             items,
         }

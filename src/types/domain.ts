@@ -87,9 +87,12 @@ export interface CartItem {
     discount?: Discount
     /** Per-line kitchen note, set via CartListModal. */
     note?: string | null
-    /** Set on lines reloaded by "Sửa" (reopenRoundIntoCart) — kitchen ticket prints "HỦY #<old no>". */
-    edit?: { orderNo: number | null }
 }
+
+/** Đơn đang được sửa tại chỗ (editOrderInCart): giỏ = món mới của đơn này, Tạo đơn → Lưu sửa.
+ *  tableName + at (created_at gốc): giá chương trình trong giỏ tính theo bàn/ngày của đơn, không theo hôm nay.
+ *  kitchen: in lại phiếu bếp "SỬA #số" (chỉ khi sửa từ POS lúc món chưa ra). */
+export interface EditingOrder { id: UUID; orderNo: number | null; tableName: string | null; at: string; kitchen: boolean }
 
 type DiscountType = 'percent' | 'amount'
 

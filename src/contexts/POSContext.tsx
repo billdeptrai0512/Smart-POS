@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { nativePrinterIp } from '../lib/escposBitmap'
 import { printKitchenTicket } from '../components/common/KitchenTicket'
-import { submitOrder, fetchOrderNo, fetchTodayOrders, deleteOrder, updateOrderDiscount, fetchTodayExpenses, insertExpense, updateExpense, deleteExpense, fetchRecentOrders, invalidateDailyContext, extractRounds, type OpenTable, type TableRound } from '../services/orderService'
+import { submitOrder, editOrder, fetchOrdersByIds, fetchTodayOrders, deleteOrder, updateOrderDiscount, fetchTodayExpenses, insertExpense, updateExpense, deleteExpense, fetchRecentOrders, invalidateDailyContext, extractRounds, mergeTableLines, type OpenTable, type TableRound } from '../services/orderService'
 import {
     isNetworkError, cartTotal, cartOrderCount, cartDiscountTotal, newCartLine, patchLine, removeLatestOfProduct, toggleExtraOnLast, toggleToppingOnLast,
     setStickyExtraOnLast, buildLastOrderFromDB, buildLastOrderFromCart, mergeFetchedOrders, computeSubmitTotals, pendingOrderItems, submitLines, appendRoundToTables,
@@ -25,7 +25,7 @@ import { STORAGE_KEYS } from '../constants/storageKeys'
 import { CartContext, type CartContextValue } from './CartContext'
 import { StatsContext, type StatsContextValue } from './StatsContext'
 import { HistoryContext, type HistoryContextValue } from './HistoryContext'
-import type { CartExtra, CartItem, CartTopping, Discount, Row, UUID } from '../types/domain'
+import type { CartExtra, CartItem, CartTopping, Discount, EditingOrder, Row, UUID } from '../types/domain'
 
 export function POSProvider() {
     const { products, recipes, ingredientCosts, extraIngredients, productExtras, productToppings, productDiscounts } = useProducts()
@@ -70,6 +70,14 @@ export function POSProvider() {
     // xong thì handleConfirm trả về '' (xem ở đó).
     const [tableName, setTableName] = useState(() => persistedForThisAddress() ? (localStorage.getItem(STORAGE_KEYS.TABLE) || '') : '')
     useEffect(() => { localStorage.setItem(STORAGE_KEYS.TABLE, tableName) }, [tableName])
+    // Đơn đang sửa tại chỗ (editOrderInCart). Ref cho handleConfirm (đọc đồng bộ như cartRef).
+    const [editing, setEditingState] = useState<EditingOrder | null>(() => persistedForThisAddress() ? readJSON<EditingOrder | null>(STORAGE_KEYS.EDITING, null) : null)
+    const editingRef = useRef(editing)
+    const setEditing = useCallback((e: EditingOrder | null) => {
+        editingRef.current = e
+        setEditingState(e)
+        writeJSON(STORAGE_KEYS.EDITING, e)
+    }, [])
     const [enabledStickyExtraIds, setEnabledStickyExtraIds] = useState<string[]>([])
     const [isOnline, setIsOnline] = useState(navigator.onLine)
     const { toast, showToast, showError, reportError } = useToast()
@@ -112,7 +120,8 @@ export function POSProvider() {
         cartRef.current = []
         setCart([])
         localStorage.setItem(STORAGE_KEYS.CART, '[]')
-    }, [])
+        setEditing(null) // giỏ rỗng = thôi sửa đơn (Huỷ sửa, đổi chi nhánh, đã Lưu sửa)
+    }, [setEditing])
 
     const prevAddressIdRef = useRef(addressId)
     useEffect(() => {
@@ -208,7 +217,7 @@ export function POSProvider() {
     useOrdersPoll({
         addressId,
         localOrdersRef: todayOrdersRef,
-        onChange: ({ newOrders, patched, moneyChanged, tableChanged }) => {
+        onChange: ({ newOrders, editedOrders, patched, moneyChanged, tableChanged }) => {
             if (newOrders.length) {
                 setTodayOrders(prev => {
                     // Giữa lúc poll bay về, chính máy này có thể vừa chốt một đơn và đã
@@ -229,6 +238,11 @@ export function POSProvider() {
                 setRecentOrders(prev => [...newOrders.filter(o => !o.deleted_at).map(buildLastOrderFromDB), ...prev]
                     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
                     .slice(0, 3))
+            }
+            if (editedOrders.length) {
+                // Đơn sửa tại chỗ (máy khác hoặc chính máy này): thay nguyên hàng để có món mới + edit_history.
+                const byId = new Map(editedOrders.map(o => [o.id, o]))
+                setTodayOrders(prev => prev.map(o => byId.get(o.id) || o))
             }
             if (patched.length) {
                 const byId = new Map(patched.map(h => [h.id, h]))
@@ -334,6 +348,17 @@ export function POSProvider() {
 
     // ponytail: fire-and-forget submit, no isSubmitting gate — handleConfirm's sync
     // cartRef guard already stops a double-tap from writing two orders.
+    // Thay hàng Nhật ký lạc quan bằng hàng thật sau khi ghi xong. Hàng lạc quan mang id order_items
+    // GIẢ (cartItemId) — giảm giá dòng ở Nhật ký lúc đó ghi vào id không tồn tại: tổng đơn bị trừ mà
+    // dòng món giữ nguyên (đơn #8035 ngày 13/12). Vòng poll không vá vì đơn đã có sẵn ở máy này.
+    // Còn _optimistic (fetch lỗi) thì Nhật ký khoá giảm giá/sửa cho tới lần tải lại.
+    function syncOrderRow(id: UUID) {
+        return fetchOrdersByIds([id]).then(([row]) => {
+            if (row) setTodayOrders(prev => prev.map(o => o.id === id ? row : o))
+            return row as Row | undefined
+        })
+    }
+
     function doSubmit(cartItems: CartItem[], discountAmountArg: number, tableNameArg: string | null) {
         // CheckoutBar gửi thẳng state `tableName`, vốn là '' khi chọn "Mang đi" —
         // chuẩn hoá về null ngay đây để khớp key bucket takeaway (name === null ở TableModal)
@@ -373,17 +398,10 @@ export function POSProvider() {
         // bao giờ ném ra ngoài: gọi trong .then của submitOrder, lỗi lọt ra sẽ bị .catch bên
         // dưới hiểu nhầm là ghi đơn thất bại.
         const kitchenIp = nativePrinterIp(selectedAddress?.kitchen_printer_ip)
-        // Món nạp lại từ "Sửa" (reopenRoundIntoCart gắn item.edit) → phiếu in như thường, chỉ
-        // thêm khung "HỦY #số cũ": bếp huỷ phiếu cũ, làm theo phiếu này thay vì làm thêm. Phải ghi
-        // số cũ vì đơn mang đi được cấp số MỚI khi sửa (bàn thì giữ số). Đơn cũ không có số
-        // (offline chưa đồng bộ) thì bếp không dò theo số được → "HỦY PHIẾU CŨ".
-        const edit = cartItems.find(it => it.edit)?.edit
         const printKitchen = (orderNo: number | null) => {
             if (!kitchenIp) return
-            printKitchenTicket(kitchenIp, {
-                orderNo, tableName: tableNameArg, lines: addLines,
-                tag: edit && (edit.orderNo != null ? `HỦY #${edit.orderNo}` : 'HỦY PHIẾU CŨ'),
-            }).catch(err => showError(err, 'In phiếu bếp'))
+            printKitchenTicket(kitchenIp, { orderNo, tableName: tableNameArg, lines: addLines })
+                .catch(err => showError(err, 'In phiếu bếp'))
         }
         // Hàng lạc quan (bàn + Nhật ký) dựng trước khi server cấp order_no, mà vòng poll chỉ vá
         // tiền/cờ bàn (diffOrderHeads) chứ không vá order_no → bill in ngay sau đó thiếu "Số:"
@@ -393,7 +411,6 @@ export function POSProvider() {
             setOpenTables(prev => prev.map(t => t.rounds.some(r => r.id === orderId)
                 ? { ...t, rounds: t.rounds.map(r => r.id === orderId ? { ...r, orderNo } : r) }
                 : t))
-            setTodayOrders(prev => prev.map(o => o.id === orderId ? { ...o, order_no: orderNo } : o))
         }
         // Bàn cộng dồn ngay, cùng kiểu lạc quan như doanh thu ở trên — nhân viên phải
         // thấy tổng bàn nhảy lên trong cùng cú chạm, không đợi vòng fetch. Đơn mang đi
@@ -415,8 +432,8 @@ export function POSProvider() {
                 { orderId, createdAt: addedRow.createdAt, staffName: profile?.name || null, tableName: tableNameArg })
             setTodayOrders(prev => [optimisticOrder, ...prev])
             submitOrder(cartItems, addressId, profile?.name, discountApplied, orderId, tableNameArg)
-                .then(() => fetchOrderNo(orderId).catch(() => null))
-                .then(orderNo => { patchOrderNo(orderNo); printKitchen(orderNo) })
+                .then(() => syncOrderRow(orderId).catch(() => null))
+                .then(row => { const orderNo = row?.order_no ?? null; patchOrderNo(orderNo); printKitchen(orderNo) })
                 .catch(err => {
                     if (isNetworkError(err)) {
                         // Reuse orderId already sent to the RPC above — if the server actually
@@ -462,6 +479,77 @@ export function POSProvider() {
     const doSubmitRef = useRef(doSubmit)
     doSubmitRef.current = doSubmit
 
+    // Lưu sửa: thay món của đơn `edit.id` tại chỗ (editOrder RPC). Lạc quan như doSubmit — thẻ
+    // Nhật ký + bàn đổi ngay, server tính lại giá rồi vòng poll (edited_at) vá về số thật.
+    // Không có đường offline: sửa là ghi đè đơn đã có, hàng chờ offline chỉ biết tạo đơn mới.
+    function doEdit(cartItems: CartItem[], discountAmountArg: number, edit: EditingOrder) {
+        const totals = computeSubmitTotals(cartItems, discountAmountArg, products,
+            item => calculateItemCost(item.productId, item.extras || [], recipes, extraIngredients, ingredientCosts))
+        const lines = submitLines(cartItems)
+        const prevRow = todayOrdersRef.current.find(o => o.id === edit.id)
+        const opt = buildOptimisticOrder(cartItems, totals, { orderId: edit.id, createdAt: '', staffName: null, tableName: null })
+        setTodayOrders(prev => prev.map(o => o.id === edit.id ? {
+            ...o, order_items: opt.order_items, total: opt.total, discount_amount: opt.discount_amount, total_cost: opt.total_cost,
+            edited_at: new Date().toISOString(), edited_by: profile?.name || null, _optimistic: true,
+        } : o))
+        setOpenTables(prev => prev.map(t => {
+            const r = t.rounds.find(x => x.id === edit.id)
+            if (!r) return t
+            const round = { ...r, ...buildOptimisticRound(cartItems, totals, edit.id, r.createdAt, lines), servedAt: r.servedAt }
+            const rounds = t.rounds.map(x => x.id === edit.id ? round : x)
+            return { ...t, rounds, total: t.total - r.total + round.total, lines: rounds.reduce((acc, x) => mergeTableLines(acc, x.lines), [] as typeof t.lines) }
+        }))
+
+        editOrder(edit.id, cartItems, profile?.name || null, totals.discountApplied)
+            .then(() => {
+                showToast(`Đã sửa đơn${edit.orderNo != null ? ` #${edit.orderNo}` : ''}`, 'success')
+                syncOrderRow(edit.id).catch(() => {})
+                if (addressId) { refreshRecentOrders(addressId); invalidateDailyContext(addressId) }
+                refreshTables() // thứ tự đợt + tổng bàn theo số thật của server
+                const kitchenIp = edit.kitchen && nativePrinterIp(selectedAddress?.kitchen_printer_ip)
+                if (kitchenIp) {
+                    printKitchenTicket(kitchenIp, { orderNo: edit.orderNo, tableName: edit.tableName, lines, tag: edit.orderNo != null ? `SỬA #${edit.orderNo}` : 'SỬA ĐƠN' })
+                        .catch(err => showError(err, 'In phiếu bếp'))
+                }
+            })
+            .catch(err => {
+                // Trả giỏ + chế độ sửa về để bấm Lưu sửa lại; gỡ bản lạc quan.
+                if (shouldRestoreCartOnFailure(cartRef.current.length)) {
+                    cartRef.current = cartItems
+                    setCart(cartItems)
+                    setEditing(edit)
+                }
+                if (prevRow) setTodayOrders(prev => prev.map(o => o.id === edit.id ? prevRow : o))
+                refreshTables()
+                showError(err, 'Sửa đơn')
+            })
+    }
+    const doEditRef = useRef(doEdit)
+    doEditRef.current = doEdit
+
+    // Nút Sửa (Nhật ký, đơn mang đi, đợt bàn): nạp món của đơn vào giỏ ở chế độ sửa. Đơn vẫn
+    // nằm nguyên trong DB tới lúc bấm Lưu sửa. Giỏ phải trống — trộn món chưa gửi vào đơn cũ
+    // là ghi nhầm món của khách khác vào đơn này.
+    function editOrderInCart(round: Row, kitchen: boolean) {
+        if (cartRef.current.length) {
+            showToast('Giỏ đang có món — tạo đơn hoặc bỏ giỏ trước khi sửa', 'warning')
+            return false
+        }
+        // Món bị xoá khỏi menu sau khi bán thì không dựng lại được (không còn giá).
+        const rebuilt = cartItemsFromRound(round, products, productExtras, productToppings, productDiscounts)
+        if (!rebuilt.ok) {
+            showError(new Error('Đơn này có món đã xoá khỏi menu'), 'Sửa đơn')
+            return false
+        }
+        const { items, programDeltas } = rebuilt
+        // Giảm giá tay của đơn cũ gán lại đúng dòng (xem seedRoundDiscounts).
+        seedRoundDiscounts(items, round, programDeltas)
+        cartRef.current = items
+        setCart(items)
+        setEditing({ id: round.id, orderNo: round.orderNo ?? null, tableName: round.tableName ?? null, at: round.createdAt, kitchen })
+        return true
+    }
+
     // Áp một phép biến đổi THUẦN lên giỏ qua cartRef (đồng bộ, không qua state của render trước) rồi mới
     // setCart — chạm nhanh liên tiếp thì lần sau luôn thấy kết quả lần trước. Phép biến đổi trả lại
     // đúng mảng cũ nghĩa là không có gì đổi → không setState.
@@ -479,10 +567,15 @@ export function POSProvider() {
     // ref mirror) so the identity stays stable
     // across taps — otherwise ProductCard's React.memo never bails out, since
     // onAdd/onRemove would be new every single tap.
-    const tableNameRef = useRef(tableName)
-    tableNameRef.current = tableName
+    // Đang sửa đơn: giá chương trình theo bàn + ngày của đơn đó, không theo chip bàn / hôm nay.
+    const priceTable = editing ? editing.tableName : tableName
+    const priceAt = editing?.at
+    const tableNameRef = useRef(priceTable)
+    tableNameRef.current = priceTable
+    const priceAtRef = useRef(priceAt)
+    priceAtRef.current = priceAt
     const handleAddItem = useCallback((product: Row) => {
-        const newItem = newCartLine(product, productExtras[product.id], enabledStickyExtraIdsRef.current, productDiscounts[product.id], crypto.randomUUID(), tableNameRef.current)
+        const newItem = newCartLine(product, productExtras[product.id], enabledStickyExtraIdsRef.current, productDiscounts[product.id], crypto.randomUUID(), tableNameRef.current, priceAtRef.current)
         // ponytail: chạm lại cùng món = thêm DÒNG mới, không cộng quantity — mỗi dòng
         // mang extras riêng, gộp lại thì không sửa topping từng ly được nữa.
         applyCart(c => [...c, newItem])
@@ -491,8 +584,8 @@ export function POSProvider() {
     // Chương trình giảm giá có thể phụ thuộc bàn (mang đi / ngồi lại) mà bàn chọn SAU khi chạm món —
     // đổi bàn (hoặc chương trình đổi) thì tính lại giá cả giỏ.
     useEffect(() => {
-        applyCart(c => repriceCart(c, products, productDiscounts, tableName))
-    }, [tableName, products, productDiscounts, applyCart])
+        applyCart(c => repriceCart(c, products, productDiscounts, priceTable, priceAt))
+    }, [priceTable, priceAt, products, productDiscounts, applyCart])
 
     // Giảm giá / ghi chú riêng một dòng trong giỏ (mở từ CartListModal).
     // Sống trên chính cart item nên tự dọn khi dòng đó bị xoá/gửi đơn — không cần reset riêng.
@@ -514,7 +607,9 @@ export function POSProvider() {
     const handleConfirm = useCallback((discountAmountArg: number, tableNameArg: string) => {
         const items = cartRef.current
         if (items.length === 0) return
+        const edit = editingRef.current // đọc TRƯỚC clearCart (nó xoá luôn chế độ sửa)
         clearCart()
+        if (edit) return doEditRef.current(items, discountAmountArg, edit)
         doSubmitRef.current(items, discountAmountArg, tableNameArg)
         setTableName('')
     }, [clearCart])
@@ -601,36 +696,6 @@ export function POSProvider() {
             // đã xoá được chưa trước khi nạp giỏ, nếu không là nhân đôi đơn của khách.
             return false
         }
-    }
-
-    // SỬA một đợt đã gọi = xoá đợt cũ rồi đổ nguyên món của nó ngược vào giỏ,
-    // sửa xong bấm Tạo đơn là thành đợt mới. Không có đường sửa tại chỗ: đợt đã ghi là
-    // tiền đã vào doanh thu, sửa từng dòng phải đụng lại order_items + total + giá vốn.
-    //
-    // Cả chuỗi nằm ở đây chứ không ở modal: nó động tới tiền và có thể hỏng giữa chừng,
-    // mà modal thì tự đóng (onPick) ngay sau bước cuối — nửa chuỗi chạy trong một
-    // component đang unmount là cách mất đơn của khách.
-    async function reopenRoundIntoCart(round: Row) {
-        // Món bị xoá khỏi menu sau khi bán thì không dựng lại được (không còn giá) —
-        // dừng trước khi xoá, thà không sửa được còn hơn nạp một giỏ thiếu món.
-        const rebuilt = cartItemsFromRound(round, products, productExtras, productToppings, productDiscounts)
-        if (!rebuilt.ok) {
-            showError(new Error('Đợt này có món đã xoá khỏi menu'), 'Sửa đợt')
-            return false
-        }
-        const { items, programDeltas } = rebuilt
-        // Xoá hỏng thì DỪNG: nạp giỏ lúc đợt cũ còn nguyên là nhân đôi đơn của khách.
-        if (!await handleDeleteOrder(round.id)) return false
-
-        // Giảm giá tay của đợt cũ gán lại đúng dòng (xem seedRoundDiscounts).
-        seedRoundDiscounts(items, round, programDeltas)
-
-        // CỘNG vào giỏ chứ không thay: nhân viên có thể đang cầm mấy ly chưa gửi.
-        const next = [...cartRef.current, ...items]
-        cartRef.current = next
-        setCart(next)
-        showToast('Đợt cũ đã vào giỏ — sửa xong bấm Tạo đơn', 'info')
-        return true
     }
 
     // Re-apply / edit a discount on an existing order. `total` is the new charged
@@ -727,7 +792,7 @@ export function POSProvider() {
     // so this is no worse and slices keep change frequencies separated.)
     const cartValue = useMemo<CartContextValue>(() => ({
         cart,
-        handleAddItem, handleRemoveItem, handleToggleExtra, handleToggleStickyExtra, handleToggleTopping, reopenRoundIntoCart,
+        handleAddItem, handleRemoveItem, handleToggleExtra, handleToggleStickyExtra, handleToggleTopping, editOrderInCart, editing, cancelEdit: clearCart,
         setItemDiscount, setItemNote,
         handleConfirm, tableName, setTableName,
         openTables, tablesLoaded, refreshTables, handleCloseTable, toggleMark, moveTableRounds,
@@ -738,7 +803,7 @@ export function POSProvider() {
         toast, showToast, showError, reportError,
         // deliberately partial deps, see comment above
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }), [cart, tableName, openTables, tablesLoaded, refreshTables, handleCloseTable, toggleMark, moveTableRounds, enabledStickyExtraIds, total, orderCount, hasOrder, discountAmount, finalTotal, recentOrders, recentLoaded, enterKey, toast, showToast, showError, reportError])
+    }), [cart, editing, tableName, openTables, tablesLoaded, refreshTables, handleCloseTable, toggleMark, moveTableRounds, enabledStickyExtraIds, total, orderCount, hasOrder, discountAmount, finalTotal, recentOrders, recentLoaded, enterKey, toast, showToast, showError, reportError])
 
     const statsValue = useMemo<StatsContextValue>(() => ({
         isOnline,

@@ -15,6 +15,7 @@ interface Props {
     onItemDiscount: (cartItemId: UUID, discount: Discount) => void
     onItemNote: (cartItemId: UUID, note: string | null) => void
     onConfirm: () => void
+    confirmLabel?: string
 }
 
 // Mức giảm dạng ngắn cho chip: 22.000đ → "22k" (chip chỉ rộng cỡ một cái nút).
@@ -23,7 +24,7 @@ const shortDiscount = (d: Discount) =>
 
 const ALL = '__all__'
 
-export default function CartListModal({ cart, onClose, onItemDiscount, onItemNote, onConfirm }: Props) {
+export default function CartListModal({ cart, onClose, onItemDiscount, onItemNote, onConfirm, confirmLabel = 'Tạo đơn' }: Props) {
     const { editingId, preview, setPreview, toggleEditing } = useDiscountEditing()
     const [noteEditingId, setNoteEditingId] = useState<string | null>(null)
     const [noteDraft, setNoteDraft] = useState('')
@@ -162,7 +163,7 @@ export default function CartListModal({ cart, onClose, onItemDiscount, onItemNot
                     onClick={onConfirm}
                     className="w-[112px] shrink-0 h-11 rounded-[12px] bg-primary text-bg text-[14px] font-black uppercase tracking-wider hover:bg-primary/90 active:bg-primary/80 transition-colors"
                 >
-                    Tạo đơn
+                    {confirmLabel}
                 </button>
             </div>
 

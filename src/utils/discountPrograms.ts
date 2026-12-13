@@ -13,17 +13,18 @@ export interface DiscountProgram { id: string; name: string; enabled: boolean; s
 
 // 0=CN..6=T7, cùng convention EXTRACT(DOW) phía SQL. Trick giống startOfWeekVN (dateVN.ts):
 // neo 12:00Z của ngày VN để .getUTCDay() luôn đúng bất kể TZ máy chạy.
-function todayDowVN() {
-    return new Date(`${dateStringVN()}T12:00:00Z`).getUTCDay()
+function dowVN(dateStr: string) {
+    return new Date(`${dateStr}T12:00:00Z`).getUTCDay()
 }
 
 // days_of_week rỗng = không lọc theo thứ; start/end_date null = không giới hạn phía đó —
 // mirror đúng điều kiện SQL. So sánh chuỗi 'YYYY-MM-DD' theo thứ tự từ điển vẫn đúng thứ tự
 // thời gian.
 // tableName: undefined = không lọc theo loại bàn (màn quản lý); null/'' = đơn mang đi; có tên = ngồi lại.
-export function activePrograms(programsForProduct?: DiscountProgram[] | null, tableName?: string | null) {
-    const dow = todayDowVN()
-    const today = dateStringVN()
+// at: xét theo thời điểm khác hôm nay — sửa đơn cũ (edit_order xét theo created_at gốc).
+export function activePrograms(programsForProduct?: DiscountProgram[] | null, tableName?: string | null, at?: string) {
+    const today = dateStringVN(at ? new Date(at) : undefined)
+    const dow = dowVN(today)
     return (programsForProduct || []).filter(p => {
         if (!p.enabled) return false
         const scope = p.table_scope ?? 'all'
@@ -40,8 +41,8 @@ export function activePrograms(programsForProduct?: DiscountProgram[] | null, ta
 // GIẢM trước rồi trừ, trong khi ở đây (và SQL) làm tròn GIÁ CÒN LẠI trực tiếp; 2 cách làm
 // tròn có thể lệch nhau 1đ khi số tiền giảm rơi đúng mốc .5 (client hiện 1 giá, server tính
 // tiền 1 giá khác).
-export function resolveDiscountedPrice(basePrice: number, programsForProduct?: DiscountProgram[] | null, tableName?: string | null) {
-    const active = activePrograms(programsForProduct, tableName)
+export function resolveDiscountedPrice(basePrice: number, programsForProduct?: DiscountProgram[] | null, tableName?: string | null, at?: string) {
+    const active = activePrograms(programsForProduct, tableName, at)
     if (active.length === 0) return null
     return Math.min(...active.map(p => {
         if (p.type === 'fixed') return p.value

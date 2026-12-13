@@ -11,6 +11,7 @@ import {
     buildOptimisticOrder, cartItemsFromRound, seedRoundDiscounts,
 } from '../../src/services/cartOps'
 import type { ReopenResult } from '../../src/services/cartOps'
+import { dateStringVN } from '../../src/utils/dateVN'
 import type { CartItem } from '../../src/types/domain'
 import type { OpenTable } from '../../src/services/orderService'
 
@@ -292,25 +293,31 @@ describe('sửa đợt: cartItemsFromRound', () => {
     const products = [{ id: 'p1', name: 'Cà phê', price: 10000 }]
     const round = { orderNo: 7, items: [{ productId: 'p1', qty: 2, extraIds: ['e-shot'], toppingIds: ['t-pearl'], note: 'n' }] }
 
-    it('dựng lại dòng với extras/topping theo id và đánh dấu edit.orderNo', () => {
+    it('dựng lại dòng với extras/topping theo id', () => {
         const r = cartItemsFromRound(round, products, { p1: [shot, ice] }, { p1: [pearl] }, {}, () => 'nid')
         expect(r).toEqual({
             ok: true, programDeltas: [0],
-            items: [{ cartItemId: 'nid', productId: 'p1', name: 'Cà phê', basePrice: 10000, quantity: 2, extras: [shot], toppings: [pearl], note: 'n', edit: { orderNo: 7 } }],
+            items: [{ cartItemId: 'nid', productId: 'p1', name: 'Cà phê', basePrice: 10000, quantity: 2, extras: [shot], toppings: [pearl], note: 'n' }],
         })
     })
-    it('món đã xoá khỏi menu → ok:false (caller dừng TRƯỚC khi xoá đợt cũ)', () => {
+    it('món đã xoá khỏi menu → ok:false (caller dừng TRƯỚC khi nạp giỏ)', () => {
         expect(cartItemsFromRound(round, [], {}, {}, {})).toEqual({ ok: false })
-    })
-    it('đợt chưa có số đơn → orderNo null', () => {
-        const r = okResult(cartItemsFromRound({ items: round.items }, products, {}, {}, {}))
-        expect(r.items[0].edit).toEqual({ orderNo: null })
     })
     it('giá chương trình: basePrice là giá đã giảm, programDeltas ghi phần chênh × qty', () => {
         const program = { id: 'd1', name: 'Giảm 1k', enabled: true, start_date: null, end_date: null, days_of_week: [], type: 'amount', value: 1000 }
         const r = okResult(cartItemsFromRound(round, products, {}, {}, { p1: [program] }))
         expect(r.items[0].basePrice).toBe(9000)
         expect(r.programDeltas).toEqual([2000])
+    })
+    // Sửa đơn ngày cũ: chương trình xét theo created_at của đơn (như edit_order ở server). Xét theo
+    // hôm nay thì phần chương trình bị coi là giảm tay → Lưu sửa giảm hai lần.
+    it('đơn hôm qua, chương trình hết hạn từ hôm qua → vẫn tính chương trình của hôm qua', () => {
+        const y = new Date(Date.now() - 86400000)
+        const yStr = dateStringVN(y)
+        const program = { id: 'd1', name: 'Giảm 1k', enabled: true, start_date: null, end_date: yStr, days_of_week: [], type: 'amount', value: 1000 }
+        const r = okResult(cartItemsFromRound({ ...round, createdAt: y.toISOString() }, products, {}, {}, { p1: [program] }))
+        expect(r.programDeltas).toEqual([2000])
+        expect(okResult(cartItemsFromRound({ ...round, createdAt: new Date().toISOString() }, products, {}, {}, { p1: [program] })).programDeltas).toEqual([0])
     })
 })
 
@@ -336,11 +343,23 @@ describe('sửa đợt: seedRoundDiscounts', () => {
         seedRoundDiscounts(items2, { items: [{ discountAmount: 3000 }] }, [2000])
         expect(items2[0].discount).toEqual({ type: 'percent', value: 10 })
     })
-    it('đợt CŨ (không có giảm theo dòng) → dồn cả cục vào dòng cuối', () => {
+    it('đợt CŨ (không có giảm theo dòng) → dồn đủ số tiền vào dòng cuối', () => {
         const items = mk(2)
         seedRoundDiscounts(items, { items: [{}, {}], total: 15000, discountAmount: 5000 }, [0, 0])
         expect(items[0].discount).toBeUndefined()
-        expect(items[1].discount).toEqual({ type: 'percent', value: 25 })
+        expect(items[1].discount).toEqual({ type: 'percent', value: 50 }) // 5.000đ trên dòng 10.000đ
+    })
+    it('giảm cả đơn lớn hơn dòng cuối → tràn lên dòng trước, không mất tiền giảm', () => {
+        const items = mk(2)
+        seedRoundDiscounts(items, { items: [{}, {}], total: 5000, discountAmount: 15000 }, [0, 0])
+        expect(items[0].discount).toEqual({ type: 'percent', value: 50 })
+        expect(items[1].discount).toEqual({ type: 'percent', value: 100 })
+    })
+    it('vừa giảm theo dòng vừa giảm cả đơn → giữ cả hai', () => {
+        const items = mk(2)
+        seedRoundDiscounts(items, { items: [{ discountAmount: 1000 }, {}], total: 16000, discountAmount: 4000 }, [0, 0])
+        expect(items[0].discount).toEqual({ type: 'percent', value: 10 })
+        expect(items[1].discount).toEqual({ type: 'percent', value: 30 })
     })
     it('không giảm gì → không đụng', () => {
         const items = mk(1)

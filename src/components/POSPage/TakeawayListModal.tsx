@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { ArrowLeft, Check, Printer, ArrowRightLeft, Trash2, Loader } from 'lucide-react'
+import { ArrowLeft, Check, Printer, ArrowRightLeft, Trash2, Loader, Pencil } from 'lucide-react'
 import { useCart } from '../../contexts/CartContext'
 import { useHistory } from '../../contexts/HistoryContext'
 import { useProducts } from '../../contexts/ProductContext'
@@ -9,10 +9,12 @@ import { formatVND } from '../../utils'
 import { timeStringVN, openedLabelVN, dateShortVN, isSameDayVN } from '../../utils/dateVN'
 import { priceLineFor } from '../../utils/billLines'
 import { usePrintArmed } from '../../hooks/usePrintArmed'
-import { Dialog, MODAL_PANEL, CHIP, CHIP_IDLE, CHIP_ICON, TIME_PILL } from '../common/ModalShell'
+import { Dialog, MODAL_PANEL, CHIP, CHIP_IDLE, TIME_PILL } from '../common/ModalShell'
+import { CardMenu, MenuRow } from '../common/CardMenu'
+import { tapProps } from '../../utils/tapProps'
 import PrintBill from '../common/PrintBill'
 import TableTargetPicker from './TableTargetPicker'
-import KitchenReprintButton from './KitchenReprintButton'
+import KitchenReprintRow from './KitchenReprintRow'
 import RoundLines from './RoundLines'
 import type { TableRound } from '../../services/orderService'
 import type { UUID } from '../../types/domain'
@@ -25,7 +27,7 @@ import type { UUID } from '../../types/domain'
 interface Props { orders: TableRound[]; tableNames: string[]; onClose: () => void; onPick: () => void }
 
 export default function TakeawayListModal({ orders, tableNames, onClose, onPick }: Props) {
-    const { toggleMark, reopenRoundIntoCart } = useCart()
+    const { toggleMark, editOrderInCart } = useCart()
     const { handleDeleteOrder } = useHistory()
     const confirm = useConfirm()
     const [moving, setMoving] = useState<{ orderIds: UUID[]; label: string } | null>(null)
@@ -55,11 +57,10 @@ export default function TakeawayListModal({ orders, tableNames, onClose, onPick 
         await handleDeleteOrder(order.id)
     }
 
-    // Cùng cơ chế "Sửa" của đợt bàn (TableDetailModal): xoá đơn cũ rồi đổ nguyên món
-    // vào giỏ, sửa xong bấm "Tạo đơn" là một đơn MỚI — id lẫn order_no đều đổi khác,
-    // không sửa tại chỗ (xem reopenRoundIntoCart trong POSContext.tsx).
-    async function handleEdit(order: TableRound) {
-        if (await reopenRoundIntoCart(order)) onPick()
+    // Sửa tại chỗ: nạp món vào giỏ, bấm "Lưu sửa" là ghi đè đúng đơn này (giữ số) — xem
+    // editOrderInCart. Đơn trong danh sách này chưa ra món → in lại phiếu bếp "SỬA #số".
+    function handleEdit(order: TableRound) {
+        if (editOrderInCart(order, true)) onPick()
     }
 
     return (
@@ -119,6 +120,8 @@ function TakeawayRow({ order, onToggleServed, onMove, onEdit, onDelete }: RowPro
     }))
     const createdAt = new Date(order.createdAt)
 
+    const [open, setOpen] = useState(false) // chạm thẻ → CardMenu
+
     // Ra món → giữ dòng + tick 1,5s rồi ẩn (poll kế tiếp gỡ hẳn); nhớ mốc servedAt đã ẩn
     // thay vì cờ bool để hủy/ra món lại tự hiện.
     const [hiddenAt, setHiddenAt] = useState<string | null>(null)
@@ -129,8 +132,9 @@ function TakeawayRow({ order, onToggleServed, onMove, onEdit, onDelete }: RowPro
     }, [order.servedAt])
     if (order.servedAt && hiddenAt === order.servedAt) return null
 
-    return (
-        <div className="rounded-[16px] border border-border/40 bg-surface-light/40 px-4 py-3">
+    // Nội dung thẻ — dùng chung cho thẻ trong danh sách và thẻ nổi lên trong CardMenu.
+    const card = (
+        <>
             <div className="flex items-center justify-between gap-3 pb-2">
                 <div className="flex items-center gap-1.5">
                     {/* Nhiều đơn cùng giờ (khách gọi liên tục) thì pill giờ không phân biệt
@@ -140,42 +144,13 @@ function TakeawayRow({ order, onToggleServed, onMove, onEdit, onDelete }: RowPro
                     {order.orderNo != null && <span className={TIME_PILL}>#{order.orderNo}</span>}
                     {!isSameDayVN(createdAt, new Date()) && <span className={TIME_PILL}>{dateShortVN(createdAt)}</span>}
                     <span className={TIME_PILL}>{timeStringVN(createdAt)}</span>
-                    <button
-                        onClick={onMove}
-                        aria-label="Chuyển vào bàn"
-                        className={`${CHIP_ICON} hover:text-text hover:border-primary/40`}
-                    >
-                        <ArrowRightLeft size={12} strokeWidth={2.25} />
-                    </button>
                 </div>
                 <span className="text-[13px] font-black tabular-nums text-text">{formatVND(order.total)}</span>
             </div>
             <RoundLines lines={order.lines} />
             <div className="flex items-center gap-2 border-t border-border/40 pt-2">
                 <button
-                    onClick={arm}
-                    disabled={printArmed}
-                    aria-label="In bill"
-                    className={`${CHIP_ICON} hover:text-primary disabled:opacity-50`}
-                >
-                    {printArmed ? <Loader size={13} className="animate-spin" /> : <Printer size={13} strokeWidth={2.25} />}
-                </button>
-                <KitchenReprintButton round={order} tableName={null} />
-                <button
-                    onClick={onEdit}
-                    className={`${CHIP_IDLE} px-2.5 hover:text-text hover:border-primary/40`}
-                >
-                    Sửa
-                </button>
-                <button
-                    onClick={onDelete}
-                    aria-label={`Xóa đơn ${openedLabelVN(order.createdAt)}`}
-                    className={`${CHIP_ICON} hover:text-danger`}
-                >
-                    <Trash2 size={13} strokeWidth={2.25} />
-                </button>
-                <button
-                    onClick={onToggleServed}
+                    onClick={(e) => { e.stopPropagation(); onToggleServed() }}
                     className={`flex items-center gap-1.5 px-2.5 ml-auto ${order.servedAt
                         ? `${CHIP} bg-success/10 border-success/40 text-success`
                         : `${CHIP_IDLE} hover:text-text hover:border-primary/40`}`}
@@ -184,6 +159,22 @@ function TakeawayRow({ order, onToggleServed, onMove, onEdit, onDelete }: RowPro
                     {order.servedAt ? `Đã ra món ${timeStringVN(new Date(order.servedAt))}` : 'Chưa ra món'}
                 </button>
             </div>
+        </>
+    )
+    const close = () => setOpen(false)
+
+    return (
+        <div {...tapProps(true, () => setOpen(true))} className="rounded-[16px] border border-border/40 bg-surface-light/40 px-4 py-3 cursor-pointer hover:border-primary/30">
+            {card}
+            {open && (
+                <CardMenu card={card} onClose={close}>
+                    <MenuRow label="In hóa đơn" tone="text-primary" icon={printArmed ? <Loader size={16} className="animate-spin" /> : <Printer size={16} />} onClick={() => { if (!printArmed) arm() }} />
+                    <KitchenReprintRow round={order} tableName={null} />
+                    <MenuRow label="Chuyển vào bàn" tone="text-info" icon={<ArrowRightLeft size={16} />} onClick={() => { close(); onMove() }} />
+                    <MenuRow label="Sửa đơn" tone="text-warning" icon={<Pencil size={16} />} onClick={() => { close(); onEdit() }} />
+                    <MenuRow label="Xóa đơn" tone="text-danger" danger icon={<Trash2 size={16} />} onClick={() => { close(); onDelete() }} />
+                </CardMenu>
+            )}
             {printArmed && (
                 <PrintBill
                     ref={billRef}

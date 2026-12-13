@@ -14,6 +14,7 @@ export const STORAGE_KEYS = {
     // POS session state
     CART: 'pos_cart',
     TABLE: 'pos_table', // bàn đang chọn — sống qua reload như CART
+    EDITING: 'pos_editing', // đơn đang sửa tại chỗ (EditingOrder) — sống qua reload như CART
     CART_ADDRESS: 'pos_cart_address', // chi nhánh mà CART/TABLE đang thuộc về, xem POSContext
     CURRENT_DATE: 'pos_current_date',
 

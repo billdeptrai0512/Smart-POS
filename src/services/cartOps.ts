@@ -27,20 +27,20 @@ export const cartDiscountTotal = (cart: CartItem[]) => cart.reduce((sum, item) =
 
 // Chạm lại cùng món = thêm DÒNG mới, không cộng quantity (mỗi dòng mang extras/topping riêng).
 // Giá lấy theo chương trình giảm giá đang hiệu lực nếu có.
-export function newCartLine(product: Row, productExtras: CartExtra[] | undefined, enabledStickyIds: string[], programs: DiscountProgram[] | undefined, cartItemId: UUID, tableName: string | null = null): CartItem {
+export function newCartLine(product: Row, productExtras: CartExtra[] | undefined, enabledStickyIds: string[], programs: DiscountProgram[] | undefined, cartItemId: UUID, tableName: string | null = null, at?: string): CartItem {
     const stickyExtras = (productExtras || []).filter(e => e.is_sticky && enabledStickyIds.includes(e.id))
-    const basePrice = resolveDiscountedPrice(product.price, programs, tableName) ?? product.price
+    const basePrice = resolveDiscountedPrice(product.price, programs, tableName, at) ?? product.price
     return { cartItemId, productId: product.id, name: product.name, basePrice, quantity: 1, extras: [...stickyExtras], toppings: [] }
 }
 
 // Chọn/đổi bàn đổi luôn chương trình áp dụng (VD: mang đi giảm 20%) → tính lại giá từng dòng.
 // Không dòng nào đổi thì trả đúng mảng cũ để applyCart khỏi setState.
-export function repriceCart(cart: CartItem[], products: Row[], productDiscounts: Record<string, DiscountProgram[]>, tableName: string | null): CartItem[] {
+export function repriceCart(cart: CartItem[], products: Row[], productDiscounts: Record<string, DiscountProgram[]>, tableName: string | null, at?: string): CartItem[] {
     let changed = false
     const next = cart.map(item => {
         const p = products.find(x => x.id === item.productId)
         if (!p) return item
-        const basePrice = resolveDiscountedPrice(p.price, productDiscounts[p.id], tableName) ?? p.price
+        const basePrice = resolveDiscountedPrice(p.price, productDiscounts[p.id], tableName, at) ?? p.price
         if (basePrice === item.basePrice) return item
         changed = true
         return { ...item, basePrice }
@@ -225,7 +225,7 @@ export function buildOptimisticOrder(cartItems: CartItem[], t: SubmitTotals, o: 
 export type ReopenResult = { ok: false } | { ok: true; items: CartItem[]; programDeltas: number[] }
 
 // Dựng lại các dòng giỏ từ một đợt. Món đã xoá khỏi menu thì không dựng được (không còn giá) → ok:false,
-// phải dừng TRƯỚC khi xoá đợt cũ. programDeltas = phần chương trình giảm của từng dòng.
+// phải dừng TRƯỚC khi nạp giỏ. programDeltas = phần chương trình giảm của từng dòng.
 export function cartItemsFromRound(
     round: Row, products: Row[], productExtras: Record<string, CartExtra[]>, productToppings: Record<string, CartTopping[]>,
     productDiscounts: Record<string, DiscountProgram[]>, newId: () => UUID = () => crypto.randomUUID(),
@@ -235,8 +235,10 @@ export function cartItemsFromRound(
     for (const it of round.items) {
         const p = products.find(x => x.id === it.productId)
         if (!p) return { ok: false }
-        // Giá chương trình như lúc chạm món mới — nạp lại nguyên giá gốc thì dòng hiện đắt hơn giá khách đã trả.
-        const basePrice = resolveDiscountedPrice(p.price, productDiscounts[p.id]) ?? p.price
+        // Giá chương trình theo NGÀY + BÀN của chính đơn (như edit_order tính ở server) — xét theo hôm
+        // nay thì đơn hôm qua có chương trình chỉ chạy hôm qua sẽ bị coi phần chương trình là giảm
+        // tay, Lưu sửa xong server cộng chương trình lần nữa = giảm hai lần.
+        const basePrice = resolveDiscountedPrice(p.price, productDiscounts[p.id], round.tableName ?? null, round.createdAt) ?? p.price
         programDeltas.push((p.price - basePrice) * it.qty)
         items.push({
             cartItemId: newId(),
@@ -247,7 +249,6 @@ export function cartItemsFromRound(
             extras: (productExtras[p.id] || []).filter(e => it.extraIds.includes(e.id)),
             toppings: (productToppings[p.id] || []).filter(t => (it.toppingIds || []).includes(t.id)),
             note: it.note,
-            edit: { orderNo: round.orderNo ?? null }, // phiếu bếp in "HỦY #số cũ"
         })
     }
     return { ok: true, items, programDeltas }
@@ -259,17 +260,17 @@ const asDiscount = (subtotal: number, amount: number): Discount => {
 }
 
 // Gán lại giảm giá TAY của đợt cũ lên từng dòng (đổi số đ đã giảm về % nếu tròn). Sửa tại chỗ `items`.
-// Đợt CŨ chưa có discount theo dòng thì dồn cả cục vào dòng cuối như trước.
+// Phần giảm giá CẢ ĐƠN chưa gán dòng (đơn cũ) dồn từ dòng cuối lên, mỗi dòng tối đa bằng tiền của dòng —
+// trước đây đổi ra % theo tiền CẢ ĐƠN rồi áp lên 1 dòng nên khách được giảm ít hơn đơn gốc.
 export function seedRoundDiscounts(items: CartItem[], round: Row, programDeltas: number[]): void {
-    const itemDiscountSum = round.items.reduce((sum: number, it: Row) => sum + (it.discountAmount || 0), 0)
-    if (itemDiscountSum > 0) {
-        round.items.forEach((it: Row, idx: number) => {
-            // Phần chương trình cũng nằm trong it.discountAmount nhưng basePrice đã là giá chương trình —
-            // trừ ra, không thì bấm Tạo đơn lại là giảm hai lần.
-            const manual = (it.discountAmount || 0) - programDeltas[idx]
-            if (manual > 0) items[idx].discount = asDiscount(cartLineSubtotal(items[idx]), manual)
-        })
-    } else if (round.discountAmount > 0 && items.length > 0) {
-        items[items.length - 1].discount = asDiscount(round.total + round.discountAmount, round.discountAmount)
+    // Phần chương trình cũng nằm trong it.discountAmount nhưng basePrice đã là giá chương trình — trừ ra,
+    // không thì bấm Lưu sửa lại là giảm hai lần.
+    const manual = round.items.map((it: Row, idx: number) => Math.max(0, (it.discountAmount || 0) - programDeltas[idx]))
+    let rest = (round.discountAmount || 0) - round.items.reduce((sum: number, it: Row) => sum + (it.discountAmount || 0), 0)
+    for (let i = items.length - 1; i >= 0 && rest > 0; i--) {
+        const take = Math.min(rest, cartLineSubtotal(items[i]) - manual[i])
+        manual[i] += take
+        rest -= take
     }
+    manual.forEach((m: number, idx: number) => { if (m > 0) items[idx].discount = asDiscount(cartLineSubtotal(items[idx]), m) })
 }

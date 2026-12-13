@@ -22,7 +22,7 @@ export default function POSPage() {
         toast, recentOrders, recentLoaded, enterKey,
         enabledStickyExtraIds,
         handleToggleStickyExtra,
-        handleConfirm, tableName,
+        handleConfirm, tableName, editing, cancelEdit,
         hasOrder, discountAmount, finalTotal, setItemDiscount, setItemNote,
     } = useCart()
     const { handleLoadHistory } = useHistory()
@@ -129,6 +129,8 @@ export default function POSPage() {
                     onItemNote={setItemNote}
                     disabled={!hasOrder && tour.step !== 'checkout'} // guide: nút sáng rõ như thật (lớp chạm của guide chặn bấm)
                     onPickTable={() => setShowTables(true)}
+                    editing={editing}
+                    onCancelEdit={cancelEdit}
                 />
             </div>
         </div>
