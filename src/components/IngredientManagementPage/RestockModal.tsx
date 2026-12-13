@@ -297,7 +297,6 @@ export default function RestockModal({
                                         ref={qtyInputRef}
                                         type="text"
                                         inputMode="decimal"
-                                        autoFocus={initialQty == null}
                                         placeholder="0"
                                         value={qty}
                                         onChange={e => {
