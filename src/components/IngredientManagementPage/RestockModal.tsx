@@ -291,9 +291,6 @@ export default function RestockModal({
                         <div className="flex items-center justify-between gap-3 pt-2 border-t border-border/40">
                             <span className="text-[12px] font-bold text-text-secondary uppercase tracking-wide">Số lượng</span>
                             <div className="flex flex-col items-end gap-0.5">
-                                {qtyUnit !== 'base' && qty && Number(qty) > 0 && (
-                                    <span className="text-[10px] text-text-dim tabular-nums leading-none">= {actualQty} {unit}</span>
-                                )}
                                 <div className={`flex items-center bg-surface border border-border/60 rounded-[8px] overflow-hidden focus-within:border-primary/50 transition-colors ${boxWidth}`}>
                                     <input
                                         ref={qtyInputRef}
@@ -320,6 +317,9 @@ export default function RestockModal({
                                         <span className="text-[11px] font-bold text-text-secondary pr-3 shrink-0 pointer-events-none">{unit}</span>
                                     )}
                                 </div>
+                                {qtyUnit !== 'base' && qty && Number(qty) > 0 && (
+                                    <span className="text-[10px] text-text-dim tabular-nums leading-none">= {actualQty} {unit}</span>
+                                )}
                             </div>
                         </div>
 
