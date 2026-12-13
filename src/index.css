@@ -218,7 +218,26 @@ body {
 .onboarding-hint-calm {
   outline: 3px solid transparent;
   outline-offset: -3px;
-  animation: onboarding-hint-calm 1.8s ease-in-out infinite;
+  animation: onboarding-hint-calm 1.8s ease-in-out 5;
+}
+/* Ô số trên chuông: đợi viền .onboarding-hint-calm sáng đỉnh (0.9s = nửa nhịp 1.8s) rồi mới bật ra. */
+@keyframes badge-after-hint {
+  from { opacity: 0; transform: scale(0.5); }
+}
+.badge-after-hint {
+  animation: badge-after-hint 0.25s ease-out 0.9s backwards;
+}
+/* Chuông lắc theo từng nhịp chớp của .onboarding-hint-calm (cùng 1.8s × 5), mạnh nhất lúc viền sáng đỉnh (50%). */
+@keyframes bell-shake {
+  0%, 33%, 67%, 100% { transform: none; }
+  39% { transform: rotate(16deg); }
+  46% { transform: rotate(-13deg); }
+  53% { transform: rotate(8deg); }
+  60% { transform: rotate(-4deg); }
+}
+.bell-shake {
+  transform-origin: 50% 10%;
+  animation: bell-shake 1.8s ease-in-out 5;
 }
 @keyframes onboarding-hint-soft {
   0%, 100% { color: var(--color-text-dim); transform: scale(1); }

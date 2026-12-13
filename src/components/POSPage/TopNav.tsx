@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Bell, Menu, X } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 import { useAddress } from '../../contexts/AddressContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { useHistory } from '../../contexts/HistoryContext'
 import { useStats } from '../../contexts/StatsContext'
 import { readStockStats } from '../../hooks/useRestockOverview'
-import { onboardingHintClass } from '../../utils/onboardingHint'
+import BellButton from '../common/BellButton'
 import AnchoredPanel from '../common/AnchoredPanel'
 import { ingredientDetailPath } from '../../utils/ingredients'
 import WarehousePrepNotice, { restockCacheKey } from '../IngredientManagementPage/WarehousePrepNotice'
@@ -61,7 +61,6 @@ export default function TopNav() {
     const setup = useSetupChecklist(addressId, isAnonymous)
     const n = setup ? setup.remaining : onPos ? prepCount : cached
     const hasBell = !!setup || (onPos ? isOnline : canRestock)
-    // /pos còn việc cần chuẩn bị, hoặc quán mới còn việc checklist (mọi trang) → chuông nhấp nháy nhịp calm.
 
     function go({ route, state }: NavItem) {
         setShowMenu(false)
@@ -79,13 +78,7 @@ export default function TopNav() {
         <>
             <AddressSwitcher />
             {hasBell && (
-                <button type="button" aria-label="Việc cần làm" onClick={() => setBellOpen(true)} className={`${NAV_ICON_BTN} ${onboardingHintClass((onPos || !!setup) && n > 0 && !bellOpen, 'calm')}`}>
-                    <Bell size={19} className={n > 0 ? 'text-primary' : ''} />
-                    {/* 1 chữ số: ô vuông 20×20 → tròn hẳn; ≥2 chữ số: giãn ngang thành viên thuốc */}
-                    {n > 0 && (
-                        <span className={`absolute -top-1.5 -right-1.5 h-5 ${n > 9 ? 'px-1.5' : 'w-5 pl-px'} rounded-full bg-primary text-white text-[11px] font-black flex items-center justify-center leading-none pt-px tabular-nums ring-2 ring-surface`}>{n}</span>
-                    )}
-                </button>
+                <BellButton count={n} open={bellOpen} onClick={() => setBellOpen(true)} />
             )}
             <button type="button" aria-label="Menu" aria-expanded={showMenu} onClick={() => setShowMenu(!showMenu)} className={NAV_ICON_BTN}>
                 {showMenu ? <X size={20} /> : <Menu size={20} />}
