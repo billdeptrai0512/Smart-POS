@@ -336,9 +336,8 @@ export default function ShiftPrepCard({
                                     aria-expanded={doneOpen}
                                     className="w-full py-2.5 border-b border-border/20 last:border-0 flex items-center gap-2 text-success text-[12px] font-black uppercase tracking-wide active:scale-[0.99] transition"
                                 >
-                                    <Check size={13} strokeWidth={3} />
                                     <span className="flex-1 text-left">Đã mua đủ ({doneCount})</span>
-                                    {doneOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                                    <Check size={16} strokeWidth={3} />
                                 </button>
                             )}
                             {(!it.done || doneOpen) && (
