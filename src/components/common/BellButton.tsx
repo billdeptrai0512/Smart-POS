@@ -1,9 +1,13 @@
+import { useSyncExternalStore } from 'react'
 import { Bell } from 'lucide-react'
 import { NAV_ICON_BTN } from '../../constants/navStyles'
 import { onboardingHintClass } from '../../utils/onboardingHint'
+import { isTourActive, subscribeTour } from '../../utils/tourState'
 
 // Chuông "Việc cần làm" dùng chung mọi trang. Còn việc (và bảng đang đóng) → viền chớp trước, ô số bật sau (.badge-after-hint).
-export default function BellButton({ count, open, onClick }: { count: number; open: boolean; onClick: () => void }) {
+export default function BellButton({ count: pending, open, onClick }: { count: number; open: boolean; onClick: () => void }) {
+    // Đang xem guide trang → chuông im (chưa chớp, chưa hiện số); guide xong mới chạy.
+    const count = useSyncExternalStore(subscribeTour, isTourActive) ? 0 : pending
     return (
         <button type="button" aria-label="Việc cần làm" onClick={onClick} className={`${NAV_ICON_BTN} ${onboardingHintClass(count > 0 && !open, 'calm')}`}>
             <Bell size={19} className={count > 0 ? `text-primary ${open ? '' : 'bell-shake'}` : ''} />
