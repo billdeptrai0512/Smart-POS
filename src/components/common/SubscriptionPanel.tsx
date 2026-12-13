@@ -15,6 +15,7 @@ import type { UUID } from '../../types/domain'
 import { Dialog, ModalActions } from './ModalShell'
 import { SupportLinks } from './SupportModal'
 import SaveAccountModal from './SaveAccountModal'
+import BankPayButtons from './BankPayButtons'
 
 // Gradient vàng thương hiệu (đồng bộ badge "developed by").
 const GOLD = 'linear-gradient(135deg, #f8c577, #f59e0b, #d4882f, #b8732a)'
@@ -160,11 +161,15 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
         try {
             const blob = await (await fetch(qrUrl)).blob()
             const file = new File([blob], `QR-${transferContent}.png`, { type: 'image/png' })
-            if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] })
+            if (navigator.canShare?.({ files: [file] })) {
+                await navigator.share({ files: [file] })
+                return true
+            }
         } catch (err) {
-            if ((err as Error).name === 'AbortError') return
+            if ((err as Error).name === 'AbortError') return false
         }
         window.open(qrUrl, '_blank')
+        return true
     }
 
     // Nút Admin: bấm lần 1 hỏi lại (tự huỷ sau 4s), lần 2 mới chạy.
@@ -364,6 +369,8 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                             ].map(text => text && <span key={text} className="mt-2 px-2.5 py-1 rounded-full bg-text/10 text-[10px] font-bold uppercase tracking-wide text-text tabular-nums">{text}</span>)}
                         </div>
                     )}
+
+                    {!isAnonymous && addrCount > 0 && !!reference && <BankPayButtons amount={total} content={transferContent} onSaveQr={saveQr} />}
 
                     {/* Thông tin thanh toán — ngân hàng + STK + nội dung CK */}
                     {isAnonymous ? null : addrCount > 0 ? (
