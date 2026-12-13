@@ -15,7 +15,7 @@ import type { UUID } from '../../types/domain'
 import { Dialog, ModalActions } from './ModalShell'
 import { SupportLinks } from './SupportModal'
 import SaveAccountModal from './SaveAccountModal'
-import BankPayButtons from './BankPayButtons'
+import ZaloPayButton from './ZaloPayButton'
 
 // Gradient vàng thương hiệu (đồng bộ badge "developed by").
 const GOLD = 'linear-gradient(135deg, #f8c577, #f59e0b, #d4882f, #b8732a)'
@@ -366,7 +366,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                         </div>
                     )}
 
-                    {!isAnonymous && addrCount > 0 && !!reference && <BankPayButtons amount={total} content={transferContent} />}
+                    {!isAnonymous && addrCount > 0 && !!reference && <ZaloPayButton amount={total} content={transferContent} />}
 
                     {/* Thông tin thanh toán — ngân hàng + STK + nội dung CK */}
                     {isAnonymous ? null : addrCount > 0 ? (
