@@ -161,15 +161,11 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
         try {
             const blob = await (await fetch(qrUrl)).blob()
             const file = new File([blob], `QR-${transferContent}.png`, { type: 'image/png' })
-            if (navigator.canShare?.({ files: [file] })) {
-                await navigator.share({ files: [file] })
-                return true
-            }
+            if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file] })
         } catch (err) {
-            if ((err as Error).name === 'AbortError') return false
+            if ((err as Error).name === 'AbortError') return
         }
         window.open(qrUrl, '_blank')
-        return true
     }
 
     // Nút Admin: bấm lần 1 hỏi lại (tự huỷ sau 4s), lần 2 mới chạy.
@@ -370,7 +366,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                         </div>
                     )}
 
-                    {!isAnonymous && addrCount > 0 && !!reference && <BankPayButtons amount={total} content={transferContent} onSaveQr={saveQr} />}
+                    {!isAnonymous && addrCount > 0 && !!reference && <BankPayButtons amount={total} content={transferContent} />}
 
                     {/* Thông tin thanh toán — ngân hàng + STK + nội dung CK */}
                     {isAnonymous ? null : addrCount > 0 ? (
