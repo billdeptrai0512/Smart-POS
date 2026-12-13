@@ -109,7 +109,10 @@ export default function RestockModal({
     const [purchaseTime, setPurchaseTime] = useState(() => initial?.purchaseTime || timeStringVN())
     const [userTouchedTime, setUserTouchedTime] = useState(false)
     const [discountMode, setDiscountMode] = useState<Discount['type']>('amount')
-    const [discountInput, setDiscountInput] = useState(initial?.discount ? formatVNDInput(initial.discount) : '')
+    // Mỗi đơn vị (đ / %) nhớ số riêng: đổi qua lại không mất số, 20đ không thành 20%.
+    const [discountInputs, setDiscountInputs] = useState<Record<Discount['type'], string>>({ amount: initial?.discount ? formatVNDInput(initial.discount) : '', percent: '' })
+    const discountInput = discountInputs[discountMode]
+    const setDiscountInput = (v: string) => setDiscountInputs(prev => ({ ...prev, [discountMode]: v }))
     const [extraCostInput, setExtraCostInput] = useState(initial?.extraCost ? formatVNDInput(initial.extraCost) : '')
     const [paidInput, setPaidInput] = useState(initial?.paid !== undefined && initial?.paid !== null ? formatVNDInput(initial.paid) : '')
     const [userTouchedPaid, setUserTouchedPaid] = useState(mode === 'edit')
@@ -369,13 +372,7 @@ export default function RestockModal({
                                     <SegmentedControl
                                         options={[{ value: 'amount' as Discount['type'], label: 'đ' }, { value: 'percent' as Discount['type'], label: '%' }]}
                                         value={discountMode}
-                                        onChange={m => {
-                                            if (m === discountMode) return
-                                            // Giữ số đã gõ khi đổi đ ⇄ %. Quá 100 thì không thành % được → để trống.
-                                            const n = discountMode === 'percent' ? Math.round(Number(discountInput)) : Number(discountInput.replace(/\D/g, ''))
-                                            setDiscountMode(m)
-                                            setDiscountInput(!n || (m === 'percent' && n > 100) ? '' : m === 'percent' ? String(n) : formatVNDInput(n))
-                                        }}
+                                        onChange={setDiscountMode}
                                         className="mr-1.5 shrink-0 bg-surface border border-border/60 rounded-md"
                                         buttonClassName="px-2 py-0.5 text-[11px]"
                                     />
