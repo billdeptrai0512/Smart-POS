@@ -157,7 +157,7 @@ export function IngredientStockPanel({
                     />
                     {(minStock != null || canEdit) && (
                         <MinStockRow
-                            label="Tồn kho ít nhất" minStock={minStock} unit={unit}
+                            label="Tồn kho cần ít nhất" minStock={minStock} unit={unit}
                             hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                             canEdit={canEdit} onSave={onSaveMinStock}
                         />
@@ -236,7 +236,7 @@ export function IngredientCounterPanel({
                 )}
                 {showMinCounter && (
                     <MinStockRow
-                        label="Tồn quầy ít nhất" minStock={minCounterStock} unit={unit}
+                        label="Tồn quầy cần ít nhất" minStock={minCounterStock} unit={unit}
                         hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                         canEdit={canEdit} onSave={onSaveMinCounter}
                     />
