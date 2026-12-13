@@ -393,7 +393,7 @@ export default function RestockModal({
                                 onChange={v => { setUserTouchedPaid(true); setPaidInput(v) }}
                                 onBlur={() => { if (paidNum > amountDue && amountDue > 0) setPaidInput(formatVNDInput(amountDue)) }}
                                 size="sm"
-                                className={boxWidth}
+                                className="w-32"
                             />
                         </div>
 
