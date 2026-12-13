@@ -31,7 +31,6 @@ export default function CreateIngredientForm({ groups, saving, onManageGroups, o
                 <FormField label="Tên nguyên liệu" className="flex-1 min-w-0">
                     <input
                         type="text"
-                        autoFocus
                         placeholder="Cà phê hạt"
                         value={name}
                         onChange={e => setName(e.target.value)}

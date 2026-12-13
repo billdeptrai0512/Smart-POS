@@ -351,7 +351,6 @@ export default function AddressSelectPage() {
                         <div className="flex flex-col gap-3">
                             <input
                                 type="text"
-                                autoFocus
                                 placeholder="Tên địa chỉ mới..."
                                 value={newAddressName}
                                 onChange={e => setNewAddressName(e.target.value)}

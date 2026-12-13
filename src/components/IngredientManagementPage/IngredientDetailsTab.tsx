@@ -101,7 +101,7 @@ export function DeleteIngredientButton({ canEdit, onDelete }: { canEdit?: boolea
     return (
         <button
             onClick={onDelete}
-            className="flex items-center justify-center gap-1.5 w-full text-[12px] font-bold text-danger/80 bg-danger/5 border border-danger/20 rounded-[12px] px-3 py-2.5 hover:bg-danger/10 hover:text-danger active:scale-[0.99] transition-all"
+            className="flex items-center justify-center gap-1.5 flex-1 text-[12px] font-bold text-danger/80 bg-danger/5 border border-danger/20 rounded-[12px] px-3 py-2.5 hover:bg-danger/10 hover:text-danger active:scale-[0.99] transition-all"
         >
             <Trash2 size={14} /> Xóa nguyên liệu
         </button>
@@ -138,24 +138,15 @@ export function IngredientStockPanel({
     const warehouseStart = warehouseNow + todayRestock - todayRefill
     return (
         <>
-            {(minStock != null || canEdit) && (
-                <Panel>
-                    <MinStockRow
-                        label="Tồn kho ít nhất" minStock={minStock} unit={unit}
-                        hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
-                        canEdit={canEdit} onSave={onSaveMinStock}
-                    />
-                </Panel>
-            )}
             <Panel>
                 <div className="flex flex-col divide-y divide-border/40">
                     <DailyQtyRow label="Tồn kho đầu ngày" value={warehouseStart} unit={unit} hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2} />
                     <DailyQtyRow
-                        label="Lấy ra" value={todayRestock} unit={unit} hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
+                        label="Lấy ra quầy" value={todayRestock} unit={unit} hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                         sign="−" accentClass={todayRestock > 0 ? 'text-warning' : 'text-text'}
                     />
                     <DailyQtyRow
-                        label="Nhập mới" value={todayRefill} unit={unit} hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
+                        label="Nhập kho mới" value={todayRefill} unit={unit} hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                         sign="+" accentClass={todayRefill > 0 ? 'text-success' : 'text-text'}
                     />
                     <QtyRow
@@ -164,6 +155,13 @@ export function IngredientStockPanel({
                         canEdit={canEdit} editable onSave={onSaveWarehouse}
                         groupNote={warehouseGroupNote}
                     />
+                    {(minStock != null || canEdit) && (
+                        <MinStockRow
+                            label="Tồn kho cần ít nhất" minStock={minStock} unit={unit}
+                            hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
+                            canEdit={canEdit} onSave={onSaveMinStock}
+                        />
+                    )}
                 </div>
             </Panel>
         </>
@@ -212,22 +210,18 @@ export function IngredientCounterPanel({
         : null
     return (
         <>
-            {showMinCounter && (
-                <Panel>
-                    <MinStockRow
-                        label="Tồn quầy ít nhất" minStock={minCounterStock} unit={unit}
-                        hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
-                        canEdit={canEdit} onSave={onSaveMinCounter}
-                    />
-                </Panel>
-            )}
             <Panel>
+                <QtyRow
+                    label="Tồn quầy cuối kỳ" value={counterCountedValue} unit={unit}
+                    hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
+                    canEdit={false} editable={false}
+                    note={counterCountedOn ? countedLabelVN(counterCountedOn, counterCountedAt, true) : counterCountedOn === null ? 'Chưa kiểm kê' : null}
+                />
                 <QtyRow
                     label="Tồn quầy hiện có"
                     value={counterStock} unit={unit}
                     hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                     canEdit={canEdit} editable onSave={onSaveCounter}
-                    note={counterCountedOn ? `Kiểm kê lần cuối: ${counterCountedValue != null ? `${r1(counterCountedValue)} ${unit} · ` : ''}${countedLabelVN(counterCountedOn, counterCountedAt, true)}` : null}
                 />
                 {showTare && (
                     <TareRow tareWeight={tareWeight} unit={unit} canEdit={canEdit} onSave={onSaveTareWeight} />
@@ -238,6 +232,13 @@ export function IngredientCounterPanel({
                         label="Tồn quầy thực" value={counterReal} unit={unit}
                         hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                         canEdit={false} editable={false}
+                    />
+                )}
+                {showMinCounter && (
+                    <MinStockRow
+                        label="Tồn quầy cần ít nhất" minStock={minCounterStock} unit={unit}
+                        hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
+                        canEdit={canEdit} onSave={onSaveMinCounter}
                     />
                 )}
             </Panel>
@@ -536,12 +537,15 @@ function MinStockRow({ label, minStock, unit, hasPack, packSize, packUnit, pack2
                     )}
                 </button>
             ) : (
-                <button
-                    onClick={start}
-                    className={ADD_BTN}
-                >
-                    +
-                </button>
+                <div className="flex items-center gap-1.5">
+                    <button
+                        onClick={start}
+                        className={ADD_BTN}
+                    >
+                        +
+                    </button>
+                    <span className="text-[12px] text-text-dim font-medium">{unit}</span>
+                </div>
             )}
         </Row>
     )
@@ -575,8 +579,9 @@ function TareRow({ tareWeight, unit, canEdit, onSave }: { tareWeight?: number | 
     }
     return (
         <Row
-            label="Bao bì"
-            sub="Khối lượng của hộp/chai đựng nguyên liệu tại quầy."
+            label="Khối lượng bao bì"
+            sub="Hộp, chai rỗng đựng nguyên liệu tại quầy."
+            wideSub
         >
             {editing && canEdit ? (
                 <div className="flex items-center gap-1">
@@ -611,13 +616,18 @@ function TareRow({ tareWeight, unit, canEdit, onSave }: { tareWeight?: number | 
                 >
                     − {tareGrams} <span className="text-text-dim font-medium">g</span>
                 </button>
+            ) : !canEdit ? (
+                <span className="text-[13px] font-bold text-text-dim">—</span>
             ) : (
-                <button
-                    onClick={start}
-                    className={ADD_BTN}
-                >
-                    +
-                </button>
+                <div className="flex items-center gap-1.5">
+                    <button
+                        onClick={start}
+                        className={ADD_BTN}
+                    >
+                        +
+                    </button>
+                    <span className="text-[12px] text-text-dim font-medium">g</span>
+                </div>
             )}
         </Row>
     )

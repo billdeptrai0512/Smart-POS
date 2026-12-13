@@ -44,7 +44,6 @@ export default function CreateProductForm({ saving, categories = [], defaultCate
                 <FormField label="Tên món" className="flex-1 min-w-0">
                     <input
                         type="text"
-                        autoFocus
                         autoCapitalize="words"
                         placeholder="Cà phê sữa"
                         value={name}
