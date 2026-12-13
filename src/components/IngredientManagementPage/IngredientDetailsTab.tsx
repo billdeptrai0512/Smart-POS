@@ -571,8 +571,8 @@ function TareRow({ tareWeight, unit, canEdit, onSave }: { tareWeight?: number | 
     }
     return (
         <Row
-            label="Bao bì"
-            sub="Khối lượng của hộp/chai đựng nguyên liệu tại quầy."
+            label="Khối lượng bao bì"
+            sub="Hộp, chai rỗng đựng nguyên liệu tại quầy."
         >
             {editing && canEdit ? (
                 <div className="flex items-center gap-1">
