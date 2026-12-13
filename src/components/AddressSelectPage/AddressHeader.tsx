@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react'
-import { Loader2, CircleAlert, Check, X, Bell, MessageCircleQuestion, LogOut, User, LayoutDashboard, ChevronDown } from 'lucide-react'
+import { Loader2, CircleAlert, Check, X, MessageCircleQuestion, LogOut, User, LayoutDashboard, ChevronDown } from 'lucide-react'
 import DatePicker, { type DateRange } from '../common/DatePicker'
 import { formatIsoShort } from '../common/datePickerUtils'
 import { addDaysVN, dateStringVN, rangeDayCount } from '../../utils/dateVN'
 import { useLocation } from 'react-router-dom'
 import { NAV_ICON_BTN } from '../../constants/navStyles'
+import BellButton from '../common/BellButton'
 import { useAuth } from '../../contexts/AuthContext'
 import { setMyEmail, setMyName, updateOwnPassword } from '../../services/authService'
 import FloatingLabelInput from '../common/FloatingLabelInput'
@@ -80,12 +81,7 @@ export default function AddressHeader({ isStaff, activeTab, setActiveTab, profil
                     <span className="text-[15px] font-black tracking-tight truncate text-text">{profile?.name || '...'}</span>
                 </button>}
                 {showTabs && (
-                    <button type="button" aria-label="Việc cần làm" onClick={() => setBellOpen(true)} className={NAV_ICON_BTN}>
-                        <Bell size={19} className={pending > 0 ? 'text-primary' : ''} />
-                        {pending > 0 && (
-                            <span className={`absolute -top-1.5 -right-1.5 h-5 ${pending > 9 ? 'px-1.5' : 'w-5 pl-px'} rounded-full bg-primary text-white text-[11px] font-black flex items-center justify-center leading-none pt-px tabular-nums ring-2 ring-surface`}>{pending}</span>
-                        )}
-                    </button>
+                    <BellButton count={pending} open={bellOpen} onClick={() => setBellOpen(true)} />
                 )}
                 <button type="button" aria-label="Hỗ trợ / góp ý" onClick={onSupportClick} className={NAV_ICON_BTN}>
                     <MessageCircleQuestion size={19} />

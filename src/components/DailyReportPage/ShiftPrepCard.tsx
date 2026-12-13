@@ -140,7 +140,7 @@ export default function ShiftPrepCard({
                         const qty = it.done ? '' : it.sent ? fmt(it.sent) : short && it.warehouse! > 0 ? fmt(it.warehouse!) : it.needPacks > 0 ? formatPackCount(it.needPacks, it.packUnit, it.pack2) : `${it.need} ${it.unit}`
                         const ctaLabel = `${packVerb}${it.kind === 'depleted' ? ' thêm' : ''} ${qty}`
 
-                        // Card Soạn (skipMode): nút bỏ qua (✕/↩) nằm ngay cạnh tên nguyên liệu; viên thuốc ở cuối dòng
+                        // Card Soạn (skipMode): ✎ và ✕/↩ nằm góc phải dòng tên; viên thuốc ở đáy, hết chiều ngang,
                         // vừa là CTA "Lấy N …" vừa là trạng thái tick (cam → xanh "✓ Đã lấy N …" → xám "Bỏ qua"). Viên là span
                         // (không phải button) để tránh lồng button trong button; bấm cả dòng vẫn tick/bỏ tick.
                         if (skipMode) {
@@ -176,25 +176,40 @@ export default function ShiftPrepCard({
                             const meta = ed ? qtyMeta(it, draft, unitKey) : null   // chỉ dòng đang sửa mới cần
                             const shown = meta ? Math.round(draft / meta.step * 10) / 10 : 0
                             const Row = (inert ? 'div' : 'button') as 'button'
+                            // Quầy đang dưới sàn (chưa lấy, cả món "Cần lấy thêm"): kể "đang có" trước, "cần tối thiểu" sau.
+                            const belowMin = !isDone && (it.minCounter ?? 0) > 0 && (it.have ?? 0) < it.minCounter!
+                            // Lấy vì dự báo bán (mức này cao hơn sàn quầy): mức cần = số cần lấy + đang có (kẹp 0) = dự báo còn lại hôm nay.
+                            const target = pending && it.kind !== 'depleted' && it.sent == null && it.minCounter !== undefined
+                                ? Math.round((it.need + Math.max(0, it.have ?? 0)) * 10) / 10 : null
+                            const forecast = target != null && target > it.minCounter! ? target : null
                             return (
                                 <Fragment key={rowKey}>
                                 {heading}
                                 <Row
                                     {...(inert ? {} : { type: 'button' as const, onClick: () => noStock ? onOpen?.(it.ingredient) : onToggle?.(it.ingredient) })}
-                                    className={`flex items-start gap-3 py-2.5 ${groupEnd ? '' : 'border-b border-border/20'} last:border-0 text-left active:scale-[0.99] transition ${isSkipped ? 'opacity-60' : ''}`}
+                                    className={`w-full py-2.5 ${groupEnd ? '' : 'border-b border-border/20'} last:border-0 text-left active:scale-[0.99] transition ${isSkipped ? 'opacity-60' : ''}`}
                                 >
                                     <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-1">
-                                            <span className={`text-[14px] font-bold leading-tight ${muted ? 'text-text-dim line-through' : 'text-text'}`}>
+                                        <div className="flex items-center gap-4">
+                                            <span className={`flex-1 min-w-0 text-[14px] font-bold leading-tight ${muted ? 'text-text-dim line-through' : 'text-text'}`}>
                                                 {ingredientLabel(it.ingredient)}
                                             </span>
+                                            {editable && !ed && (
+                                                <span
+                                                    onClick={(e) => { e.stopPropagation(); setEditing(it.ingredient); setUnitKey(null); setDraft(it.sent ?? it.fillQty ?? it.need) }} // setUnitKey(null): dòng kế tiếp không dính đơn vị của dòng trước
+                                                    title="Sửa số lượng"
+                                                    className="relative after:absolute after:-inset-2 shrink-0 w-7 h-7 flex items-center justify-center rounded-full border border-border/60 text-text-dim hover:text-text active:scale-95 transition"
+                                                >
+                                                    <Pencil size={13} />
+                                                </span>
+                                            )}
                                             {/* Đã tick xong thì không còn gì để "bỏ qua" — ẩn ✕; món đã bỏ qua vẫn giữ ↩ hoàn tác. */}
                                             {!isDone && onSkip && !it.locked && (
                                                 <span
                                                     onClick={(e) => { e.stopPropagation(); onSkip(it.ingredient) }}
                                                     title={isSkipped ? 'Hoàn tác bỏ qua' : 'Bỏ qua — không cần lấy'}
-                                                    // after:-inset-2.5: vùng chạm 44px, hình vẫn 24px — bấm trượt là trúng dòng = lấy hàng thật.
-                                                    className={`relative after:absolute after:-inset-2.5 shrink-0 w-6 h-6 flex items-center justify-center rounded-lg active:scale-95 transition ${isSkipped ? 'text-primary hover:bg-primary/10' : 'text-text-dim hover:text-text hover:bg-border/40'}`}
+                                                    // after:-inset-2: vùng chạm 44px, hình 28px — bấm trượt là trúng dòng = lấy hàng thật.
+                                                    className={`relative after:absolute after:-inset-2 shrink-0 w-7 h-7 flex items-center justify-center rounded-full border border-border/60 active:scale-95 transition ${isSkipped ? 'text-primary hover:bg-primary/10' : 'text-text-dim hover:text-text hover:bg-border/40'}`}
                                                 >
                                                     {isSkipped ? <RotateCcw size={13} /> : <X size={13} />}
                                                 </span>
@@ -217,9 +232,19 @@ export default function ShiftPrepCard({
                                                 </span>
                                             )}
                                             {meta?.over && <span className="block text-danger font-bold">Vượt kho — chỉ lấy tối đa {fmt(meta.out)}</span>}
-                                            {it.minCounter > 0 && !isDone && <span className={`block ${it.minBinding ? 'text-warning font-bold' : ''}`}>Tồn quầy tối thiểu: {fmt(it.minCounter)}</span>}
+                                            {it.minCounter > 0 && !isDone && !belowMin && forecast == null && <span className="block">Tồn quầy cần tối thiểu: {fmt(it.minCounter)}</span>}
                                             {/* Đã lấy thêm → "đầu kỳ + phần vừa lấy" trên một dòng. */}
-                                            {muted && it.restock > 0 ? (
+                                            {forecast != null ? (
+                                                <>
+                                                    <span className="block">Tồn quầy hiện có: {fmt(it.have)}{it.tare > 0 && <> + ({it.tare} {it.unit} bao bì)</>}</span>
+                                                    <span className="block">Dự báo sử dụng hôm nay: {fmt(forecast)}</span>
+                                                </>
+                                            ) : belowMin ? (
+                                                <>
+                                                    <span className="block">{it.haveLabel || 'Tồn quầy hiện có'}: {fmt(it.have)}{it.tare > 0 && <> + ({it.tare} {it.unit} bao bì)</>}</span>
+                                                    <span className="block">Tồn quầy cần tối thiểu: {fmt(it.minCounter)}</span>
+                                                </>
+                                            ) : muted && it.restock > 0 ? (
                                                 <span className="block">Tồn quầy: {fmt(it.have)}{tareTail} + <span className="text-success font-bold">{fmt(it.restock)}</span></span>
                                             ) : (
                                                 <span className="block">{it.haveLabel || haveLabel}: {fmt(it.have)}{tareTail}</span>
@@ -235,7 +260,7 @@ export default function ShiftPrepCard({
                                     {ed && meta ? (
                                         // Cùng kích thước viên Lấy. Chạm ra ngoài / Esc = đóng, chưa ✓ thì chưa ghi gì.
                                         <div
-                                            className={`self-center shrink-0 flex items-stretch w-[148px] h-11 overflow-hidden rounded-xl bg-surface border ${meta.over ? 'border-danger' : 'border-border/60 focus-within:border-primary/60'}`}
+                                            className={`mt-2 flex items-stretch w-full h-11 overflow-hidden rounded-xl bg-surface border ${meta.over ? 'border-danger' : 'border-border/60 focus-within:border-primary/60'}`}
                                             onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setEditing(null) }}
                                             onKeyDown={(e) => { if (e.key === 'Escape') setEditing(null) }}
                                         >
@@ -279,24 +304,14 @@ export default function ShiftPrepCard({
                                             </button>
                                         </div>
                                     ) : <>
-                                    {/* Viên một khối [ ✎ | Lấy 2 bịch ]: ngăn ✎ dính mép trái, nhãn canh giữa phần còn lại. */}
                                     <span
-                                        className={`self-center ${PILL} w-[148px] ${editable ? 'pl-0' : ''} ${
+                                        className={`mt-2 w-full ${PILL} ${
                                         isDone ? 'bg-success/15 text-success'
                                             : isSkipped ? 'bg-border/30 text-text-dim'
                                                 : noStock ? 'bg-danger/10 text-danger'
                                                     : 'bg-primary/10 text-primary'}`}>
-                                        {editable && (
-                                            <span
-                                                onClick={(e) => { e.stopPropagation(); setEditing(it.ingredient); setUnitKey(null); setDraft(it.sent ?? it.fillQty ?? it.need) }} // setUnitKey(null): dòng kế tiếp không dính đơn vị của dòng trước
-                                                title="Sửa số lượng"
-                                                className="self-stretch w-10 shrink-0 flex items-center justify-center border-r border-primary/20 active:scale-90 transition"
-                                            >
-                                                <Pencil size={14} />
-                                            </span>
-                                        )}
                                         {isDone && <Check size={13} strokeWidth={3} />}
-                                        <span className={editable ? 'flex-1 text-center' : ''}>
+                                        <span>
                                             {isDone ? `Đã ${packVerb.toLowerCase()} ${fmt(it.taken ?? it.restock)}` : isSkipped ? 'Bỏ qua' : noStock ? (onOpen ? 'Nhập kho' : 'Hết kho') : ctaLabel}
                                         </span>
                                     </span>

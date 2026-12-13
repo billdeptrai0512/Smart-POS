@@ -51,7 +51,7 @@ function PinBar({ addressId, bell }: { addressId: string; bell: BellProps }) {
 
             {open && (
                 <NoticeSheet
-                    icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{doneCount}/{total} đã xong</span>}
+                    icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{doneCount}/{total}</span>}
                     title="Bạn cần chuẩn bị"
                     onClose={() => { onClose(); settle() }}
                 >
