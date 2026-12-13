@@ -23,7 +23,6 @@ export default function CreateBatchForm({ saving, onSubmit }: Props) {
             <FormField label="Tên thành phẩm">
                 <input
                     type="text"
-                    autoFocus
                     autoCapitalize="words"
                     placeholder="Trân châu nấu"
                     value={name}

@@ -34,7 +34,6 @@ export default function CreateToppingForm({ saving, sourceOptions = [], unitOf, 
                 <FormField label="Tên topping" className="flex-1 min-w-0">
                     <input
                         type="text"
-                        autoFocus
                         autoCapitalize="words"
                         placeholder="Trân châu"
                         value={name}
