@@ -101,6 +101,8 @@ export default function RestockModal({
         if (initialQty != null) subtotalInputRef.current?.focus()
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
+    // Mọi ô nhập trong form rộng bằng ô Số lượng (3 đơn vị thì toggle cần thêm chỗ).
+    const boxWidth = units.length > 2 ? 'w-52' : 'w-40'
     const [subtotal, setSubtotal] = useState(initial?.subtotal ? formatVNDInput(initial.subtotal) : '')
     const [purchaseDate, setPurchaseDate] = useState(initial?.purchaseDate || today)
     // Giờ mua — edit: giữ giờ gốc của phiếu; create: default giờ VN hiện tại.
@@ -252,8 +254,8 @@ export default function RestockModal({
                             <span className="text-[12px] font-bold text-text-secondary uppercase tracking-wide whitespace-nowrap">Ngày mua</span>
                             {/* Ngày | giờ chung 1 khối — cùng pattern toggle-trong-ô của Số lượng / Giảm giá.
                                 KHÔNG overflow-hidden: popover calendar của DatePicker nằm absolute bên trong, sẽ bị cắt. */}
-                            <div className="flex items-center bg-surface border border-border/60 rounded-[8px] hover:border-primary/50 focus-within:border-primary/50 transition-colors">
-                                <DatePicker
+                            <div className={`flex items-center bg-surface border border-border/60 rounded-[8px] hover:border-primary/50 focus-within:border-primary/50 transition-colors ${boxWidth}`}>
+                                <DatePicker className="flex-1 min-w-0"
                                     value={purchaseDate}
                                     max={today}
                                     onChange={setPurchaseDate}
@@ -264,7 +266,7 @@ export default function RestockModal({
                                         <button
                                             type="button"
                                             onClick={toggle}
-                                            className="px-2 py-1.5 text-[13px] font-bold text-text text-center tabular-nums"
+                                            className="w-full px-2 py-2 text-[13px] font-bold text-text text-center tabular-nums"
                                         >
                                             {label}
                                         </button>
@@ -275,7 +277,7 @@ export default function RestockModal({
                                     value={purchaseTime}
                                     onChange={v => { setUserTouchedTime(true); setPurchaseTime(v) }}
                                     aria-label="Giờ mua"
-                                    className="w-14 bg-transparent px-1.5 py-1.5 text-[13px] font-bold text-text text-center tabular-nums placeholder:text-text-dim focus:outline-none"
+                                    className="w-16 shrink-0 bg-transparent px-1.5 py-2 text-[13px] font-bold text-text text-center tabular-nums placeholder:text-text-dim focus:outline-none"
                                 />
                             </div>
                         </div>
@@ -292,7 +294,7 @@ export default function RestockModal({
                                 {qtyUnit !== 'base' && qty && Number(qty) > 0 && (
                                     <span className="text-[10px] text-text-dim tabular-nums leading-none">= {actualQty} {unit}</span>
                                 )}
-                                <div className={`flex items-center bg-surface border border-border/60 rounded-[8px] overflow-hidden focus-within:border-primary/50 transition-colors ${units.length > 2 ? 'w-52' : 'w-40'}`}>
+                                <div className={`flex items-center bg-surface border border-border/60 rounded-[8px] overflow-hidden focus-within:border-primary/50 transition-colors ${boxWidth}`}>
                                     <input
                                         ref={qtyInputRef}
                                         type="text"
@@ -330,14 +332,14 @@ export default function RestockModal({
                                 onChange={setSubtotal}
                                 onKeyDown={e => { if (e.key === 'Enter') handleSubmit() }}
                                 size="sm"
-                                className="w-40"
+                                className={boxWidth}
                             />
                         </div>
 
                         {/* Chi phí thêm */}
                         <div className="flex items-center justify-between gap-3">
                             <span className="text-[12px] font-bold text-text-secondary uppercase tracking-wide">Chi phí</span>
-                            <MoneyInput value={extraCostInput} onChange={setExtraCostInput} size="sm" className="w-40" />
+                            <MoneyInput value={extraCostInput} onChange={setExtraCostInput} size="sm" className={boxWidth} />
                         </div>
 
                         {/* Giảm giá — toggle đ/% nằm trong ô, sát phải */}
@@ -347,7 +349,7 @@ export default function RestockModal({
                                 {discountMode === 'percent' && discountAmount > 0 && (
                                     <span className="text-[10px] text-text-dim tabular-nums leading-none">= {formatVND(discountAmount)}</span>
                                 )}
-                                <div className="flex items-center bg-surface-light border border-border/60 rounded-[12px] overflow-hidden focus-within:border-primary/40 transition-colors w-40">
+                                <div className={`flex items-center bg-surface-light border border-border/60 rounded-[12px] overflow-hidden focus-within:border-primary/40 transition-colors ${boxWidth}`}>
                                     <input
                                         type="text"
                                         inputMode="numeric"
@@ -391,7 +393,7 @@ export default function RestockModal({
                                 onChange={v => { setUserTouchedPaid(true); setPaidInput(v) }}
                                 onBlur={() => { if (paidNum > amountDue && amountDue > 0) setPaidInput(formatVNDInput(amountDue)) }}
                                 size="sm"
-                                className="w-32"
+                                className={boxWidth}
                             />
                         </div>
 
