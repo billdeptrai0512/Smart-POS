@@ -368,9 +368,9 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                     {/* Thông tin thanh toán — ngân hàng + STK + nội dung CK */}
                     {isAnonymous ? null : addrCount > 0 ? (
                         <div className="mt-3.5 pt-3.5 border-t border-border/40 flex flex-col gap-2.5">
-                            <CopyRow label="Ngân hàng" value={BANK_INFO.bank} />
+                            <CopyRow label="Ngân hàng nhận" value={BANK_INFO.bank} />
                             <CopyRow label="Số tài khoản" value={BANK_INFO.accountNumber} onCopy={() => copy(BANK_INFO.accountNumber, 'stk')} copied={copied === 'stk'} />
-                            <CopyRow label="Nội dung" value={transferContent} onCopy={() => copy(transferContent, 'noidung')} copied={copied === 'noidung'} />
+                            <CopyRow label="Nội dung chuyển khoản" value={transferContent} onCopy={() => copy(transferContent, 'noidung')} copied={copied === 'noidung'} />
                         </div>
                     ) : (
                         <p className="mt-3.5 pt-3.5 border-t border-border/40 text-[12px] text-text-secondary font-medium">Chọn chi nhánh để tính tiền</p>
