@@ -7,7 +7,7 @@ import { parseVNDInput, formatVND, formatVNDInput, computeDiscount } from '../..
 import { dateStringVN, timeStringVN } from '../../utils/dateVN'
 import DatePicker from '../common/DatePicker'
 import TimeInput from '../common/TimeInput'
-import { BottomSheet } from '../common/ModalShell'
+import { BottomSheet, SUBMIT_BTN } from '../common/ModalShell'
 import SegmentedControl from '../common/SegmentedControl'
 import type { Discount } from '../../types/domain'
 
@@ -171,8 +171,7 @@ export default function RestockModal({
     const handleSubmit = async () => {
         if (submitting) return
         if (!isValid) {
-            // Nút không disabled cứng nữa (bấm vào lúc thiếu field mà không có phản hồi gì
-            // dễ trông như app treo) — focus field còn thiếu để user thấy ngay cần sửa gì.
+            // Nút bị khoá khi thiếu field; nhánh này chỉ chạy khi nhấn Enter — focus field còn thiếu để user thấy ngay cần sửa gì.
             if (!qty || Number(qty) <= 0) qtyInputRef.current?.focus()
             else subtotalInputRef.current?.focus()
             return
@@ -225,7 +224,7 @@ export default function RestockModal({
                 {/* Header */}
                 <div className="flex items-center justify-between">
                     <div className="flex flex-col">
-                        <span className="text-[11px] font-black text-text-secondary uppercase tracking-wider">{mode === 'edit' ? 'Sửa phiếu nhập' : 'Nhập kho'}</span>
+                        <span className="text-[11px] font-black text-text-secondary uppercase tracking-wider">{mode === 'edit' ? 'Sửa phiếu nhập' : 'Nhập kho mới'}</span>
                         <span className="text-[18px] font-black text-text leading-tight">{ingredientLabel(ingredient)}</span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -468,12 +467,10 @@ export default function RestockModal({
                 {/* Submit */}
                 <button
                     onClick={handleSubmit}
-                    disabled={submitting}
-                    className={`w-full py-3.5 rounded-[14px] text-white text-[15px] font-black uppercase tracking-wide active:scale-[0.98] transition-all disabled:cursor-not-allowed shadow-lg shadow-primary/20 ${
-                        isValid ? 'bg-primary hover:bg-primary/90 active:bg-primary/80' : 'bg-primary/40 disabled:opacity-100'
-                    }`}
+                    disabled={submitting || !isValid}
+                    className={SUBMIT_BTN}
                 >
-                    {submitting ? 'Đang xử lý...' : mode === 'edit' ? 'Lưu thay đổi' : 'Xác nhận nhập kho'}
+                    {submitting ? 'Đang xử lý...' : mode === 'edit' ? 'Lưu thay đổi' : 'Tạo phiếu nhập kho'}
                 </button>
         </BottomSheet>
     )
