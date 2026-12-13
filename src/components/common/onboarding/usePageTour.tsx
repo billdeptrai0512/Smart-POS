@@ -60,7 +60,7 @@ export function usePageTour(page: string, steps: TourStep[], barClassName = 'pt-
             {!allInline && <PageGuideBar ref={barRef} show={guide.show} text={steps[idx].text} onTap={next} className={`${barClassName} ${inline ? 'invisible' : ''}`} collapseClassName={collapseClassName} />}
             {/* Dải inline nằm SAU lớp tối trong cây → ref của nó chưa gắn lúc lớp tối đo (React gắn ref theo thứ tự cây,
                 cùng lượt layout effect) → tìm bằng DOM (nút đã có sẵn), không thì lỗ còn ở chỗ cũ 1 nhịp. */}
-            {step && <FocusMask target={inline ? undefined : barRef} extra={inline ? () => [...step.targets(), q('[data-tour-bar]')] : step.targets} radius={16} delay={800} again={0} watch={step.key} onTap={next} />}
+            {step && <FocusMask target={inline ? undefined : barRef} extra={inline ? () => [...step.targets(), q('[data-tour-bar]')] : step.targets} watch={step.key} onTap={next} />}
         </>
     )
     return { step: step?.key, element, inlineBar }
