@@ -381,7 +381,7 @@ export default function RestockModal({
                         {(discountAmount > 0 || extraCostNum > 0) && (
                             <div className="flex items-center justify-between gap-3">
                                 <span className="text-[12px] font-bold text-text-secondary uppercase tracking-wide">Tổng cộng</span>
-                                <span className="text-[14px] font-black text-primary tabular-nums">{formatVND(amountDue)}</span>
+                                <div className={`bg-surface-light border border-border/60 rounded-[12px] px-2.5 py-1.5 text-right text-[13px] font-black text-primary tabular-nums ${boxWidth}`}>{formatVND(amountDue)}</div>
                             </div>
                         )}
 
