@@ -369,7 +369,13 @@ export default function RestockModal({
                                     <SegmentedControl
                                         options={[{ value: 'amount' as Discount['type'], label: 'đ' }, { value: 'percent' as Discount['type'], label: '%' }]}
                                         value={discountMode}
-                                        onChange={m => { if (m !== discountMode) { setDiscountMode(m); setDiscountInput('') } }}
+                                        onChange={m => {
+                                            if (m === discountMode) return
+                                            // Giữ số đã gõ khi đổi đ ⇄ %. Quá 100 thì không thành % được → để trống.
+                                            const n = discountMode === 'percent' ? Math.round(Number(discountInput)) : Number(discountInput.replace(/\D/g, ''))
+                                            setDiscountMode(m)
+                                            setDiscountInput(!n || (m === 'percent' && n > 100) ? '' : m === 'percent' ? String(n) : formatVNDInput(n))
+                                        }}
                                         className="mr-1.5 shrink-0 bg-surface border border-border/60 rounded-md"
                                         buttonClassName="px-2 py-0.5 text-[11px]"
                                     />
