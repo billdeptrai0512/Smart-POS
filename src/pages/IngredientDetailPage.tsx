@@ -575,7 +575,17 @@ export default function IngredientDetailPage() {
                             canEdit={canEdit}
                             onSaveCounter={saveCounter}
                         />
-                        <DeleteIngredientButton canEdit={canEdit} onDelete={handleDelete} />
+                        {canEdit && (
+                            <div className="flex gap-3">
+                                <DeleteIngredientButton canEdit={canEdit} onDelete={handleDelete} />
+                                <button
+                                    onClick={() => setRestockOpen(true)}
+                                    className="flex-1 text-[12px] font-black uppercase text-bg bg-primary rounded-[12px] px-3 py-2.5 hover:brightness-110 active:scale-[0.99] transition-all"
+                                >
+                                    Nhập kho
+                                </button>
+                            </div>
+                        )}
                     </>
                 ) : (
                     <IngredientHistoryTab
@@ -598,15 +608,11 @@ export default function IngredientDetailPage() {
                 )}
             </main>
 
-            {/* Tab Nhật ký: lọc (chấm = đang có bộ lọc). Tab Thông tin: nhập kho. */}
-            {viewMode === 'history' ? (
+            {/* Tab Nhật ký: lọc (chấm = đang có bộ lọc). Tab Thông tin: nút Nhập kho nằm cạnh nút Xóa. */}
+            {viewMode === 'history' && (
                 <Fab onClick={() => setFilterOpen(true)} label="Lọc nhật ký">
                     <SlidersHorizontal size={18} /> Lọc
                     {Object.values(filter).some(Boolean) && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-text border-2 border-bg" />}
-                </Fab>
-            ) : canEdit && (
-                <Fab onClick={() => setRestockOpen(true)} label="Nhập kho">
-                    Nhập kho
                 </Fab>
             )}
 
