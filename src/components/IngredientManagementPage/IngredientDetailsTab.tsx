@@ -142,11 +142,11 @@ export function IngredientStockPanel({
                 <div className="flex flex-col divide-y divide-border/40">
                     <DailyQtyRow label="Tồn kho đầu ngày" value={warehouseStart} unit={unit} hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2} />
                     <DailyQtyRow
-                        label="Lấy ra" value={todayRestock} unit={unit} hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
+                        label="Lấy ra quầy" value={todayRestock} unit={unit} hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                         sign="−" accentClass={todayRestock > 0 ? 'text-warning' : 'text-text'}
                     />
                     <DailyQtyRow
-                        label="Nhập mới" value={todayRefill} unit={unit} hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
+                        label="Nhập kho mới" value={todayRefill} unit={unit} hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                         sign="+" accentClass={todayRefill > 0 ? 'text-success' : 'text-text'}
                     />
                     <QtyRow
