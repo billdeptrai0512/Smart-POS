@@ -1,19 +1,26 @@
 import { useEffect, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { Check, Gift } from 'lucide-react'
 import NoticeSheet, { SECTION_BAND } from './NoticeSheet'
 import SaveAccountModal from './SaveAccountModal'
-import { markSetupStep, SETUP_DAYS, type useSetupChecklist } from '../../utils/setupChecklist'
+import { markSetupStep, restartSetupGift, setSetupDemo, SETUP_DAYS, type useSetupChecklist } from '../../utils/setupChecklist'
 import { supabase } from '../../lib/supabaseClient'
 import { errorMessage } from '../../utils/errorMessage'
+import { dateFullVN } from '../../utils/dateVN'
 
 type Setup = NonNullable<ReturnType<typeof useSetupChecklist>>
 
-// Hướng bay của 12 mảnh pháo giấy (px, tính từ hộp quà) — vòng tròn, bán kính so le cho tự nhiên.
-const CONFETTI = Array.from({ length: 12 }, (_, k) => {
-    const a = (k / 12) * Math.PI * 2, r = k % 2 ? 56 : 80
-    return [Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r)]
+// 36 mảnh pháo giấy bung từ hộp quà: góc rải đều + lệch, bán kính 110–230px, 2 đợt (đợt 2 trễ 250ms), rơi xuống ở cuối (keyframes gift-confetti).
+const CONFETTI = Array.from({ length: 36 }, (_, k) => {
+    const a = (k / 18) * Math.PI * 2 + (k % 7) * 0.13, r = 110 + ((k * 37) % 120)
+    return { dx: Math.round(Math.cos(a) * r), dy: Math.round(Math.sin(a) * r), delay: k < 18 ? 0 : 250,
+        color: ['bg-[#f8c577]', 'bg-warning', 'bg-white', 'bg-primary'][k % 4], round: k % 3 === 0 }
 })
+// Vàng của quà = vàng giá gói ở trang gia hạn (GOLD, SubscriptionPanel — trang đó lazy nên chép, không import).
+// Giá trị quà = 1 tháng gói (88.888đ) — ghi số tiền cho dễ làm marketing.
+const GIFT_VALUE = '88.888đ' // chữ in hoa sẽ thành 'Đ' → bọc normal-case khi đặt trong chữ uppercase
+const GOLD = 'linear-gradient(135deg, #f8c577, #f59e0b, #d4882f, #b8732a)'
 
 // Bảng chuông của quán mới — danh sách việc + nút Nhận quà (xem utils/setupChecklist.ts).
 // beforeGo: /addresses chưa chọn quán → chọn trước khi sang trang của quán.
@@ -21,23 +28,34 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
     const navigate = useNavigate()
     const [saveOpen, setSaveOpen] = useState(false)
     const [claiming, setClaiming] = useState(false)
-    const [claimed, setClaimed] = useState(false)
+    const [claimed, setClaimed] = useState<string | null>(null) // ngày hết quà (YYYY-MM-DD) — có là đang mừng
     const [claimError, setClaimError] = useState('')
-    // Thử hiệu ứng nhận quà (chỉ dev server): thêm ?quatest vào URL → nút đầy sẵn, bấm chạy hiệu ứng, KHÔNG gọi server, không ghi đã nhận.
+    // Thử luồng nhận quà (chỉ dev server): thêm ?quatest vào URL → bảng đủ việc, bấm chạy hiệu ứng rồi chuông về như quán thường; KHÔNG gọi server, tải lại trang để thử lại.
     const demo = import.meta.env.DEV && new URLSearchParams(window.location.search).has('quatest')
     const claim = async () => {
         setClaiming(true)
         setClaimError('')
-        const { error } = demo ? await new Promise<{ error: null }>(r => setTimeout(() => r({ error: null }), 500))
+        const { data, error } = demo ? await new Promise<{ data: string; error: null }>(r => setTimeout(() => r({ data: new Date(Date.now() + 33 * 864e5).toISOString().slice(0, 10), error: null }), 500))
             : await supabase.rpc('claim_setup_gift', { p_address_id: setup.addressId })
         setClaiming(false)
+        // Máy khác / nhân viên khác nhận trước rồi → coi như xong, đóng bảng (đừng để kẹt nút báo lỗi).
+        if (error?.message?.includes('đã nhận quà rồi')) return finish()
         if (error) return setClaimError(errorMessage(error, 'Không nhận được quà, thử lại sau'))
-        setClaimed(true) // hiệu ứng chạy xong mới đóng
-        setTimeout(() => {
-            if (demo) return setClaimed(false) // bấm lại thử tiếp
-            markSetupStep(setup.addressId, 'gift') // xong hẳn → chuông về như quán thường
-            onClose()
-        }, 2200)
+        setClaimed(typeof data === 'string' ? data : '') // màn mừng che cả trang, bấm Tiếp tục mới xong hẳn; '' = không rõ hạn → ẩn pill
+    }
+    // Lỡ quà → Chơi lại: server mở vòng 3 ngày mới; đồng bộ xong bảng tự về 0 ở các việc mỗi ngày.
+    const retry = async () => {
+        setClaiming(true)
+        setClaimError('')
+        const err = demo ? await new Promise<null>(r => setTimeout(() => { setSetupDemo('retried'); r(null) }, 500))
+            : await restartSetupGift(setup.addressId)
+        setClaiming(false)
+        if (err !== null) setClaimError(err || 'Không chơi lại được, thử lại sau')
+    }
+    function finish() {
+        if (demo) setSetupDemo('done') // thử: bảng biến mất như thật, không ghi gì
+        else markSetupStep(setup.addressId, 'gift') // xong hẳn → chuông về như quán thường (chỉ còn bổ sung tồn kho)
+        onClose()
     }
     // Trang được lazy-load (App.tsx), lần đầu vào phải tải chunk; chuyển trang chạy trong transition nên trang CŨ đứng yên
     // tới khi chunk về → bấm việc thấy khựng. Mở bảng là tải sẵn các trang của việc cần làm (cùng specifier → dùng lại module).
@@ -79,18 +97,8 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
     const tone = (n: number, of: number) => n >= of ? 'text-success' : n > 0 ? 'text-warning' : 'text-danger'
     // Tiến độ thanh quà = mục con đã làm / tổng (việc mỗi ngày tính từng ngày). Đầy = đủ 6 việc.
     const [doneN, totalN] = rows.map(sum).reduce((a, [n, of]) => [a[0] + n, a[1] + of], [0, 0])
-    const ready = demo || setup.tasksLeft === 0
+    const ready = setup.tasksLeft === 0
     const pct = Math.round((doneN / totalN) * 100)
-    // Hộp quà hai bên chữ: đủ việc thì lắc lư mời bấm; nhận xong nảy + bắn pháo giấy.
-    const giftIcon = (
-        <span className="relative">
-            <Gift size={16} className={claimed ? 'gift-pop' : ready && !claiming ? 'gift-wiggle' : ''} />
-            {claimed && CONFETTI.map(([dx, dy], k) => (
-                <span key={k} className={`gift-confetti absolute left-1/2 top-1/2 -ml-1 -mt-1 w-2 h-2 rounded-[2px] ${['bg-primary', 'bg-warning', 'bg-white'][k % 3]}`}
-                    style={{ '--dx': `${dx}px`, '--dy': `${dy}px` } as CSSProperties} />
-            ))}
-        </span>
-    )
     return (
         <NoticeSheet
             icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{rows.length - setup.tasksLeft}/{rows.length}</span>}
@@ -133,16 +141,46 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
                 })}
             </div>
             {/* Quà = thanh tiến độ: nền cam đầy dần theo việc đã làm; đầy (đủ 6 việc) → thành nút bấm nhận 1 tháng (nối sau dùng thử).
-                Nhận xong: nền xanh, hộp quà nảy + pháo giấy, rồi đóng bảng. */}
-            <button type="button" disabled={!ready || claiming || claimed} onClick={claim}
-                className={`${SECTION_BAND} mt-2 relative justify-center transition-colors ${claimed ? 'bg-success text-white' : ready ? 'bg-primary text-white active:brightness-95' : 'bg-surface-light text-text-secondary'}`}>
+                Nhận xong: màn mừng phủ cả trang (hộp quà lớn nảy + pháo giấy) → Tiếp tục → bảng biến mất. */}
+            {/* Lỡ (không còn đủ ngày): còn lượt → nút Chơi lại; hết lượt → dòng xám. */}
+            {setup.missed ? (
+                <button type="button" disabled={!setup.canRetry || claiming} onClick={retry}
+                    className={`${SECTION_BAND} mt-2 justify-center ${setup.canRetry ? 'bg-primary text-white active:brightness-95' : 'bg-surface-light text-text-dim'}`}>
+                    {claiming ? 'Đang mở lại…' : setup.canRetry ? 'Chơi lại' : <>Đã lỡ quà <span className="normal-case">{GIFT_VALUE}</span></>}
+                </button>
+            ) : <button type="button" disabled={!ready || claiming || claimed !== null} onClick={claim}
+                className={`${SECTION_BAND} mt-2 relative justify-center transition-colors ${ready ? 'bg-primary text-white active:brightness-95' : 'bg-surface-light text-text-secondary'}`}>
                 {!ready && <span className="absolute inset-y-0 left-0 bg-primary/30 transition-[width] duration-700" style={{ width: `${pct}%` }} />}
-                {giftIcon}
-                <span className="relative">{claimed ? 'Đã nhận 1 tháng' : claiming ? 'Đang nhận…' : 'Nhận quà'}</span>
-                {giftIcon}
-            </button>
+                <span className="relative">{claiming ? 'Đang nhận…' : <>Nhận <span className="normal-case">{GIFT_VALUE}</span></>}</span>
+            </button>}
             {claimError && <p className="mt-2 text-[12px] text-danger">{claimError}</p>}
             {saveOpen && <SaveAccountModal onClose={() => setSaveOpen(false)} />}
+            {claimed !== null && createPortal(
+                <div className="fixed inset-0 z-[300] grid place-items-center bg-black/75 backdrop-blur-sm px-8 gift-fade">
+                    <div className="relative flex flex-col items-center text-center">
+                        {CONFETTI.map((c, k) => (
+                            <span key={k} className={`gift-confetti absolute left-1/2 top-12 -ml-1.5 -mt-1.5 w-3 ${c.round ? 'h-3 rounded-full' : 'h-1.5 rounded-[2px]'} ${c.color}`}
+                                style={{ '--dx': `${c.dx}px`, '--dy': `${c.dy}px`, animationDelay: `${c.delay}ms` } as CSSProperties} />
+                        ))}
+                        {/* Tia sáng vàng xoay chậm sau hộp quà — tách quà (vàng) khỏi nút bấm (cam). */}
+                        <div className="gift-rays absolute left-1/2 top-12 -ml-32 -mt-32 w-64 h-64 rounded-full pointer-events-none"
+                            style={{ background: 'repeating-conic-gradient(rgba(248,197,119,0.16) 0deg 10deg, transparent 10deg 30deg)', maskImage: 'radial-gradient(circle, black 30%, transparent 70%)' }} />
+                        <div className="gift-pop relative w-24 h-24 rounded-full text-white grid place-items-center shadow-[0_0_56px_rgba(245,158,11,0.5)]" style={{ backgroundImage: GOLD }}>
+                            <Gift size={48} strokeWidth={1.75} />
+                        </div>
+                        <p className="mt-6 text-[22px] font-black text-white uppercase tracking-wider">Đã nhận <span className="normal-case">{GIFT_VALUE}</span></p>
+                        {/* Cùng pill hạn dùng của trang gia hạn (SubscriptionPanel). */}
+                        {claimed && <span className="mt-3 px-2.5 py-1 rounded-full bg-text/10 text-[10px] font-bold uppercase tracking-wide text-text tabular-nums">
+                            Sử dụng đến {dateFullVN(new Date(`${claimed}T12:00:00+07:00`))}
+                        </span>}
+                        <button type="button" onClick={finish}
+                            className="mt-8 px-10 py-3.5 rounded-[14px] bg-primary text-white uppercase font-black text-sm active:scale-[0.98] transition">
+                            Tiếp tục
+                        </button>
+                    </div>
+                </div>,
+                document.body,
+            )}
         </NoticeSheet>
     )
 }

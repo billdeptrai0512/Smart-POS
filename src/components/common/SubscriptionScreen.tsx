@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import type { ReactNode } from 'react'
 import type { UUID } from '../../types/domain'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import SubscriptionPanel from './SubscriptionPanel'
@@ -16,9 +17,10 @@ import { ICON_BTN } from './ModalShell'
  * Props: backTo, preselectAddressId, onDone
  */
 // onSkip: nút "Bỏ qua" (mũi tên phải) góc phải header — luôn hiện, không truyền = disable (khoá cứng).
-interface Props { backTo?: string; preselectAddressId?: UUID; onDone?: () => void; onSkip?: () => void }
+// banner: khối hiện trên bảng gói (vd. mời Chơi lại thử thách quà — SubscriptionPage).
+interface Props { backTo?: string; preselectAddressId?: UUID; onDone?: () => void; onSkip?: () => void; banner?: ReactNode }
 
-export default function SubscriptionScreen({ backTo = '/addresses', preselectAddressId, onDone, onSkip }: Props) {
+export default function SubscriptionScreen({ backTo = '/addresses', preselectAddressId, onDone, onSkip, banner }: Props) {
     const navigate = useNavigate()
 
     return (
@@ -43,6 +45,7 @@ export default function SubscriptionScreen({ backTo = '/addresses', preselectAdd
             </header>
 
             <div className="flex-1 overflow-y-auto px-4 pt-4">
+                {banner}
                 <SubscriptionPanel
                     preselectAddressId={preselectAddressId}
                     onDone={onDone || (() => navigate(backTo))}
