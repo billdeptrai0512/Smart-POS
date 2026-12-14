@@ -10,6 +10,8 @@ import TimeInput from '../common/TimeInput'
 import { BottomSheet, SUBMIT_BTN } from '../common/ModalShell'
 import SegmentedControl from '../common/SegmentedControl'
 import type { Discount } from '../../types/domain'
+import { useAddress } from '../../contexts/AddressContext'
+import { markSetupStep } from '../../utils/setupChecklist'
 
 export type PayMethod = 'cash' | 'transfer'
 export type CashPhase = 'in_shift' | 'post_close'
@@ -76,6 +78,7 @@ export default function RestockModal({
     // đỡ gõ tay khi user mua đúng số dự báo (đa số trường hợp). Chỉ áp dụng create mode.
     initialQty = null,
 }: Props) {
+    const { addressId } = useAddress()
     const today = dateStringVN()
     const hasPack = !!(packSize && packUnit)
     const units = hasPack ? unitTiersOf(packSize, packUnit, pack2, unit) : []
@@ -208,6 +211,7 @@ export default function RestockModal({
                 } : undefined,
                 paidBefore: mode === 'edit' ? initial?.paid ?? 0 : undefined,
             })
+            if (mode === 'create') markSetupStep(addressId, 'restock') // checklist quán mới
             onClose()
         } catch {
             // Error handled by parent

@@ -48,8 +48,8 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
     const goTo = (path: string) => { onClose(); beforeGo?.(); navigate(path) }
     const D = SETUP_DAYS
     // Mỗi việc: dòng tiêu đề (x/y) + các mục con thụt vào viền trái — cùng khuôn danh sách kho (AddressNotice).
-    // Bấm mục con → sang trang làm việc đó. Việc mỗi ngày đếm số ngày đã làm trong 3 ngày dùng thử.
-    const rows: { label: string; items: { hint: string; n: number; of: number; go: () => void }[] }[] = [
+    // Bấm mục con → sang trang làm việc đó. Việc mỗi ngày (today = đã làm hôm nay chưa) hiện 3 ô Ngày 1·2·3 của dùng thử.
+    const rows: { label: string; daily?: boolean; items: { hint: string; n: number; of: number; today?: boolean; go: () => void }[] }[] = [
         { label: 'Tạo tài khoản', items: [
             { hint: 'Lưu tên đăng nhập', n: +setup.account, of: 1, go: () => setSaveOpen(true) },
             { hint: 'Lưu mật khẩu', n: +setup.account, of: 1, go: () => setSaveOpen(true) },
@@ -59,18 +59,19 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
             { hint: 'Thêm 1 món', n: +setup.product, of: 1, go: () => goTo('/category/recipes') },
         ] },
         { label: 'Tạo nguyên liệu mới', items: [
-            { hint: 'Thêm 1 nguyên liệu hoặc bao bì', n: +setup.ingredient, of: 1, go: () => goTo('/inventory/stocking') },
+            { hint: 'Thêm 1 nguyên liệu', n: +setup.ingredient, of: 1, go: () => goTo('/inventory/stocking') },
+            { hint: 'Nhập kho mới', n: +setup.restock, of: 1, go: () => goTo('/inventory/stocking') },
         ] },
         { label: 'Kiểm kê tồn kho', items: [
-            { hint: 'Đếm tồn kho 1 lần', n: +setup.warehouse, of: 1, go: () => goTo('/inventory/warehouse') },
-            { hint: 'Đếm tồn quầy cuối ngày', n: Math.min(setup.counterDays, D), of: D, go: () => goTo('/inventory/management') },
+            { hint: 'Đếm tồn kho', n: +setup.warehouse, of: 1, go: () => goTo('/inventory/warehouse') },
+            { hint: 'Đếm tồn quầy', n: Math.min(setup.counterDays, D), of: D, today: setup.doneToday.counter, go: () => goTo('/inventory/management') },
         ] },
-        { label: 'Bán đơn', items: [
-            { hint: 'Bán 1 đơn mỗi ngày', n: Math.min(setup.orderDays, D), of: D, go: () => goTo('/pos') },
+        { label: 'Bán đơn', daily: true, items: [
+            { hint: 'Tạo 1 đơn', n: Math.min(setup.orderDays, D), of: D, today: setup.doneToday.order, go: () => goTo('/pos') },
         ] },
-        { label: 'Nhập thực thu', items: [
-            { hint: 'Nhập tiền mặt', n: Math.min(setup.cashInDays, D), of: D, go: () => goTo('/report/cashflow') },
-            { hint: 'Nhập chuyển khoản', n: Math.min(setup.transferInDays, D), of: D, go: () => goTo('/report/cashflow') },
+        { label: 'Nhập thực thu', daily: true, items: [
+            { hint: 'Nhập tiền mặt', n: Math.min(setup.cashInDays, D), of: D, today: setup.doneToday.cashIn, go: () => goTo('/report/cashflow') },
+            { hint: 'Nhập chuyển khoản', n: Math.min(setup.transferInDays, D), of: D, today: setup.doneToday.transferIn, go: () => goTo('/report/cashflow') },
         ] },
     ]
     const sum = (r: typeof rows[number]) => r.items.reduce((a, it) => [a[0] + it.n, a[1] + it.of], [0, 0])
@@ -104,7 +105,9 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
                         // Mỗi việc là một khối: tiêu đề + mục con ngay dưới (không kẻ giữa) → đọc thành 1 cụm; đường kẻ nằm GIỮA các việc.
                         <div key={r.label} className={i > 0 ? 'border-t border-border/40' : ''}>
                             <div className={`${SECTION_BAND} pb-1.5 ${n >= of ? 'text-text-dim' : 'text-text'}`}>
-                                <span className={`flex-1 min-w-0 truncate ${n >= of ? 'line-through' : ''}`}>{r.label}</span>
+                                <span className={`flex-1 min-w-0 truncate ${n >= of ? 'line-through' : ''}`}>
+                                    {r.label}{r.daily && <span className="ml-1.5 text-[11px] font-bold text-text-dim normal-case">· mỗi ngày</span>}
+                                </span>
                                 <span className={`shrink-0 tabular-nums ${tone(n, of)}`}>{n}/{of}</span>
                             </div>
                             <div className="ml-1.5 mb-3 pl-3.5 border-l-2 border-primary/50">
@@ -114,7 +117,13 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
                                         <button key={it.hint} type="button" disabled={done} onClick={it.go}
                                             className="w-full py-1.5 flex items-center gap-4 text-left active:scale-[0.99] transition">
                                             <span className={`flex-1 min-w-0 text-[13px] truncate ${done ? 'text-text-dim line-through' : 'text-text-secondary'}`}>{it.hint}</span>
-                                            {done && <Check size={16} className="shrink-0 text-success" />}
+                                            {/* Việc mỗi ngày: 3 ô ngày — ✓ xanh ngày đã làm, ô viền cam = hôm nay còn phải làm, ô mờ = ngày sau. */}
+                                            {it.today !== undefined && !done ? Array.from({ length: it.of }, (_, k) => (
+                                                <span key={k} className={`-ml-2.5 shrink-0 w-6 h-6 rounded-md grid place-items-center text-[11px] font-black tabular-nums ${
+                                                    k < it.n ? 'bg-success/15 text-success' : k === it.n && !it.today ? 'border-2 border-primary text-primary' : 'bg-surface-light text-text-dim'}`}>
+                                                    {k < it.n ? <Check size={14} /> : k + 1}
+                                                </span>
+                                            )) : done && <Check size={16} className="shrink-0 text-success" />}
                                         </button>
                                     )
                                 })}

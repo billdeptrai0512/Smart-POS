@@ -3,7 +3,7 @@ import { dateStringVN } from './dateVN'
 import { supabase } from '../lib/supabaseClient'
 
 // Checklist "Việc cần làm" của quán mới (tạo bằng "Tạo quán"). Việc 1 lần: Tạo tài khoản (hết ẩn danh), Tạo thực đơn mới, Tạo nguyên liệu
-// mới (nguyên liệu hay bao bì đều được). Việc mỗi ngày, đủ 3 ngày dùng thử: Kiểm kê tồn kho (Xác nhận Tồn quầy; Tồn kho thì 1 lần là đủ), Bán đơn, Nhập thực thu (Tiền mặt,
+// mới (thêm 1 món bất kỳ + nhập kho 1 phiếu). Việc mỗi ngày, đủ 3 ngày dùng thử: Kiểm kê tồn kho (Xác nhận Tồn quầy; Tồn kho thì 1 lần là đủ), Bán đơn, Nhập thực thu (Tiền mặt,
 // Chuyển khoản — đếm ngày riêng từng ô). Đủ hết → bấm Nhận quà (1 tháng, server tự kiểm lại — claim_setup_gift, 20261214).
 // Còn việc / chưa nhận quà thì chuông chỉ hiện checklist này (TopNav).
 // Tiến độ nằm ở localStorage của máy này (bảng cập nhật tức thì), mỗi lần mount còn gộp thêm tiến độ thật từ server
@@ -11,7 +11,7 @@ import { supabase } from '../lib/supabaseClient'
 // Có bản ghi = quán mới (LoginPage ghi lúc tạo quán); quán ẩn danh tạo trước bản này không có bản ghi → coi như {}.
 export const SETUP_DAYS = 3
 type DailyStep = 'counter' | 'order' | 'cashIn' | 'transferIn'
-type OnceStep = 'warehouse' | 'product' | 'ingredient' | 'gift'
+type OnceStep = 'warehouse' | 'product' | 'ingredient' | 'restock' | 'gift'
 // Việc mỗi ngày lưu các ngày (YYYY-MM-DD giờ VN) đã làm. Bản cũ lưu true → coi như chưa có ngày nào.
 type SetupProgress = Partial<Record<DailyStep, string[]> & Record<OnceStep, boolean>>
 const DAILY: DailyStep[] = ['counter', 'order', 'cashIn', 'transferIn']
@@ -45,13 +45,13 @@ export function markSetupStep(addressId: string | null | undefined, step: DailyS
 }
 
 // Gộp tiến độ server vào bản của máy này (hợp các ngày, OR các việc 1 lần). Không đổi gì thì không ghi.
-function syncFromServer(addressId: string, srv: { warehouse: boolean; product: boolean; ingredient: boolean; claimed: boolean; counter_dates: string[]; order_dates: string[]; cash_dates: string[] }) {
+function syncFromServer(addressId: string, srv: { warehouse: boolean; product: boolean; ingredient: boolean; restock?: boolean; claimed: boolean; counter_dates: string[]; order_dates: string[]; cash_dates: string[] }) {
     const cur = read(addressId)
     if (!cur) return
     const merge = (a: unknown, b: string[]) => [...new Set([...(Array.isArray(a) ? a as string[] : []), ...b])].sort()
     const next: SetupProgress = {
         ...cur,
-        warehouse: !!cur.warehouse || srv.warehouse, product: !!cur.product || srv.product, ingredient: !!cur.ingredient || srv.ingredient,
+        warehouse: !!cur.warehouse || srv.warehouse, product: !!cur.product || srv.product, ingredient: !!cur.ingredient || srv.ingredient, restock: !!cur.restock || !!srv.restock,
         gift: !!cur.gift || srv.claimed,
         // Server chỉ biết ngày đã lưu thực thu (không phân biệt ô) → tính cho cả 2 ô.
         counter: merge(cur.counter, srv.counter_dates), order: merge(cur.order, srv.order_dates),
@@ -84,12 +84,15 @@ export function useSetupChecklist(addressId: string | null | undefined, isAnonym
     const counterDays = days(progress?.counter), orderDays = days(progress?.order)
     const cashInDays = days(progress?.cashIn), transferInDays = days(progress?.transferIn)
     const warehouse = !!progress?.warehouse, product = !!progress?.product
-    const ingredient = !!progress?.ingredient
+    const ingredient = !!progress?.ingredient, restock = !!progress?.restock
+    // Việc mỗi ngày đã làm hôm nay chưa → bảng tô ô ngày hiện tại.
+    const today = dateStringVN()
+    const doneToday = Object.fromEntries(DAILY.map(k => [k, days(progress?.[k]) > 0 && (progress![k] as string[]).includes(today)])) as Record<DailyStep, boolean>
     const audit = warehouse && counterDays >= SETUP_DAYS
     const order = orderDays >= SETUP_DAYS, cash = cashInDays >= SETUP_DAYS && transferInDays >= SETUP_DAYS
-    const tasksLeft = +!audit + +isAnonymous + +!order + +!cash + +!product + +!ingredient
+    const tasksLeft = +!audit + +isAnonymous + +!order + +!cash + +!product + +!(ingredient && restock)
     return {
-        addressId: addressId!, account: !isAnonymous, product, ingredient, warehouse,
+        addressId: addressId!, account: !isAnonymous, product, ingredient, restock, warehouse, doneToday,
         counterDays, orderDays, cashInDays, transferInDays, audit, order, cash, tasksLeft, remaining: tasksLeft || 1,
     }
 }
