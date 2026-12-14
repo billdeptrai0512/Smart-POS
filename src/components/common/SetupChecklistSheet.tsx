@@ -1,43 +1,90 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, ChevronRight, Gift } from 'lucide-react'
+import { Check, Gift } from 'lucide-react'
 import NoticeSheet, { SECTION_BAND } from './NoticeSheet'
 import SaveAccountModal from './SaveAccountModal'
 import { markSetupStep, SETUP_DAYS, type useSetupChecklist } from '../../utils/setupChecklist'
 import { supabase } from '../../lib/supabaseClient'
-import { PLAN } from '../../constants/monetization'
 import { errorMessage } from '../../utils/errorMessage'
 
 type Setup = NonNullable<ReturnType<typeof useSetupChecklist>>
 
-// Bảng chuông của quán mới: 6 việc theo thứ tự ngày đầu — Tạo tài khoản (nhanh, giữ được thực đơn đã nhập), Tạo món mới, Tạo nguyên liệu
-// mới, Kiểm kê (Tồn quầy + Tồn kho), Bán đơn đầu tiên, Nhập thực thu lúc đóng ca. Việc xong thì gạch + ✓. Xong đủ → nút Nhận quà
-// (claim_setup_gift — server tự kiểm lại 6 việc, chỉ nhận trong 3 ngày dùng thử).
+// Hướng bay của 12 mảnh pháo giấy (px, tính từ hộp quà) — vòng tròn, bán kính so le cho tự nhiên.
+const CONFETTI = Array.from({ length: 12 }, (_, k) => {
+    const a = (k / 12) * Math.PI * 2, r = k % 2 ? 56 : 80
+    return [Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r)]
+})
+
+// Bảng chuông của quán mới — danh sách việc + nút Nhận quà (xem utils/setupChecklist.ts).
 // beforeGo: /addresses chưa chọn quán → chọn trước khi sang trang của quán.
 export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setup: Setup; onClose: () => void; beforeGo?: () => void }) {
     const navigate = useNavigate()
     const [saveOpen, setSaveOpen] = useState(false)
     const [claiming, setClaiming] = useState(false)
+    const [claimed, setClaimed] = useState(false)
     const [claimError, setClaimError] = useState('')
+    // Thử hiệu ứng nhận quà (chỉ dev server): thêm ?quatest vào URL → nút đầy sẵn, bấm chạy hiệu ứng, KHÔNG gọi server, không ghi đã nhận.
+    const demo = import.meta.env.DEV && new URLSearchParams(window.location.search).has('quatest')
     const claim = async () => {
         setClaiming(true)
         setClaimError('')
-        const { error } = await supabase.rpc('claim_setup_gift', { p_address_id: setup.addressId })
+        const { error } = demo ? await new Promise<{ error: null }>(r => setTimeout(() => r({ error: null }), 500))
+            : await supabase.rpc('claim_setup_gift', { p_address_id: setup.addressId })
         setClaiming(false)
         if (error) return setClaimError(errorMessage(error, 'Không nhận được quà, thử lại sau'))
-        markSetupStep(setup.addressId, 'gift') // xong hẳn → chuông về như quán thường
-        onClose()
+        setClaimed(true) // hiệu ứng chạy xong mới đóng
+        setTimeout(() => {
+            if (demo) return setClaimed(false) // bấm lại thử tiếp
+            markSetupStep(setup.addressId, 'gift') // xong hẳn → chuông về như quán thường
+            onClose()
+        }, 2200)
     }
     const goTo = (path: string) => { onClose(); beforeGo?.(); navigate(path) }
-    const rows = [
-        { label: 'Tạo tài khoản', done: setup.account, count: `${setup.account ? 1 : 0}/1`, go: () => setSaveOpen(true) },
-        { label: 'Tạo thực đơn mới', done: setup.product, count: `${+setup.product}/1`, go: () => goTo('/category/recipes') },
-        { label: 'Tạo nguyên liệu mới', done: setup.ingredient, count: `${+setup.ingredient}/1`, go: () => goTo('/inventory/stocking') },
-        // Việc mỗi ngày: x/3 = số ngày đã làm trong 3 ngày dùng thử. Kiểm kê: Tồn kho 1 lần (khai tồn ban đầu) rồi Tồn quầy mỗi ngày.
-        { label: 'Kiểm kê tồn kho', done: setup.audit, count: `${setup.counterDays}/${SETUP_DAYS}`, go: () => goTo(`/inventory/${setup.warehouse ? 'management' : 'warehouse'}`) },
-        { label: 'Bán đơn', done: setup.order, count: `${setup.orderDays}/${SETUP_DAYS}`, go: () => goTo('/pos') },
-        { label: 'Nhập thực thu', done: setup.cash, count: `${setup.cashDays}/${SETUP_DAYS}`, go: () => goTo('/report/cashflow') },
+    const D = SETUP_DAYS
+    // Mỗi việc: dòng tiêu đề (x/y) + các mục con thụt vào viền trái — cùng khuôn danh sách kho (AddressNotice).
+    // Bấm mục con → sang trang làm việc đó. Việc mỗi ngày đếm số ngày đã làm trong 3 ngày dùng thử.
+    const rows: { label: string; items: { hint: string; n: number; of: number; go: () => void }[] }[] = [
+        { label: 'Tạo tài khoản', items: [
+            { hint: 'Lưu tên đăng nhập', n: +setup.account, of: 1, go: () => setSaveOpen(true) },
+            { hint: 'Lưu mật khẩu', n: +setup.account, of: 1, go: () => setSaveOpen(true) },
+            { hint: 'Lưu email', n: +setup.account, of: 1, go: () => setSaveOpen(true) },
+        ] },
+        { label: 'Tạo thực đơn mới', items: [
+            { hint: 'Thêm 1 món', n: +setup.product, of: 1, go: () => goTo('/category/recipes') },
+        ] },
+        { label: 'Tạo nguyên liệu mới', items: [
+            { hint: 'Thêm 1 nguyên liệu', n: +setup.ingredient, of: 1, go: () => goTo('/inventory/stocking') },
+            { hint: 'Thêm 1 bao bì', n: +setup.packaging, of: 1, go: () => goTo('/inventory/stocking') },
+        ] },
+        { label: 'Kiểm kê tồn kho', items: [
+            { hint: 'Đếm tồn kho 1 lần', n: +setup.warehouse, of: 1, go: () => goTo('/inventory/warehouse') },
+            { hint: 'Đếm tồn quầy cuối ngày', n: Math.min(setup.counterDays, D), of: D, go: () => goTo('/inventory/management') },
+        ] },
+        { label: 'Bán đơn', items: [
+            { hint: 'Bán 1 đơn mỗi ngày', n: Math.min(setup.orderDays, D), of: D, go: () => goTo('/pos') },
+        ] },
+        { label: 'Nhập thực thu', items: [
+            { hint: 'Nhập tiền mặt', n: Math.min(setup.cashInDays, D), of: D, go: () => goTo('/report/cashflow') },
+            { hint: 'Nhập chuyển khoản', n: Math.min(setup.transferInDays, D), of: D, go: () => goTo('/report/cashflow') },
+        ] },
     ]
+    const sum = (r: typeof rows[number]) => r.items.reduce((a, it) => [a[0] + it.n, a[1] + it.of], [0, 0])
+    // Số x/y chỉ ở dòng tiêu đề mỗi việc (đỏ chưa làm, cam dở dang, xanh xong); mục con xong thì chỉ có ✓ xanh.
+    const tone = (n: number, of: number) => n >= of ? 'text-success' : n > 0 ? 'text-warning' : 'text-danger'
+    // Tiến độ thanh quà = mục con đã làm / tổng (việc mỗi ngày tính từng ngày). Đầy = đủ 6 việc.
+    const [doneN, totalN] = rows.map(sum).reduce((a, [n, of]) => [a[0] + n, a[1] + of], [0, 0])
+    const ready = demo || setup.tasksLeft === 0
+    const pct = Math.round((doneN / totalN) * 100)
+    // Hộp quà hai bên chữ: đủ việc thì lắc lư mời bấm; nhận xong nảy + bắn pháo giấy.
+    const giftIcon = (
+        <span className="relative">
+            <Gift size={16} className={claimed ? 'gift-pop' : ready && !claiming ? 'gift-wiggle' : ''} />
+            {claimed && CONFETTI.map(([dx, dy], k) => (
+                <span key={k} className={`gift-confetti absolute left-1/2 top-1/2 -ml-1 -mt-1 w-2 h-2 rounded-[2px] ${['bg-primary', 'bg-warning', 'bg-white'][k % 3]}`}
+                    style={{ '--dx': `${dx}px`, '--dy': `${dy}px` } as CSSProperties} />
+            ))}
+        </span>
+    )
     return (
         <NoticeSheet
             icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{rows.length - setup.tasksLeft}/{rows.length}</span>}
@@ -45,21 +92,42 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
             onClose={onClose}
             hideAccountRow
         >
-            {/* Cùng khuôn bảng "Bạn cần chuẩn bị" (PrepPinBar/ShiftPrepCard): mỗi việc một dải nhóm, x/y bên phải. */}
-            {rows.map((r, i) => (
-                <button key={r.label} type="button" disabled={r.done} onClick={r.go} className={`${SECTION_BAND} ${i === 0 ? '-mt-1' : 'mt-2'} bg-surface-light text-text-secondary`}>
-                    <span className={`flex-1 ${r.done ? 'line-through' : ''}`}>{r.label}</span>
-                    <span className="tabular-nums opacity-70">{r.count}</span>
-                    {r.done ? <Check size={16} className="text-success" /> : <ChevronRight size={16} />}
-                </button>
-            ))}
-            {/* Quà: làm đủ 6 việc (3 việc mỗi ngày đủ 3 ngày) thì bấm nhận 1 tháng (giá gói), nối tiếp sau 3 ngày dùng thử. */}
-            <button type="button" disabled={setup.tasksLeft > 0 || claiming} onClick={claim}
-                className={`${SECTION_BAND} mt-2 ${setup.tasksLeft ? 'bg-surface-light text-text-secondary opacity-60' : 'bg-primary text-white'}`}>
-                <Gift size={16} />
-                <span className="flex-1">{claiming ? 'Đang nhận quà…' : `Nhận quà ${PLAN.price.toLocaleString('en-US')}đ · ${PLAN.periodLabel}`}</span>
+            <div className="-mt-1 flex flex-col">
+                {rows.map((r, i) => {
+                    const [n, of] = sum(r)
+                    return (
+                        // Mỗi việc là một khối: tiêu đề + mục con ngay dưới (không kẻ giữa) → đọc thành 1 cụm; đường kẻ nằm GIỮA các việc.
+                        <div key={r.label} className={i > 0 ? 'border-t border-border/40' : ''}>
+                            <div className={`${SECTION_BAND} pb-1.5 ${n >= of ? 'text-text-dim' : 'text-text'}`}>
+                                <span className={`flex-1 min-w-0 truncate ${n >= of ? 'line-through' : ''}`}>{r.label}</span>
+                                <span className={`shrink-0 tabular-nums ${tone(n, of)}`}>{n}/{of}</span>
+                            </div>
+                            <div className="ml-1.5 mb-3 pl-3.5 border-l-2 border-primary/50">
+                                {r.items.map(it => {
+                                    const done = it.n >= it.of
+                                    return (
+                                        <button key={it.hint} type="button" disabled={done} onClick={it.go}
+                                            className="w-full py-1.5 flex items-center gap-4 text-left active:scale-[0.99] transition">
+                                            <span className={`flex-1 min-w-0 text-[13px] truncate ${done ? 'text-text-dim line-through' : 'text-text-secondary'}`}>{it.hint}</span>
+                                            {done && <Check size={16} className="shrink-0 text-success" />}
+                                        </button>
+                                    )
+                                })}
+                            </div>
+                        </div>
+                    )
+                })}
+            </div>
+            {/* Quà = thanh tiến độ: nền cam đầy dần theo việc đã làm; đầy (đủ 6 việc) → thành nút bấm nhận 1 tháng (nối sau dùng thử).
+                Nhận xong: nền xanh, hộp quà nảy + pháo giấy, rồi đóng bảng. */}
+            <button type="button" disabled={!ready || claiming || claimed} onClick={claim}
+                className={`${SECTION_BAND} mt-2 relative justify-center transition-colors ${claimed ? 'bg-success text-white' : ready ? 'bg-primary text-white active:brightness-95' : 'bg-surface-light text-text-secondary'}`}>
+                {!ready && <span className="absolute inset-y-0 left-0 bg-primary/30 transition-[width] duration-700" style={{ width: `${pct}%` }} />}
+                {giftIcon}
+                <span className="relative">{claimed ? 'Đã nhận 1 tháng' : claiming ? 'Đang nhận…' : 'Nhận quà'}</span>
+                {giftIcon}
             </button>
-            <p className="mt-2 text-[12px] text-text-secondary">{claimError || 'Kiểm kê, bán đơn và nhập thực thu mỗi ngày, đủ 3 ngày dùng thử để nhận 1 tháng miễn phí.'}</p>
+            {claimError && <p className="mt-2 text-[12px] text-danger">{claimError}</p>}
             {saveOpen && <SaveAccountModal onClose={() => setSaveOpen(false)} />}
         </NoticeSheet>
     )

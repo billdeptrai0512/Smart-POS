@@ -3,18 +3,18 @@ import { dateStringVN } from './dateVN'
 import { supabase } from '../lib/supabaseClient'
 
 // Checklist "Việc cần làm" của quán mới (tạo bằng "Tạo quán"). Việc 1 lần: Tạo tài khoản (hết ẩn danh), Tạo thực đơn mới, Tạo nguyên liệu
-// mới. Việc mỗi ngày, đủ 3 ngày dùng thử: Kiểm kê tồn kho (Xác nhận Tồn quầy; Tồn kho thì 1 lần là đủ), Bán đơn, Nhập thực thu (lưu cả
-// Tiền mặt lẫn Chuyển khoản). Đủ hết → bấm Nhận quà (1 tháng, server tự kiểm lại — claim_setup_gift, 20261214).
+// mới (1 nguyên liệu + 1 bao bì). Việc mỗi ngày, đủ 3 ngày dùng thử: Kiểm kê tồn kho (Xác nhận Tồn quầy; Tồn kho thì 1 lần là đủ), Bán đơn, Nhập thực thu (Tiền mặt,
+// Chuyển khoản — đếm ngày riêng từng ô). Đủ hết → bấm Nhận quà (1 tháng, server tự kiểm lại — claim_setup_gift, 20261214).
 // Còn việc / chưa nhận quà thì chuông chỉ hiện checklist này (TopNav).
 // Tiến độ nằm ở localStorage của máy này (bảng cập nhật tức thì), mỗi lần mount còn gộp thêm tiến độ thật từ server
 // (setup_gift_status) → việc làm ở máy khác / nhân viên khác cũng hiện, nút Nhận quà không bị khoá oan.
 // Có bản ghi = quán mới (LoginPage ghi lúc tạo quán); quán ẩn danh tạo trước bản này không có bản ghi → coi như {}.
 export const SETUP_DAYS = 3
-type DailyStep = 'counter' | 'order' | 'cash'
-type OnceStep = 'warehouse' | 'product' | 'ingredient' | 'gift'
+type DailyStep = 'counter' | 'order' | 'cashIn' | 'transferIn'
+type OnceStep = 'warehouse' | 'product' | 'ingredient' | 'packaging' | 'gift'
 // Việc mỗi ngày lưu các ngày (YYYY-MM-DD giờ VN) đã làm. Bản cũ lưu true → coi như chưa có ngày nào.
 type SetupProgress = Partial<Record<DailyStep, string[]> & Record<OnceStep, boolean>>
-const DAILY: DailyStep[] = ['counter', 'order', 'cash']
+const DAILY: DailyStep[] = ['counter', 'order', 'cashIn', 'transferIn']
 
 const KEY = 'setup_checklist:'
 const EVENT = 'setup-checklist-change'
@@ -45,15 +45,17 @@ export function markSetupStep(addressId: string | null | undefined, step: DailyS
 }
 
 // Gộp tiến độ server vào bản của máy này (hợp các ngày, OR các việc 1 lần). Không đổi gì thì không ghi.
-function syncFromServer(addressId: string, srv: { warehouse: boolean; product: boolean; ingredient: boolean; claimed: boolean; counter_dates: string[]; order_dates: string[]; cash_dates: string[] }) {
+function syncFromServer(addressId: string, srv: { warehouse: boolean; product: boolean; ingredient: boolean; packaging?: boolean; claimed: boolean; counter_dates: string[]; order_dates: string[]; cash_dates: string[] }) {
     const cur = read(addressId)
     if (!cur) return
     const merge = (a: unknown, b: string[]) => [...new Set([...(Array.isArray(a) ? a as string[] : []), ...b])].sort()
     const next: SetupProgress = {
         ...cur,
-        warehouse: !!cur.warehouse || srv.warehouse, product: !!cur.product || srv.product, ingredient: !!cur.ingredient || srv.ingredient,
+        warehouse: !!cur.warehouse || srv.warehouse, product: !!cur.product || srv.product, ingredient: !!cur.ingredient || srv.ingredient, packaging: !!cur.packaging || !!srv.packaging,
         gift: !!cur.gift || srv.claimed,
-        counter: merge(cur.counter, srv.counter_dates), order: merge(cur.order, srv.order_dates), cash: merge(cur.cash, srv.cash_dates),
+        // Server chỉ biết ngày đã lưu thực thu (không phân biệt ô) → tính cho cả 2 ô.
+        counter: merge(cur.counter, srv.counter_dates), order: merge(cur.order, srv.order_dates),
+        cashIn: merge(cur.cashIn, srv.cash_dates), transferIn: merge(cur.transferIn, srv.cash_dates),
     }
     if (JSON.stringify(next) === JSON.stringify(cur)) return
     localStorage.setItem(KEY + addressId, JSON.stringify(next))
@@ -79,13 +81,15 @@ export function useSetupChecklist(addressId: string | null | undefined, isAnonym
     }, [tracking, addressId])
     if (!progress && !isAnonymous) return null
     if (progress?.gift) return null
-    const counterDays = days(progress?.counter), orderDays = days(progress?.order), cashDays = days(progress?.cash)
-    const warehouse = !!progress?.warehouse, product = !!progress?.product, ingredient = !!progress?.ingredient
+    const counterDays = days(progress?.counter), orderDays = days(progress?.order)
+    const cashInDays = days(progress?.cashIn), transferInDays = days(progress?.transferIn)
+    const warehouse = !!progress?.warehouse, product = !!progress?.product
+    const ingredient = !!progress?.ingredient, packaging = !!progress?.packaging
     const audit = warehouse && counterDays >= SETUP_DAYS
-    const order = orderDays >= SETUP_DAYS, cash = cashDays >= SETUP_DAYS
-    const tasksLeft = +!audit + +isAnonymous + +!order + +!cash + +!product + +!ingredient
+    const order = orderDays >= SETUP_DAYS, cash = cashInDays >= SETUP_DAYS && transferInDays >= SETUP_DAYS
+    const tasksLeft = +!audit + +isAnonymous + +!order + +!cash + +!product + +!(ingredient && packaging)
     return {
-        addressId: addressId!, account: !isAnonymous, product, ingredient, warehouse,
-        counterDays, orderDays, cashDays, audit, order, cash, tasksLeft, remaining: tasksLeft || 1,
+        addressId: addressId!, account: !isAnonymous, product, ingredient, packaging, warehouse,
+        counterDays, orderDays, cashInDays, transferInDays, audit, order, cash, tasksLeft, remaining: tasksLeft || 1,
     }
 }

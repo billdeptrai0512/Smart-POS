@@ -333,7 +333,8 @@ export default function IngredientManagementPage() {
         // Chặn trùng: upsert sẽ ghi đè giá vốn về 0 + tên của nguyên liệu đã có.
         if (key in ingredientCosts) throw new Error(`"${ingredientLabel(key)}" đã có trong kho`)
         await upsertIngredientCost(key, unitCost, addressId, unit || 'đv', { displayName: name.replace(/\s+/g, ' ') })
-        markSetupStep(addressId, 'ingredient') // checklist quán mới
+        // Checklist quán mới: nhóm thuộc tab Bao bì → việc "Thêm 1 bao bì", còn lại "Thêm 1 nguyên liệu".
+        markSetupStep(addressId, ingredientGroups?.find(g => g.id === groupId)?.section === 'packaging' ? 'packaging' : 'ingredient')
         // category (báo cáo "Mua bao bì" vs "Mua nguyên liệu") đi theo section của nhóm — trigger DB ép.
         if (groupId) {
             if (!addressId) throw new Error('Cần chọn một địa chỉ cụ thể (không áp dụng cho Mẫu mặc định)')

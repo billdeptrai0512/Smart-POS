@@ -577,6 +577,31 @@ body.pwa-banner-open .address-scroll-list {
 /* Dòng mới trong sheet Quản lý danh mục bung ra + hiện dần */
 .category-row-enter { animation: restock-slide-in 0.25s ease-out backwards; }
 
+/* Nhận quà nhiệm vụ (SetupChecklistSheet): hộp quà nảy + pháo giấy bắn ra từ hộp (mỗi mảnh có --dx/--dy riêng). */
+@keyframes gift-pop {
+  0% { transform: scale(1) rotate(0); }
+  30% { transform: scale(1.6) rotate(-14deg); }
+  55% { transform: scale(0.9) rotate(10deg); }
+  80% { transform: scale(1.15) rotate(-4deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+.gift-pop { animation: gift-pop 0.8s ease-out; }
+@keyframes gift-confetti {
+  0% { opacity: 1; transform: translate(0, 0) scale(1) rotate(0); }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.6) rotate(240deg); }
+}
+.gift-confetti { animation: gift-confetti 0.9s ease-out forwards; }
+/* Đủ việc, chờ bấm nhận: hộp quà lắc lư từng nhịp (nghỉ giữa các nhịp để không rối mắt). */
+@keyframes gift-wiggle {
+  0%, 60%, 100% { transform: rotate(0) scale(1); }
+  10% { transform: rotate(-14deg) scale(1.15); }
+  20% { transform: rotate(12deg) scale(1.15); }
+  30% { transform: rotate(-8deg) scale(1.1); }
+  40% { transform: rotate(4deg) scale(1.05); }
+}
+.gift-wiggle { animation: gift-wiggle 1.6s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  .gift-pop, .gift-confetti, .gift-wiggle { animation: none; }
 }

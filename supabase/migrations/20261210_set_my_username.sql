@@ -39,3 +39,15 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION public.set_my_username() FROM PUBLIC, anon;
 GRANT  EXECUTE ON FUNCTION public.set_my_username() TO authenticated;
+
+-- Bù cho tài khoản đã "Lưu tài khoản" lúc hàm này chưa có trên DB (lỗi PGRST202 "Could not find the function
+-- public.set_my_username", phát hiện 2026-12-14): auth user đã có email @coffee.local (đăng nhập được) nhưng
+-- users.username còn NULL. Điền lại từ email. Email thật họ nhập lúc đó (set_my_email chạy SAU hàm này) thì mất —
+-- phải nhập lại ở mục email. IDEMPOTENT: chỉ đụng row username NULL.
+UPDATE users u
+SET username = split_part(lower(au.email), '@', 1)
+FROM auth.users au
+WHERE au.id = u.auth_id
+  AND u.username IS NULL
+  AND NOT au.is_anonymous
+  AND lower(au.email) LIKE '%@coffee.local';
