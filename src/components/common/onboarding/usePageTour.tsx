@@ -16,15 +16,17 @@ export const q = (sel: string) => document.querySelector(sel)
 // Trả `element` (dải + lớp tối) cho trang đặt ở chỗ dải nên nằm, và `step` (key bước đang xem) để trang tự thêm hiệu ứng.
 // barClassName: khoảng cách đặt TRONG phần co lại (co về 0 cùng dải). Dải nằm trong khung flex gap-3 (header Thực đơn/
 // Nguyên liệu) thì truyền collapseClassName '-mt-3' để bù gap — không thì dải đã thu (hay chưa từng hiện) vẫn chừa 12px.
-export function usePageTour(page: string, steps: TourStep[], barClassName = 'pt-3', collapseClassName?: string) {
+// steps = null: trang còn đang tải — chưa hiện guide nhưng vẫn giữ chuông im (không thì chuông lắc trong lúc tải rồi guide mới bật).
+export function usePageTour(page: string, pending: TourStep[] | null, barClassName = 'pt-3', collapseClassName?: string) {
     const guide = usePageGuide(page)
+    const steps = pending ?? []
     const [i, setI] = useState(0)
     const barRef = useRef<HTMLDivElement>(null)
     const idx = Math.min(i, steps.length - 1)
     const step = guide.show && steps.length ? steps[idx] : undefined
     const next = () => (i + 1 >= steps.length ? guide.finish() : setI(i + 1))
 
-    const touring = !!step
+    const touring = !!step || (guide.show && pending === null)
     useEffect(() => (touring ? startTour() : undefined), [touring])
 
     // Cuộn chỗ cần xem vào màn hình trước khi lớp tối đo lỗ (FocusMask đo sau `delay`).

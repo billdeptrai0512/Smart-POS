@@ -1,6 +1,9 @@
 import { startOfDayVN } from './dateVN'
 import type { Row } from '../types/domain'
 
+// Gói không trả tiền, hiển thị như dùng thử: trial, ân hạn chuyển đổi 3 ngày (20261044), quà làm đủ nhiệm vụ (20261214).
+const FREE_NOTES = ['trial', 'grace', 'gift']
+
 // Gói hiệu lực = dòng valid_to muộn nhất trong các dòng còn hạn hôm nay.
 // Paid nối tiếp trial → dòng muộn nhất là paid → status 'paid'.
 // Dùng chung giữa SubscriptionBadge (hiển thị) và fetchSubscriptionStatuses (sort danh sách).
@@ -36,17 +39,16 @@ export function computeSubscriptionStatus(rows?: Row[] | null) {
         return from <= today && today <= to
     })
     if (active.length === 0) {
-        // Không dòng nào còn hạn: 0 dòng = chưa đăng ký; dòng muộn nhất là trial/grace = hết dùng thử.
+        // Không dòng nào còn hạn: 0 dòng = chưa đăng ký; dòng muộn nhất là gói miễn phí = hết dùng thử.
         const latest = (rows || []).reduce<Row | null>((a, b) => (!a || b.valid_to > a.valid_to ? b : a), null)
-        return { status: 'none', validTo: null, trialEnded: latest?.note === 'trial' || latest?.note === 'grace' }
+        return { status: 'none', validTo: null, trialEnded: FREE_NOTES.includes(latest?.note) }
     }
     // Dòng trả trước nối sau ân hạn/trial có valid_from ở tương lai (confirm_payment nối tiếp) — vẫn tính để
     // badge hiện "Đã đăng ký" ngay khi đã chuyển khoản, không đợi tới ngày bắt đầu.
     const upcoming = (rows || []).filter(r => startOfDayVN(new Date(r.valid_from)) > today)
     const dominant = [...active, ...upcoming].reduce((a, b) => (b.valid_to > a.valid_to ? b : a))
     return {
-        // 'grace' = ân hạn chuyển đổi 3 ngày (20261044) → hiển thị như dùng thử.
-        status: dominant.note === 'trial' || dominant.note === 'grace' ? 'trial' : 'paid',
+        status: FREE_NOTES.includes(dominant.note) ? 'trial' : 'paid',
         daysLeft: Math.round((startOfDayVN(new Date(dominant.valid_to)).getTime() - today.getTime()) / 86400000),
         validTo: dominant.valid_to,
     }

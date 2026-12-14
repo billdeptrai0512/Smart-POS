@@ -348,11 +348,11 @@ export default function HistoryPage() {
     // Chi phí: nút Tạo mới (dải ngay trên nút nổi).
     // Đợi dữ liệu tải xong mới hiện — không thì lớp tối bật lên trước khi thẻ Tổng cộng có số.
     const salesLoading = isTodayScope ? isLoadingHistory : isLoadingRangeOrders
-    const tour = usePageTour('history', activeTab !== 'sales' || salesLoading ? [] : [
+    const tour = usePageTour('history', activeTab !== 'sales' ? [] : salesLoading ? null : [
         { key: 'summary', text: 'Báo cáo tổng hợp bán hàng', targets: () => [q('[data-guide="sales-card"]')], inline: true, hint: 'onboarding-hint' },
         { key: 'date', text: 'Bấm để chọn ngày khác', targets: () => [q('[data-guide="date"]')], inline: true, hint: 'onboarding-hint' },
     ])
-    const expenseTour = usePageTour('history-expense', activeTab !== 'expense' || isReadOnly || isLoadingExpenses ? [] : [
+    const expenseTour = usePageTour('history-expense', activeTab !== 'expense' || isReadOnly ? [] : isLoadingExpenses ? null : [
         { key: 'add', text: 'Bấm để tạo chi phí', targets: () => [q('[aria-label="Thêm chi phí"]')], inline: true, hint: 'onboarding-hint-solid' },
     ])
 

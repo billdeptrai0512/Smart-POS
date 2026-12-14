@@ -43,6 +43,7 @@ import { dateStringVN, dateShortVN, dateFullVN } from '../utils/dateVN'
 import { DateRangePicker } from '../components/HistoryPage/HistoryHeader'
 import type { IngredientConfig, Row } from '../types/domain'
 import { usePageTour, q, type TourStep } from '../components/common/onboarding/usePageTour'
+import { markSetupStep } from '../utils/setupChecklist'
 
 // Module-level cache { scroll, groupFilter, search }. Set when user opens a card to drill into
 // /inventory/stocking/:key; consumed once on next mount of /inventory (back nav).
@@ -332,6 +333,7 @@ export default function IngredientManagementPage() {
         // Chặn trùng: upsert sẽ ghi đè giá vốn về 0 + tên của nguyên liệu đã có.
         if (key in ingredientCosts) throw new Error(`"${ingredientLabel(key)}" đã có trong kho`)
         await upsertIngredientCost(key, unitCost, addressId, unit || 'đv', { displayName: name.replace(/\s+/g, ' ') })
+        markSetupStep(addressId, 'ingredient') // checklist quán mới
         // category (báo cáo "Mua bao bì" vs "Mua nguyên liệu") đi theo section của nhóm — trigger DB ép.
         if (groupId) {
             if (!addressId) throw new Error('Cần chọn một địa chỉ cụ thể (không áp dụng cho Mẫu mặc định)')
@@ -347,7 +349,7 @@ export default function IngredientManagementPage() {
     // Guide trang Nguyên liệu (tab stocking, tài khoản thật — usePageTour): dải bước Tạo mới nằm ngay dưới hàng tìm/Tạo mới,
     // dải bước xem chi tiết chen vào lưới ngay dưới thẻ nguyên liệu đầu. Tab khác của /inventory không có bước nào.
     const firstIngredient = stocksLoaded ? visibleIngredients[0] : undefined
-    const tour = usePageTour('ingredients', activeView !== 'stocking' || !stocksLoaded ? [] : ([
+    const tour = usePageTour('ingredients', activeView !== 'stocking' ? [] : !stocksLoaded ? null : ([
         canManageCatalog && { key: 'create', text: 'Bấm để tạo thêm nguyên liệu mới', targets: () => [q('[aria-label="Tạo nguyên liệu"]')] },
         !!firstIngredient && { key: 'card', text: 'Bấm vào nguyên liệu để xem chi tiết', targets: () => [q('[data-guide="ingredient-card"]')], inline: true },
     ] as (TourStep | false)[]).filter((t): t is TourStep => !!t), 'pt-3', '-mt-3')

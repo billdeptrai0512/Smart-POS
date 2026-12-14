@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useAddress } from '../../contexts/AddressContext'
 import { useRestockOverview, type Loaded, type StockStat, type StockUnit } from '../../hooks/useRestockOverview'
 import { useGroupPrep } from '../../hooks/useGroupPrep'
@@ -27,10 +27,7 @@ export default function AddressNotice({ bell }: { bell: { open: boolean; onClose
     const { search } = useLocation()
     const [reopenKey] = useState(() => new URLSearchParams(search).get('reopen'))
     const focusRef = useRef<HTMLDivElement>(null)
-    const scrollRef = useRef<HTMLDivElement>(null)
-    const [scrollTo, setScrollTo] = useState<string | null>(null)
     const { open, onClose: close } = bell
-    const [expanded, setExpanded] = useState<string | null>(reopenKey) // kho đang mở rộng — accordion: mở kho này thì kho kia tự đóng
     const { statsLoading, stats, skips, loaded, stockRows, total, doneCount, loadOrder, toggleSkip, onStock } = useRestockOverview(reopenKey, open)
 
     // Chọn địa chỉ đích của kho rồi vào thẳng trang chi tiết nguyên liệu; Back về /addresses.
@@ -44,37 +41,22 @@ export default function AddressNotice({ bell }: { bell: { open: boolean; onClose
     useEffect(() => { bell.onCount(total - doneCount) }, [total, doneCount]) // eslint-disable-line react-hooks/exhaustive-deps
     const reopenReady = !!(reopenKey && loaded[reopenKey])
     useEffect(() => { if (reopenReady) focusRef.current?.scrollIntoView({ block: 'start' }) }, [reopenReady])
-    // Mở dòng → cuộn dòng đó lên đầu sheet, khỏi phải kéo xuống tới phần nguyên liệu. Chạy trong effect (sau khi phần mở rộng
-    // đã vẽ) vì cuộn sớm hơn bị chặn ở mức cuộn tối đa lúc đó.
-    useEffect(() => {
-        if (scrollTo) scrollRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-    }, [scrollTo])
 
     return (
         <>
             {open && (
-                <NoticeSheet icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{doneCount}/{total} đã xong</span>} title="Việc cần làm" onClose={close}>
+                <NoticeSheet icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{doneCount}/{total}</span>} title="Việc cần làm" onClose={close}>
                     {stockRows.length > 0 && (
                         <div className="-mt-1 flex flex-col">
                             {stockRows.map(u => {
                                 const st = stats[u.key]
                                 const data = loaded[u.key]
-                                const isOpen = expanded === u.key && !!data
+                                // Mọi kho luôn bày sẵn danh sách bên dưới (không gập/mở) — liếc một lượt là thấy hết việc.
                                 return (
-                                    <div key={u.key} ref={u.key === scrollTo ? scrollRef : u.key === reopenKey ? focusRef : undefined}>
-                                        <Row
-                                            name={u.name}
-                                            progress={progressOf(st, !!data)}
-                                            tone={toneOf(st, !!data)}
-                                            expanded={isOpen}
-                                            busy={!data}
-                                            onClick={data ? () => {
-                                                setExpanded(isOpen ? null : u.key)
-                                                setScrollTo(isOpen ? null : u.key)
-                                            } : undefined}
-                                        />
+                                    <div key={u.key} ref={u.key === reopenKey ? focusRef : undefined}>
+                                        <Row name={u.name} progress={progressOf(st, !!data)} tone={toneOf(st, !!data)} busy={!data} />
                                         {/* Thụt vào + vạch dọc cam: danh sách món thuộc về kho ngay phía trên, không lẫn với dòng kho kế tiếp. */}
-                                        {isOpen && (
+                                        {data && (
                                             <div className="ml-1.5 my-2 pl-3.5 border-l-2 border-primary/50">
                                                 <HubBuyBody addressId={u.target.id} prep={data.prep} bought={data.bought} minAsFloor={!u.hub} skipped={skips[u.target.id]} onSkip={ing => toggleSkip(u.target.id, ing)} onOpenIngredient={ing => openIngredient(u.key, u.target, ing)} onAfterRestock={data.refreshBought} />
                                             </div>
@@ -104,16 +86,15 @@ function toneOf(st: StockStat | undefined, hasData: boolean) {
     return st.need === 0 ? 'text-success' : st.need < st.total ? 'text-warning' : 'text-danger'
 }
 
-// Dòng kho. busy: chưa có số liệu chi tiết → chưa bấm mở được: vòng xoay thay mũi tên, tắt nút.
-function Row({ name, progress, tone, expanded, busy, onClick }: { name: string; progress: string; tone: string; expanded: boolean; busy: boolean; onClick?: () => void }) {
-    const chevron: ReactNode = busy ? <Loader2 size={16} className="animate-spin" /> : expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />
+// Dòng tiêu đề kho (không bấm được). busy: chưa có số liệu chi tiết → vòng xoay.
+function Row({ name, progress, tone, busy }: { name: string; progress: string; tone: string; busy: boolean }) {
     return (
-        <button type="button" onClick={onClick} disabled={busy} aria-expanded={busy ? undefined : expanded} className={`${SECTION_BAND} disabled:cursor-default border-b border-border/40 text-text`}>
+        <div className={`${SECTION_BAND} border-b border-border/40 text-text`}>
             <span className={`shrink-0 w-2 h-2 rounded-full bg-current ${tone}`} />
             <span className="flex-1 min-w-0 truncate">{name}</span>
             <span className={`shrink-0 tabular-nums ${tone}`}>{progress}</span>
-            {chevron}
-        </button>
+            {busy && <Loader2 size={16} className="animate-spin" />}
+        </div>
     )
 }
 

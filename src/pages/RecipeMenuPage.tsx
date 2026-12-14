@@ -30,6 +30,7 @@ import type { Row } from '../types/domain'
 import { usePageTour, q, type TourStep } from '../components/common/onboarding/usePageTour'
 import { onboardingHintClass } from '../utils/onboardingHint'
 import { groupRecipesByProduct } from '../utils/inventory'
+import { markSetupStep } from '../utils/setupChecklist'
 
 // ponytail: kéo theo xlsx (~430 kB) — chỉ tải khi bấm "Nhập Excel", không phải lúc mở /category.
 const ExcelImportModal = lazy(() => import('../components/RecipeMenuPage/ExcelImportModal'))
@@ -183,6 +184,7 @@ export default function RecipeMenuPage() {
     const handleCreateProduct = (name: string, price: string, categoryId: string, recipe: DraftRecipe[]) => withSaving('Tạo món mới', async () => {
         const parsedPrice = parseVNDInput(price)
         const newProd = await insertProduct(name, parsedPrice, addressId)
+        markSetupStep(addressId, 'product') // checklist quán mới
         if (newProd && addressId) {
             await upsertProductPrice(newProd.id, parsedPrice)
         }
@@ -381,7 +383,7 @@ export default function RecipeMenuPage() {
     const createRef = useRef<HTMLButtonElement>(null)
     const cardEl = (id?: string) => id ? q(`[data-card-id="${id}"]`) : null
     // Đợi thực đơn tải xong mới hiện — không thì bước "Tạo mới" bật lên trước rồi các bước thẻ món mới chen vào sau.
-    const tour = usePageTour('recipes', loading ? [] : ([
+    const tour = usePageTour('recipes', loading ? null : ([
         canEdit && { key: 'create', text: 'Bấm để tạo thêm món mới', targets: () => [createRef.current] },
         kind === 'main' && canSort && !searching && !!firstCardId && {
             // Đo theo khung DragRow (cha của thẻ), không theo thẻ — thẻ đang dời/nghiêng nên getBoundingClientRect lệch theo nhịp.

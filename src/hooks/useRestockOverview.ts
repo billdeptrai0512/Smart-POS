@@ -19,6 +19,9 @@ export type Loaded = { prep: Prep; bought: UsageMap; refreshBought: () => unknow
 export type StockUnit = { key: string; name: string; target: Address; members: Address[]; hub: boolean }
 
 // Tiến độ từng kho đã tính hôm nay — /addresses và chuông trong địa chỉ dùng chung.
+// Khoá cache = khoá dòng kho ở /addresses (kho tổng → id nhóm), để huy hiệu chuông và danh sách bên đó cùng một số.
+export const restockCacheKey = (hub: boolean, addressId: string, groupId?: string | null) => hub && groupId ? groupId : addressId
+
 export function readStockStats(): Record<string, StockStat> {
     const saved = readJSON<{ date?: string; byUnit?: Record<string, StockStat> }>(STOCK_CACHE_KEY, {})
     return saved.date === todayKey() ? saved.byUnit ?? {} : {}

@@ -1,11 +1,20 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
+import { dateStringVN } from './dateVN'
+import { supabase } from '../lib/supabaseClient'
 
-// Checklist "Việc cần làm" của quán mới (tạo bằng "Tạo quán"), đúng thứ tự một ngày đầu: 1) Tạo tài khoản (hết ẩn danh); 2) Kiểm kê — đã bấm
-// Xác nhận ở cả tab Tồn quầy lẫn Tồn kho; 3) Bán đơn đầu tiên; 4) Nhập thực thu (lưu cả Tiền mặt lẫn Chuyển khoản). Còn việc thì chuông chỉ hiện
-// checklist này (TopNav).
-// ponytail: tiến độ nằm ở localStorage của máy này — làm trên máy khác thì máy này vẫn báo chưa xong.
+// Checklist "Việc cần làm" của quán mới (tạo bằng "Tạo quán"). Việc 1 lần: Tạo tài khoản (hết ẩn danh), Tạo thực đơn mới, Tạo nguyên liệu
+// mới. Việc mỗi ngày, đủ 3 ngày dùng thử: Kiểm kê tồn kho (Xác nhận Tồn quầy; Tồn kho thì 1 lần là đủ), Bán đơn, Nhập thực thu (lưu cả
+// Tiền mặt lẫn Chuyển khoản). Đủ hết → bấm Nhận quà (1 tháng, server tự kiểm lại — claim_setup_gift, 20261214).
+// Còn việc / chưa nhận quà thì chuông chỉ hiện checklist này (TopNav).
+// Tiến độ nằm ở localStorage của máy này (bảng cập nhật tức thì), mỗi lần mount còn gộp thêm tiến độ thật từ server
+// (setup_gift_status) → việc làm ở máy khác / nhân viên khác cũng hiện, nút Nhận quà không bị khoá oan.
 // Có bản ghi = quán mới (LoginPage ghi lúc tạo quán); quán ẩn danh tạo trước bản này không có bản ghi → coi như {}.
-interface SetupProgress { counter?: boolean; warehouse?: boolean; order?: boolean; cash?: boolean }
+export const SETUP_DAYS = 3
+type DailyStep = 'counter' | 'order' | 'cash'
+type OnceStep = 'warehouse' | 'product' | 'ingredient' | 'gift'
+// Việc mỗi ngày lưu các ngày (YYYY-MM-DD giờ VN) đã làm. Bản cũ lưu true → coi như chưa có ngày nào.
+type SetupProgress = Partial<Record<DailyStep, string[]> & Record<OnceStep, boolean>>
+const DAILY: DailyStep[] = ['counter', 'order', 'cash']
 
 const KEY = 'setup_checklist:'
 const EVENT = 'setup-checklist-change'
@@ -13,17 +22,41 @@ const EVENT = 'setup-checklist-change'
 // Hỏng → như không có.
 const parse = (raw: string | null): SetupProgress | null => { try { return JSON.parse(raw ?? 'null') } catch { return null } }
 const read = (addressId: string) => parse(localStorage.getItem(KEY + addressId))
+const days = (v: unknown) => (Array.isArray(v) ? v.length : 0)
 
 export function startSetupChecklist(addressId: string) {
     localStorage.setItem(KEY + addressId, '{}')
     window.dispatchEvent(new Event(EVENT))
 }
 
-// Gọi khi xong một bước; quán không có checklist thì bỏ qua.
-export function markSetupStep(addressId: string | null | undefined, step: keyof SetupProgress) {
+// Gọi khi xong một bước (việc mỗi ngày: ghi ngày hôm nay); quán không có checklist thì bỏ qua.
+export function markSetupStep(addressId: string | null | undefined, step: DailyStep | OnceStep) {
     const cur = addressId && read(addressId)
-    if (!cur || cur[step]) return
-    localStorage.setItem(KEY + addressId, JSON.stringify({ ...cur, [step]: true }))
+    if (!cur) return
+    let value: string[] | boolean = true
+    if ((DAILY as string[]).includes(step)) {
+        const list = Array.isArray(cur[step]) ? cur[step] as string[] : []
+        const today = dateStringVN()
+        if (list.includes(today)) return
+        value = [...list, today]
+    } else if (cur[step]) return
+    localStorage.setItem(KEY + addressId, JSON.stringify({ ...cur, [step]: value }))
+    window.dispatchEvent(new Event(EVENT))
+}
+
+// Gộp tiến độ server vào bản của máy này (hợp các ngày, OR các việc 1 lần). Không đổi gì thì không ghi.
+function syncFromServer(addressId: string, srv: { warehouse: boolean; product: boolean; ingredient: boolean; claimed: boolean; counter_dates: string[]; order_dates: string[]; cash_dates: string[] }) {
+    const cur = read(addressId)
+    if (!cur) return
+    const merge = (a: unknown, b: string[]) => [...new Set([...(Array.isArray(a) ? a as string[] : []), ...b])].sort()
+    const next: SetupProgress = {
+        ...cur,
+        warehouse: !!cur.warehouse || srv.warehouse, product: !!cur.product || srv.product, ingredient: !!cur.ingredient || srv.ingredient,
+        gift: !!cur.gift || srv.claimed,
+        counter: merge(cur.counter, srv.counter_dates), order: merge(cur.order, srv.order_dates), cash: merge(cur.cash, srv.cash_dates),
+    }
+    if (JSON.stringify(next) === JSON.stringify(cur)) return
+    localStorage.setItem(KEY + addressId, JSON.stringify(next))
     window.dispatchEvent(new Event(EVENT))
 }
 
@@ -33,13 +66,26 @@ const subscribe = (cb: () => void) => {
     return () => { window.removeEventListener(EVENT, cb); window.removeEventListener('storage', cb) }
 }
 
-// null = không có checklist (quán cũ, hoặc đã xong cả 4 việc). Còn lại: việc nào đã xong + số việc còn lại.
+// null = không có checklist (quán cũ, hoặc đã nhận quà). Còn lại: tiến độ từng việc + số việc còn lại (tính cả bước Nhận quà).
 export function useSetupChecklist(addressId: string | null | undefined, isAnonymous: boolean) {
     const raw = useSyncExternalStore(subscribe, () => (addressId ? localStorage.getItem(KEY + addressId) : null))
     const progress = parse(raw)
+    const tracking = !!addressId && !!progress && !progress.gift
+    useEffect(() => {
+        if (!tracking) return
+        supabase.rpc('setup_gift_status', { p_address_id: addressId }).then(({ data, error }) => {
+            if (!error && data) syncFromServer(addressId!, data)
+        })
+    }, [tracking, addressId])
     if (!progress && !isAnonymous) return null
-    const audit = !!(progress?.counter && progress?.warehouse)
-    const order = !!progress?.order, cash = !!progress?.cash
-    const remaining = +!audit + +isAnonymous + +!order + +!cash
-    return remaining ? { counter: !!progress?.counter, warehouse: !!progress?.warehouse, audit, account: !isAnonymous, order, cash, remaining } : null
+    if (progress?.gift) return null
+    const counterDays = days(progress?.counter), orderDays = days(progress?.order), cashDays = days(progress?.cash)
+    const warehouse = !!progress?.warehouse, product = !!progress?.product, ingredient = !!progress?.ingredient
+    const audit = warehouse && counterDays >= SETUP_DAYS
+    const order = orderDays >= SETUP_DAYS, cash = cashDays >= SETUP_DAYS
+    const tasksLeft = +!audit + +isAnonymous + +!order + +!cash + +!product + +!ingredient
+    return {
+        addressId: addressId!, account: !isAnonymous, product, ingredient, warehouse,
+        counterDays, orderDays, cashDays, audit, order, cash, tasksLeft, remaining: tasksLeft || 1,
+    }
 }

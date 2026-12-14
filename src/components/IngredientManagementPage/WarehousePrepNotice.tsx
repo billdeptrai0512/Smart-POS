@@ -14,7 +14,7 @@ import NoticeSheet from '../common/NoticeSheet'
 import { useToast } from '../../hooks/useToast'
 import Toast from '../POSPage/Toast'
 import { fetchRestockSkips, setRestockSkip } from '../../services/restockSkipService'
-import { writeStockStat } from '../../hooks/useRestockOverview'
+import { writeStockStat, restockCacheKey } from '../../hooks/useRestockOverview'
 
 // Bảng "Việc cần làm" mở từ chuông trên TopNav: NVL/bao bì cần MUA thêm để đủ bán ngày mai. Chỉ chủ/quản lý; offline ẩn.
 interface Props {
@@ -38,9 +38,6 @@ export default function WarehousePrepNotice({ onOpenIngredient, onClose }: Props
     return <Notice key={addressId} addressId={addressId!} members={members} hub={hub} cacheKey={restockCacheKey(hub, addressId!, selectedAddress?.warehouse_group_id)}
         onOpenIngredient={onOpenIngredient} onClose={onClose} />
 }
-
-// Khoá cache = khoá dòng kho ở /addresses (kho tổng → id nhóm), để huy hiệu chuông và danh sách bên đó cùng một số.
-export const restockCacheKey = (hub: boolean, addressId: string, groupId?: string | null) => hub && groupId ? groupId : addressId
 
 // Danh sách cần mua của 1 địa chỉ: cùng đường tính với dải "Việc cần làm" ở /addresses (useGroupPrep + buildHubBuyItems) → hai nơi luôn khớp.
 // "Đã mua hôm nay" đọc thẳng theo địa chỉ (context lịch sử chỉ có số liệu khi trang nào đó tải nó).
@@ -78,7 +75,7 @@ function Notice({ addressId, members, hub, cacheKey, onOpenIngredient, onClose }
         if (ready) writeStockStat(cacheKey, { total: items.length, need: items.length - doneCount })
     }, [ready, cacheKey, items.length, doneCount])
     // Món đã mua đủ (done) vẫn nằm trong danh sách → đếm tiến độ "đã mua / tổng", mẫu số đứng yên suốt ngày.
-    const progress = items.length > 0 ? `${doneCount}/${items.length} đã xong` : prep.error ? '!' : 0
+    const progress = items.length > 0 ? `${doneCount}/${items.length}` : prep.error ? '!' : 0
     const { toast, showToast } = useToast()
 
     return (
