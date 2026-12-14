@@ -15,7 +15,7 @@ import { usePageTour, q } from '../components/common/onboarding/usePageTour'
 export default function POSPage() {
     const navigate = useNavigate()
     const location = useLocation()
-    const { products, productExtras, productToppings, productDiscounts } = useProducts()
+    const { products, productExtras, productToppings, productDiscounts, loading: menuLoading } = useProducts()
     const {
         cart,
         handleAddItem, handleRemoveItem, handleToggleExtra, handleToggleTopping,
@@ -45,7 +45,8 @@ export default function POSPage() {
 
     // Guide trang POS cho tài khoản thật (spotlight, chạm đâu cũng sang bước — usePageTour). Dải chữ mỗi bước nằm sát chỗ
     // đang sáng: dưới hàng món đầu (MenuGrid guideBar), ngay trên nút Tạo đơn, ngay dưới thẻ Nhật ký (vùng notice).
-    const tour = usePageTour('pos', [
+    // Đợi thực đơn tải xong (và có món) mới hiện — không thì lớp tối bật lên trước, lỗ sáng trỏ vào chỗ chưa có món.
+    const tour = usePageTour('pos', menuLoading || !products.length ? [] : [
         { key: 'product', text: 'Chạm vào món để thêm vào đơn', targets: () => [q('[data-guide="pos-product"]')], inline: true, hint: 'onboarding-hint' },
         { key: 'checkout', text: 'Bấm Tạo đơn để ghi vào nhật ký', targets: () => [q('[data-guide="pos-checkout"]')], inline: true, hint: 'onboarding-hint-solid' },
         { key: 'journal', text: 'Bấm nhật ký để xem các đơn đã tạo', targets: () => [q('[data-guide="pos-journal"]')], inline: true, hint: 'onboarding-hint-solid' },

@@ -346,11 +346,13 @@ export default function HistoryPage() {
     // Guide trang Nhật ký (tài khoản thật — usePageTour). Mỗi tab một guide riêng:
     // Bán hàng: thẻ Tổng cộng (dải ngay trên thẻ) → thẻ ngày (dải ngay dưới, đổi được ngày xem).
     // Chi phí: nút Tạo mới (dải ngay trên nút nổi).
-    const tour = usePageTour('history', activeTab !== 'sales' ? [] : [
+    // Đợi dữ liệu tải xong mới hiện — không thì lớp tối bật lên trước khi thẻ Tổng cộng có số.
+    const salesLoading = isTodayScope ? isLoadingHistory : isLoadingRangeOrders
+    const tour = usePageTour('history', activeTab !== 'sales' || salesLoading ? [] : [
         { key: 'summary', text: 'Báo cáo tổng hợp bán hàng', targets: () => [q('[data-guide="sales-card"]')], inline: true, hint: 'onboarding-hint' },
         { key: 'date', text: 'Bấm để chọn ngày khác', targets: () => [q('[data-guide="date"]')], inline: true, hint: 'onboarding-hint' },
     ])
-    const expenseTour = usePageTour('history-expense', activeTab !== 'expense' || isReadOnly ? [] : [
+    const expenseTour = usePageTour('history-expense', activeTab !== 'expense' || isReadOnly || isLoadingExpenses ? [] : [
         { key: 'add', text: 'Bấm để tạo chi phí', targets: () => [q('[aria-label="Thêm chi phí"]')], inline: true, hint: 'onboarding-hint-solid' },
     ])
 

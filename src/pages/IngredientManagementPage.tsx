@@ -347,7 +347,7 @@ export default function IngredientManagementPage() {
     // Guide trang Nguyên liệu (tab stocking, tài khoản thật — usePageTour): dải bước Tạo mới nằm ngay dưới hàng tìm/Tạo mới,
     // dải bước xem chi tiết chen vào lưới ngay dưới thẻ nguyên liệu đầu. Tab khác của /inventory không có bước nào.
     const firstIngredient = stocksLoaded ? visibleIngredients[0] : undefined
-    const tour = usePageTour('ingredients', activeView !== 'stocking' ? [] : ([
+    const tour = usePageTour('ingredients', activeView !== 'stocking' || !stocksLoaded ? [] : ([
         canManageCatalog && { key: 'create', text: 'Bấm để tạo thêm nguyên liệu mới', targets: () => [q('[aria-label="Tạo nguyên liệu"]')] },
         !!firstIngredient && { key: 'card', text: 'Bấm vào nguyên liệu để xem chi tiết', targets: () => [q('[data-guide="ingredient-card"]')], inline: true },
     ] as (TourStep | false)[]).filter((t): t is TourStep => !!t), 'pt-3', '-mt-3')

@@ -380,7 +380,8 @@ export default function RecipeMenuPage() {
         : shownSections.find(s => s.items.length && !(!searching && s.divider && collapsedIds.has(s.divider.id)))?.items ?? []).map(p => p.id)
     const createRef = useRef<HTMLButtonElement>(null)
     const cardEl = (id?: string) => id ? q(`[data-card-id="${id}"]`) : null
-    const tour = usePageTour('recipes', ([
+    // Đợi thực đơn tải xong mới hiện — không thì bước "Tạo mới" bật lên trước rồi các bước thẻ món mới chen vào sau.
+    const tour = usePageTour('recipes', loading ? [] : ([
         canEdit && { key: 'create', text: 'Bấm để tạo thêm món mới', targets: () => [createRef.current] },
         kind === 'main' && canSort && !searching && !!firstCardId && {
             // Đo theo khung DragRow (cha của thẻ), không theo thẻ — thẻ đang dời/nghiêng nên getBoundingClientRect lệch theo nhịp.

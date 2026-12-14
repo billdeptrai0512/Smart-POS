@@ -562,7 +562,8 @@ export default function DailyReportPage() {
     // Guide trang Báo cáo (tài khoản thật — usePageTour): sáng cả thẻ Thực thu, nhấp nháy 2 ô Tiền mặt + Chuyển khoản, dải dưới thẻ (một bước).
     // Chỉ ở Dòng tiền — tab Lợi nhuận không có guide. Không sửa được thực thu thì bỏ bước 1.
     const cashView = view === VIEW_ALL || view === VIEW_CASHFLOW
-    const tour = usePageTour('report', ([
+    // Đợi báo cáo tải xong (isReady) mới hiện — không thì lớp tối bật lên trước khi thẻ Thực thu có số.
+    const tour = usePageTour('report', !isReady ? [] : ([
         cashView && cashEditable && { key: 'cash', text: 'Nhập tiền mặt và chuyển khoản', targets: () => [document.querySelector('[data-panel="Thực thu"]')], inline: true, hint: 'onboarding-hint', hintOn: () => [...document.querySelectorAll('[data-guide="money-input"]')] },
     ] as (TourStep | false)[]).filter((t): t is TourStep => !!t))
 
