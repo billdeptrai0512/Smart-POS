@@ -3,22 +3,22 @@ import { dateStringVN } from './dateVN'
 import { supabase } from '../lib/supabaseClient'
 
 // Checklist "Việc cần làm" của quán mới (tạo bằng "Tạo quán"). Việc 1 lần: Tạo tài khoản (hết ẩn danh), Tạo thực đơn mới, Tạo nguyên liệu
-// mới (thêm 1 món bất kỳ + nhập kho 1 phiếu). Việc mỗi ngày, đủ 3 ngày dùng thử: Kiểm kê tồn kho (Xác nhận Tồn quầy; Tồn kho thì 1 lần là đủ), Bán đơn, Nhập thực thu (Tiền mặt,
-// Chuyển khoản — đếm ngày riêng từng ô). Đủ hết → bấm Nhận quà (1 tháng, server tự kiểm lại — claim_setup_gift, 20261214).
+// mới (thêm 1 món bất kỳ + nhập kho 1 phiếu). Việc mỗi ngày, đủ 3 ngày dùng thử: Kiểm kê tồn kho (Xác nhận Tồn quầy; Tồn kho thì 1 lần là đủ), Bán đơn, Nhập thực thu
+// (1 ô Lưu thực thu — lưu là tính, khớp server). Đủ hết → bấm Nhận quà (1 tháng, server tự kiểm lại — claim_setup_gift, 20261214).
 // Còn việc / chưa nhận quà thì chuông chỉ hiện checklist này (TopNav).
-// Tiến độ nằm ở localStorage của máy này (bảng cập nhật tức thì), mỗi lần mount còn gộp thêm tiến độ thật từ server
+// Tiến độ nằm ở localStorage của máy này (bảng cập nhật tức thì), mỗi lần mount còn gộp thêm tiến độ thật từ server — kể cả máy chưa có bản ghi
 // (setup_gift_status) → việc làm ở máy khác / nhân viên khác cũng hiện, nút Nhận quà không bị khoá oan.
-// Có bản ghi = quán mới (LoginPage ghi lúc tạo quán); quán ẩn danh tạo trước bản này không có bản ghi → coi như {}.
+// Bản ghi do LoginPage lập lúc tạo quán, hoặc lập từ server lần đầu đồng bộ; quán ẩn danh chưa có bản ghi → coi như {} tới khi đồng bộ.
 // Lỡ (không còn đủ ngày cho việc mỗi ngày) → nút Chơi lại, tối đa 3 lần (restart_setup_gift, 20261219): vòng mới 3 ngày,
 // việc mỗi ngày chỉ đếm từ ngày chơi lại. Hết dùng thử mà hết lượt / quán không thuộc diện quà → bảng biến mất.
 export const SETUP_DAYS = 3
-type DailyStep = 'counter' | 'order' | 'cashIn' | 'transferIn'
+type DailyStep = 'counter' | 'order' | 'cashIn'
 type OnceStep = 'warehouse' | 'product' | 'ingredient' | 'restock' | 'gift'
 // Việc mỗi ngày lưu các ngày (YYYY-MM-DD giờ VN) đã làm. Bản cũ lưu true → coi như chưa có ngày nào.
 // Phần server (ghi đè mỗi lần đồng bộ): from = ngày 0 của vòng hiện tại, trialTo = hết dùng thử, off = quán không thuộc diện quà.
 type SetupProgress = Partial<Record<DailyStep, string[]> & Record<OnceStep, boolean>
     & { from: string; trialTo: string; missed: boolean; canRetry: boolean; off: boolean }>
-const DAILY: DailyStep[] = ['counter', 'order', 'cashIn', 'transferIn']
+const DAILY: DailyStep[] = ['counter', 'order', 'cashIn']
 
 const KEY = 'setup_checklist:'
 const EVENT = 'setup-checklist-change'
@@ -54,9 +54,9 @@ type ServerStatus = {
     counter_dates: string[]; order_dates: string[]; cash_dates: string[]
 }
 // Gộp tiến độ server vào bản của máy này (hợp các ngày từ mốc vòng hiện tại, OR các việc 1 lần). Không đổi gì thì không ghi.
+// Máy chưa có bản ghi (máy khác / cài lại / quán cũ) → lập từ server; quán không thuộc diện quà thì nhớ off, khỏi hỏi lại.
 function syncFromServer(addressId: string, srv: ServerStatus) {
-    const cur = read(addressId)
-    if (!cur) return
+    const cur = read(addressId) ?? {}
     const from = srv.window_from ?? ''
     const merge = (a: unknown, b: string[]) => [...new Set([...(Array.isArray(a) ? a as string[] : []), ...b])].filter(d => d >= from).sort()
     const next: SetupProgress = {
@@ -64,9 +64,8 @@ function syncFromServer(addressId: string, srv: ServerStatus) {
         warehouse: !!cur.warehouse || srv.warehouse, product: !!cur.product || srv.product, ingredient: !!cur.ingredient || srv.ingredient, restock: !!cur.restock || !!srv.restock,
         gift: !!cur.gift || srv.claimed,
         from, trialTo: srv.trial_to ?? '', missed: !!srv.missed, canRetry: !!srv.can_retry, off: srv.eligible === false,
-        // Server chỉ biết ngày đã lưu thực thu (không phân biệt ô) → tính cho cả 2 ô.
         counter: merge(cur.counter, srv.counter_dates), order: merge(cur.order, srv.order_dates),
-        cashIn: merge(cur.cashIn, srv.cash_dates), transferIn: merge(cur.transferIn, srv.cash_dates),
+        cashIn: merge(cur.cashIn, srv.cash_dates),
     }
     if (JSON.stringify(next) === JSON.stringify(cur)) return
     localStorage.setItem(KEY + addressId, JSON.stringify(next))
@@ -101,7 +100,7 @@ export function useSetupChecklist(addressId: string | null | undefined, isAnonym
     const raw = useSyncExternalStore(subscribe, () => (addressId ? localStorage.getItem(KEY + addressId) : null))
     const progress = parse(raw)
     const stage = useSyncExternalStore(subscribe, () => demoStage)
-    const tracking = !!addressId && !!progress && !progress.gift
+    const tracking = !!addressId && !progress?.gift && !progress?.off
     useEffect(() => {
         if (!tracking) return
         void refresh(addressId!)
@@ -113,28 +112,28 @@ export function useSetupChecklist(addressId: string | null | undefined, isAnonym
         const full = demo !== 'lo', n = full ? 3 : stage === 'retried' ? 0 : 1, lo = !full && stage !== 'retried'
         return {
             addressId: addressId!, account: true, product: true, ingredient: true, restock: true, warehouse: true,
-            doneToday: { counter: full, order: full, cashIn: full, transferIn: full },
-            counterDays: n, orderDays: n, cashInDays: n, transferInDays: n, audit: full, order: full, cash: full,
+            doneToday: { counter: full, order: full, cashIn: full },
+            counterDays: n, orderDays: n, cashInDays: n, audit: full, order: full, cash: full,
             tasksLeft: full ? 0 : 3, remaining: full ? 1 : 3, missed: lo, canRetry: lo,
         }
     }
     if (!progress && !isAnonymous) return null
     if (progress?.gift || progress?.off) return null
     const today = dateStringVN()
-    // Hết dùng thử mà không còn lượt chơi lại → thôi checklist, chuông về như quán thường.
-    if (progress?.trialTo && today > progress.trialTo && !progress.canRetry) return null
+    // Hết dùng thử, đã lỡ mà hết lượt chơi lại → thôi checklist. Đủ việc mỗi ngày (không lỡ) thì vẫn hiện để bấm nhận.
+    if (progress?.trialTo && today > progress.trialTo && progress.missed && !progress.canRetry) return null
     const counterDays = days(progress?.counter), orderDays = days(progress?.order)
-    const cashInDays = days(progress?.cashIn), transferInDays = days(progress?.transferIn)
+    const cashInDays = days(progress?.cashIn)
     const warehouse = !!progress?.warehouse, product = !!progress?.product
     const ingredient = !!progress?.ingredient, restock = !!progress?.restock
     // Việc mỗi ngày đã làm hôm nay chưa → bảng tô ô ngày hiện tại.
     const doneToday = Object.fromEntries(DAILY.map(k => [k, days(progress?.[k]) > 0 && (progress![k] as string[]).includes(today)])) as Record<DailyStep, boolean>
     const audit = warehouse && counterDays >= SETUP_DAYS
-    const order = orderDays >= SETUP_DAYS, cash = cashInDays >= SETUP_DAYS && transferInDays >= SETUP_DAYS
+    const order = orderDays >= SETUP_DAYS, cash = cashInDays >= SETUP_DAYS
     const tasksLeft = +!audit + +isAnonymous + +!order + +!cash + +!product + +!(ingredient && restock)
     return {
         addressId: addressId!, account: !isAnonymous, product, ingredient, restock, warehouse, doneToday,
-        counterDays, orderDays, cashInDays, transferInDays, audit, order, cash, tasksLeft, remaining: tasksLeft || 1,
+        counterDays, orderDays, cashInDays, audit, order, cash, tasksLeft, remaining: tasksLeft || 1,
         missed: !!progress?.missed, canRetry: !!progress?.canRetry,
     }
 }

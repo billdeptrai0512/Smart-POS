@@ -88,8 +88,7 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
             { hint: 'Tạo 1 đơn', n: Math.min(setup.orderDays, D), of: D, today: setup.doneToday.order, go: () => goTo('/pos') },
         ] },
         { label: 'Nhập thực thu', daily: true, items: [
-            { hint: 'Nhập tiền mặt', n: Math.min(setup.cashInDays, D), of: D, today: setup.doneToday.cashIn, go: () => goTo('/report/cashflow') },
-            { hint: 'Nhập chuyển khoản', n: Math.min(setup.transferInDays, D), of: D, today: setup.doneToday.transferIn, go: () => goTo('/report/cashflow') },
+            { hint: 'Lưu thực thu', n: Math.min(setup.cashInDays, D), of: D, today: setup.doneToday.cashIn, go: () => goTo('/report/cashflow') },
         ] },
     ]
     const sum = (r: typeof rows[number]) => r.items.reduce((a, it) => [a[0] + it.n, a[1] + it.of], [0, 0])

@@ -541,9 +541,7 @@ export default function DailyReportPage() {
                 : await insertShiftClosing(payload)
             invalidateDailyContext(addressId)
             showToast('Đã lưu thực thu', 'success')
-            // Checklist quán mới: Tiền mặt / Chuyển khoản đếm ngày riêng từng ô.
-            if (cashInput) markSetupStep(addressId, 'cashIn')
-            if (transferInput) markSetupStep(addressId, 'transferIn')
+            markSetupStep(addressId, 'cashIn') // checklist quán mới: Lưu thực thu (như server: lưu là tính, 0 cũng được)
             // Refetch shift_closing so display + pre-fill sync. invalidateDailyContext
             // inside the hook already cleared the cache, so the network is hit fresh.
             // Fallback về `saved` (row vừa ghi, có id) để giữ id phòng refetch trễ/null →
