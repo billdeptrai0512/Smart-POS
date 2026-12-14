@@ -74,7 +74,6 @@ export default function CreateProductForm({ saving, categories = [], defaultCate
                     value={category}
                     triggerLabel={categories.find(c => c.id === category)?.label ?? 'Không thuộc danh mục'}
                     align="left"
-                    up
                     className="w-full"
                     triggerClassName={FIELD_TRIGGER}
                     items={[{ value: '', label: 'Không thuộc danh mục' }, ...categories.map(c => ({ value: c.id, label: c.label }))]}
@@ -89,7 +88,6 @@ export default function CreateProductForm({ saving, categories = [], defaultCate
                     entries={recipe}
                     canEdit
                     showCost
-                    addFirst
                     compact
                     onSetAmount={setAmount}
                     onRemove={k => setRecipe(prev => prev.filter(r => r.ingredient !== k))}

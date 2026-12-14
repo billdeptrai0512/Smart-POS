@@ -53,8 +53,11 @@ export const SHEET_PANEL = 'w-full max-w-lg bg-surface rounded-t-[24px] border-t
 // chuyển qua lại trông như 1 modal, không nhảy kích thước.
 export const ACTION_PANEL = 'w-full max-w-sm mx-4 my-4 bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden max-h-[calc(100dvh-2rem)] flex flex-col'
 // Popup form tạo (món / nguyên liệu): giữa màn hình, cuộn bên trong khi dài.
-export const FORM_DIALOG_PANEL = 'w-full max-w-lg mx-4 max-h-[90dvh] overflow-y-auto bg-surface rounded-[24px] border border-border/60 shadow-2xl p-5 flex flex-col gap-4'
-export const MODAL_PANEL = 'w-full max-w-md mx-4 max-h-[85dvh] flex flex-col bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden'
+// max-h theo % khung Dialog (= vùng nhìn thấy khi bàn phím mở), KHÔNG dùng dvh: dvh không co theo bàn phím
+// → panel cao hơn vùng thấy, vuốt lên kéo cả trang, Dialog bám visualViewport nhảy theo → giật.
+// overscroll-contain: cuộn tới mép không lan ra trang.
+export const FORM_DIALOG_PANEL = 'w-full max-w-lg mx-4 max-h-[90%] overflow-y-auto overscroll-contain bg-surface rounded-[24px] border border-border/60 shadow-2xl p-5 flex flex-col gap-4'
+export const MODAL_PANEL = 'w-full max-w-md mx-4 max-h-[85%] flex flex-col bg-surface border border-border/60 rounded-[24px] shadow-2xl overflow-hidden'
 
 // Khuôn nút chip tròn (trạng thái ra món, nút hành động nhỏ trên mỗi đợt/đơn) — dùng ở
 // TableDetailModal + TakeawayListModal.
@@ -200,7 +203,7 @@ export function FormDialog({ title, saving, canSubmit, onClose, onConfirm, confi
     return (
         <Dialog onClose={() => !saving && onClose()} panelClassName={MODAL_PANEL}>
             <ModalHeader title={title} onClose={onClose} hideClose={saving} />
-            <div className="overflow-y-auto p-5 flex flex-col gap-3 [&>*]:shrink-0">{children}</div>
+            <div className="overflow-y-auto overscroll-contain p-5 flex flex-col gap-3 [&>*]:shrink-0">{children}</div>
             <div className="p-5 pt-3 border-t border-border/40">
                 <ModalActions confirmLabel={confirmLabel} onCancel={onClose} onConfirm={onConfirm} loading={saving} confirmDisabled={!canSubmit} />
             </div>

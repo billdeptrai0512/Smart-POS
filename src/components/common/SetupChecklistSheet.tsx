@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, Gift } from 'lucide-react'
 import NoticeSheet, { SECTION_BAND } from './NoticeSheet'
@@ -39,6 +39,12 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
             onClose()
         }, 2200)
     }
+    // Trang được lazy-load (App.tsx), lần đầu vào phải tải chunk; chuyển trang chạy trong transition nên trang CŨ đứng yên
+    // tới khi chunk về → bấm việc thấy khựng. Mở bảng là tải sẵn các trang của việc cần làm (cùng specifier → dùng lại module).
+    useEffect(() => {
+        void import('../../pages/RecipeMenuPage'); void import('../../pages/IngredientManagementPage')
+        void import('../../pages/POSPage'); void import('../../pages/DailyReportPage')
+    }, [])
     const goTo = (path: string) => { onClose(); beforeGo?.(); navigate(path) }
     const D = SETUP_DAYS
     // Mỗi việc: dòng tiêu đề (x/y) + các mục con thụt vào viền trái — cùng khuôn danh sách kho (AddressNotice).
@@ -53,8 +59,7 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
             { hint: 'Thêm 1 món', n: +setup.product, of: 1, go: () => goTo('/category/recipes') },
         ] },
         { label: 'Tạo nguyên liệu mới', items: [
-            { hint: 'Thêm 1 nguyên liệu', n: +setup.ingredient, of: 1, go: () => goTo('/inventory/stocking') },
-            { hint: 'Thêm 1 bao bì', n: +setup.packaging, of: 1, go: () => goTo('/inventory/stocking') },
+            { hint: 'Thêm 1 nguyên liệu hoặc bao bì', n: +setup.ingredient, of: 1, go: () => goTo('/inventory/stocking') },
         ] },
         { label: 'Kiểm kê tồn kho', items: [
             { hint: 'Đếm tồn kho 1 lần', n: +setup.warehouse, of: 1, go: () => goTo('/inventory/warehouse') },

@@ -333,8 +333,7 @@ export default function IngredientManagementPage() {
         // Chặn trùng: upsert sẽ ghi đè giá vốn về 0 + tên của nguyên liệu đã có.
         if (key in ingredientCosts) throw new Error(`"${ingredientLabel(key)}" đã có trong kho`)
         await upsertIngredientCost(key, unitCost, addressId, unit || 'đv', { displayName: name.replace(/\s+/g, ' ') })
-        // Checklist quán mới: nhóm thuộc tab Bao bì → việc "Thêm 1 bao bì", còn lại "Thêm 1 nguyên liệu".
-        markSetupStep(addressId, ingredientGroups?.find(g => g.id === groupId)?.section === 'packaging' ? 'packaging' : 'ingredient')
+        markSetupStep(addressId, 'ingredient') // checklist quán mới: nguyên liệu hay bao bì đều tính
         // category (báo cáo "Mua bao bì" vs "Mua nguyên liệu") đi theo section của nhóm — trigger DB ép.
         if (groupId) {
             if (!addressId) throw new Error('Cần chọn một địa chỉ cụ thể (không áp dụng cho Mẫu mặc định)')
@@ -347,12 +346,12 @@ export default function IngredientManagementPage() {
     })
 
     // Còn Kiểm kê chưa lưu → xác nhận trước khi rời tab/trang (liệt kê tối đa 5 dòng sắp mất).
-    // Guide trang Nguyên liệu (tab stocking, tài khoản thật — usePageTour): dải bước Tạo mới nằm ngay dưới hàng tìm/Tạo mới,
+    // Guide trang Nguyên liệu (tab stocking, tài khoản thật — usePageTour; hint = nhấp nháy chỗ bấm được, như trang Thực đơn): dải bước Tạo mới nằm ngay dưới hàng tìm/Tạo mới,
     // dải bước xem chi tiết chen vào lưới ngay dưới thẻ nguyên liệu đầu. Tab khác của /inventory không có bước nào.
     const firstIngredient = stocksLoaded ? visibleIngredients[0] : undefined
     const tour = usePageTour('ingredients', activeView !== 'stocking' ? [] : !stocksLoaded ? null : ([
-        canManageCatalog && { key: 'create', text: 'Bấm để tạo thêm nguyên liệu mới', targets: () => [q('[aria-label="Tạo nguyên liệu"]')] },
-        !!firstIngredient && { key: 'card', text: 'Bấm vào nguyên liệu để xem chi tiết', targets: () => [q('[data-guide="ingredient-card"]')], inline: true },
+        canManageCatalog && { key: 'create', text: 'Bấm để tạo thêm nguyên liệu mới', targets: () => [q('[aria-label="Tạo nguyên liệu"]')], hint: 'onboarding-hint-solid' },
+        !!firstIngredient && { key: 'card', text: 'Bấm vào nguyên liệu để xem chi tiết', targets: () => [q('[data-guide="ingredient-card"]')], inline: true, hint: 'onboarding-hint' },
     ] as (TourStep | false)[]).filter((t): t is TourStep => !!t), 'pt-3', '-mt-3')
 
     const guardLeave = async (proceed: () => void) => {
@@ -531,7 +530,9 @@ export default function IngredientManagementPage() {
                 >
                         <SheetHeader title="Tạo nguyên liệu mới" onClose={() => setShowCreateModal(false)} closeDisabled={saving} />
                         <hr className="-mx-5 border-border/60" />
-                        <CreateIngredientForm groups={ingredientGroups} saving={saving} onManageGroups={canManage ? () => setShowGroupsSheet(true) : undefined} onSubmit={handleCreateIngredient} />
+                        <CreateIngredientForm groups={ingredientGroups} saving={saving} onManageGroups={canManage ? () => setShowGroupsSheet(true) : undefined} onSubmit={handleCreateIngredient}
+                            findExisting={n => { const k = normalizeIngredientKey(n); return k in ingredientCosts ? k : null }}
+                            onOpenExisting={k => { setShowCreateModal(false); openIngredient(k) }} />
                 </Dialog>
             )}
 

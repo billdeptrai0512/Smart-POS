@@ -1,10 +1,11 @@
-import { Fragment, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 import { useClickOutside } from '../../hooks/useClickOutside'
 import { keepInViewport } from '../../utils/keepInViewport'
 
 // Dropdown tự vẽ thay <select> native (option/optgroup native không style được — nền trắng,
-// căn lệch). Cùng phong cách SelectRow/OptionRow ở AddExpenseModal, panel mở XUỐNG dưới.
+// căn lệch). Cùng phong cách SelectRow/OptionRow ở AddExpenseModal, panel mở XUỐNG dưới (portal ra body, xem toggle).
 // align: panel bám mép phải ('right', mặc định), mép trái ('left') hay canh giữa ('center') của nút — nút đứng sát lề trái thì dùng 'left',
 // kẻo panel rộng hơn nút tràn ra ngoài màn hình.
 // items: { value, label, count?, divider? } = lựa chọn (divider = vạch ngăn phía trên) | { action, label, onClick, icon?, divider? } = dòng hành động (vd. "Quản lý"), đặt ở vị trí tuỳ ý trong items.
@@ -31,7 +32,31 @@ interface Props {
 export default function Dropdown({ value, items, onChange, triggerLabel, disabled, className = '', triggerClassName = '', ariaLabel, align = 'right', up, panelClassName = '' }: Props) {
     const [open, setOpen] = useState(false)
     const ref = useRef<HTMLDivElement>(null)
-    useClickOutside(ref, () => setOpen(false), { active: open, escape: true })
+    const panelRef = useRef<HTMLDivElement | null>(null)
+    useClickOutside([ref, panelRef], () => setOpen(false), { active: open, escape: true })
+
+    // Panel portal ra body + position fixed theo nút: nằm trong modal có overflow-y-auto thì `absolute` bị nhốt trong
+    // khung cuộn (panel dài hơn modal → modal cuộn theo thay vì panel xổ ra ngoài). Đo nút lúc mở.
+    const [pos, setPos] = useState<CSSProperties>()
+    const toggle = () => {
+        if (open) return setOpen(false)
+        const r = ref.current!.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight
+        // Không ép hướng: dưới nút còn < 240px mà phía trên rộng hơn thì mở lên.
+        const goUp = up || (vh - r.bottom < 240 && r.top > vh - r.bottom)
+        setPos({
+            minWidth: r.width,
+            ...(goUp ? { bottom: vh - r.top + 6, maxHeight: Math.min(vh * 0.6, r.top - 12) } : { top: r.bottom + 6, maxHeight: Math.min(vh * 0.6, vh - r.bottom - 12) }),
+            ...(align === 'left' ? { left: r.left } : align === 'center' ? { left: r.left + r.width / 2 } : { right: vw - r.right }),
+        })
+        setOpen(true)
+    }
+    // ponytail: panel đứng yên theo màn hình → trang/modal cuộn thì đóng (khỏi bám theo nút); cuộn trong panel thì không.
+    useEffect(() => {
+        if (!open) return
+        const onScroll = (e: Event) => { if (!panelRef.current?.contains(e.target as Node)) setOpen(false) }
+        window.addEventListener('scroll', onScroll, true)
+        return () => window.removeEventListener('scroll', onScroll, true)
+    }, [open])
 
     const pick = (fn: () => void) => { setOpen(false); fn() }
 
@@ -42,14 +67,14 @@ export default function Dropdown({ value, items, onChange, triggerLabel, disable
                 disabled={disabled}
                 aria-label={ariaLabel}
                 aria-expanded={open}
-                onClick={() => setOpen(o => !o)}
+                onClick={toggle}
                 className={`flex items-center justify-between gap-1.5 w-full min-w-0 font-bold text-text disabled:opacity-60 ${triggerClassName}`}
             >
                 <span className="truncate">{triggerLabel}</span>
                 <ChevronDown size={16} className={`text-text-secondary shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
             </button>
-            {open && (
-                <div ref={keepInViewport} className={`absolute ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${align === 'left' ? 'left-0' : align === 'center' ? 'left-1/2 -translate-x-1/2' : 'right-0'} z-30 min-w-full w-max max-w-[80vw] ${panelClassName} bg-surface border border-border/60 rounded-[12px] shadow-xl p-1.5 flex flex-col gap-0.5 max-h-[60vh] overflow-y-auto hide-scrollbar`}>
+            {open && createPortal(
+                <div ref={el => { panelRef.current = el; keepInViewport(el) }} style={pos} className={`fixed ${align === 'center' ? '-translate-x-1/2' : ''} z-[200] w-max max-w-[80vw] ${panelClassName} bg-surface border border-border/60 rounded-[12px] shadow-xl p-1.5 flex flex-col gap-0.5 overflow-y-auto overscroll-contain hide-scrollbar`}>
                     {items.map(it => 'action' in it ? (
                         <Fragment key={it.action}>
                         {it.divider && <div className="my-1 border-t border-border/40" />}
@@ -75,7 +100,8 @@ export default function Dropdown({ value, items, onChange, triggerLabel, disable
                         </button>
                         </Fragment>
                     ))}
-                </div>
+                </div>,
+                document.body,
             )}
         </div>
     )

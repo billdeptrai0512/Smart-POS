@@ -5,6 +5,7 @@ import Dropdown from '../common/Dropdown'
 import MoneyInput from '../common/MoneyInput'
 import FormField, { FIELD_INPUT } from '../RecipeMenuPage/FormField'
 import { parseVNDInput } from '../../utils'
+import { ingredientLabel } from '../../utils/ingredients'
 import type { IngredientGroup } from '../../types/domain'
 
 interface Props {
@@ -13,16 +14,21 @@ interface Props {
     /** Có → nút 'Quản lý' cạnh nhãn Phân loại (mở sheet quản lý nhóm). */
     onManageGroups?: () => void
     onSubmit: (name: string, unit: string, groupId: string, unitCost: number) => void
+    /** Tên đang gõ trùng nguyên liệu đã có → trả key của nó (báo ngay dưới ô tên, khoá nút Tạo). */
+    findExisting?: (name: string) => string | null
+    /** Bấm "Xem nguyên liệu" ở dòng báo trùng → mở nguyên liệu đã có. */
+    onOpenExisting?: (key: string) => void
 }
 
 // groups = null (Mẫu mặc định, chưa có bảng nhóm) → ẩn ô chọn nhóm.
 // Tự giữ name/unit/groupId: modal gỡ mount sau khi tạo xong nên state tự reset; lỗi thì form còn nguyên giá trị.
-export default function CreateIngredientForm({ groups, saving, onManageGroups, onSubmit }: Props) {
+export default function CreateIngredientForm({ groups, saving, onManageGroups, onSubmit, findExisting, onOpenExisting }: Props) {
     const [name, setName] = useState('')
     const [unit, setUnit] = useState('')
     const [groupId, setGroupId] = useState('')
     const [cost, setCost] = useState('')
-    const canSubmit = name.trim() && !saving
+    const existing = name.trim() ? findExisting?.(name) ?? null : null
+    const canSubmit = name.trim() && !existing && !saving
     const submit = () => { if (canSubmit) onSubmit(name.trim(), unit, groupId, parseVNDInput(cost)) }
 
     return (
@@ -34,7 +40,8 @@ export default function CreateIngredientForm({ groups, saving, onManageGroups, o
                         placeholder="Cà phê hạt"
                         value={name}
                         onChange={e => setName(e.target.value)}
-                        className={`w-full ${FIELD_INPUT}`}
+                        aria-invalid={!!existing}
+                        className={`w-full ${FIELD_INPUT} ${existing ? '!border-danger/60' : ''}`}
                     />
                 </FormField>
                 <FormField label="Đơn vị" className="shrink-0 w-[100px] text-right">
@@ -48,6 +55,16 @@ export default function CreateIngredientForm({ groups, saving, onManageGroups, o
                     />
                 </FormField>
             </div>
+            {existing && (
+                <p className="-mt-1 text-[12px] text-danger">
+                    Kho đã có "{ingredientLabel(existing)}".{' '}
+                    {onOpenExisting && (
+                        <button type="button" onClick={() => onOpenExisting(existing)} className="font-bold text-primary underline underline-offset-2 active:opacity-70">
+                            Xem nguyên liệu
+                        </button>
+                    )}
+                </p>
+            )}
             <FormField label={`Giá vốn / ${unit.trim() || 'đơn vị'}`}>
                 <MoneyInput
                     value={cost}
