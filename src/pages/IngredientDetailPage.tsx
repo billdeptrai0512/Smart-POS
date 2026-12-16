@@ -26,7 +26,7 @@ import PackConfigModal, { type PackConfigValues } from '../components/Ingredient
 import IngredientDetailsTab, { IngredientStockPanel, IngredientCounterPanel, DeleteIngredientButton } from '../components/IngredientManagementPage/IngredientDetailsTab'
 import IngredientHistoryTab from '../components/IngredientManagementPage/IngredientHistoryTab'
 import IngredientHistoryFilterSheet, { type HistoryFilter } from '../components/IngredientManagementPage/IngredientHistoryFilterSheet'
-import { kindOf, debtOf } from '../utils/ingredientHistory'
+import { kindOf, debtOf, rechain } from '../utils/ingredientHistory'
 import InvoicePaymentSheet, { type InvoicePayment } from '../components/IngredientManagementPage/InvoicePaymentSheet'
 import RestockModal, { type RestockPayload } from '../components/IngredientManagementPage/RestockModal'
 import Toast from '../components/POSPage/Toast'
@@ -181,6 +181,7 @@ export default function IngredientDetailPage() {
         const withdrawalEntries = withdrawals.map(w => ({
             id: `wd-${w.id}`,
             created_at: w.created_at,
+            calc_at: w.calc_at,
             is_withdrawal: true,
             amount: 0,
             payments: [],
@@ -193,7 +194,7 @@ export default function IngredientDetailPage() {
                 packed_by: packedBy.get(`${w.address_id}|${dateStringVN(new Date(w.created_at))}`),
             },
         }))
-        return ([...hist, ...withdrawalEntries, ...productionEntries] as Row[])
+        return rechain([...hist, ...withdrawalEntries, ...productionEntries] as Row[])
             .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     }, [groupAddressIds, addressId, ingredientKey, fromDate, toDate])
 

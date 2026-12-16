@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
-import { ArrowRight, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Download, Factory, PackageMinus, SlidersHorizontal, Trash2, User } from 'lucide-react'
 import IngredientLogChip from '../common/IngredientLogChip'
-import { TIME_PILL, ROUND_ICON_BTN } from '../common/ModalShell'
+import { ROUND_ICON_BTN } from '../common/ModalShell'
 import { formatVND } from '../../utils'
 import { packHint } from '../../utils/inventory'
 import { ingredientLabel } from '../../utils/ingredients'
-import { dateShortVN, timeStringVN } from '../../utils/dateVN'
+import { dateFullVN, dateShortVN, dateStringVN, timeStringVN } from '../../utils/dateVN'
 import type { Pack2 } from '../../utils/inventory'
 import type { Row } from '../../types/domain'
 
@@ -34,14 +34,8 @@ interface Props extends PackProps {
     onCancelProduction?: (entry: Row) => void
 }
 
-// Monthly restock log for one ingredient. Card layout mirrors /history's
-// ExpenseCard so the eye scans the same shape across pages:
-//   row 1 — hero qty (left) + cash impact (right)
-//   row 2 — status / unit-price pills (sits behind a divider)
-//   row 3 — "what happened" + staff (left) | date·time (right)
-//
-// Unpaid / partial cards are clickable → opens the payment sheet (parent owns
-// the sheet via onOpenPayment). Adjustment rows are non-clickable (no $ owed).
+// Nhật ký 1 nguyên liệu: gom theo ngày (gập được), mỗi giao dịch 1 dòng — icon + loại + số thay đổi (+ xanh / − đỏ),
+// dòng dưới là người làm và "Tồn X → Y". Phiếu nhập bấm để sửa; pill còn nợ mở sheet thanh toán (parent giữ sheet).
 export default function IngredientHistoryTab({
     loading, summary, history, unit,
     packSize, packUnit, pack2,
@@ -64,27 +58,38 @@ export default function IngredientHistoryTab({
                 </div>
             ) : (
                 <div className="flex flex-col gap-3">
-                    {history.map(entry => entry.is_production ? (
-                        <ProductionCard
-                            key={entry.id}
-                            entry={entry}
-                            unit={unit}
-                            unitOf={k => ingredientUnits?.[k] || ''}
-                            onOpenIngredient={onOpenIngredient}
-                            onCancel={onCancelProduction}
-                            addressName={addressNameById?.[entry.address_id]}
-                        />
-                    ) : (
-                        <HistoryCard
-                            key={entry.id}
-                            entry={entry}
-                            unit={unit}
-                            pack={{ packSize, packUnit, pack2 }}
-                            onOpenPayment={onOpenPayment}
-                            onCancelRestock={onCancelRestock}
-                            onEditRestock={onEditRestock}
-                            addressName={addressNameById?.[entry.address_id]}
-                        />
+                    {groupByDay(history).map(([day, entries]) => (
+                        <details key={day} open className="group bg-surface border border-border/60 rounded-[16px] overflow-hidden">
+                            <summary className="flex items-center gap-2.5 px-3 py-2.5 bg-surface-light cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                                <span className="flex-1 min-w-0 truncate text-[14px] font-black text-text">{dayLabel(day)}</span>
+                                <span className="text-[11px] font-bold text-text-secondary tabular-nums">{entries.length} giao dịch</span>
+                                <ChevronDown size={16} className="text-text-dim shrink-0 transition-transform group-open:rotate-180" />
+                            </summary>
+                            <div className="divide-y divide-border/40">
+                                {entries.map(entry => entry.is_production ? (
+                                    <ProductionRow
+                                        key={entry.id}
+                                        entry={entry}
+                                        unit={unit}
+                                        unitOf={k => ingredientUnits?.[k] || ''}
+                                        onOpenIngredient={onOpenIngredient}
+                                        onCancel={onCancelProduction}
+                                        addressName={addressNameById?.[entry.address_id]}
+                                    />
+                                ) : (
+                                    <HistoryRow
+                                        key={entry.id}
+                                        entry={entry}
+                                        unit={unit}
+                                        pack={{ packSize, packUnit, pack2 }}
+                                        onOpenPayment={onOpenPayment}
+                                        onCancelRestock={onCancelRestock}
+                                        onEditRestock={onEditRestock}
+                                        addressName={addressNameById?.[entry.address_id]}
+                                    />
+                                ))}
+                            </div>
+                        </details>
                     ))}
                 </div>
             )}
@@ -93,7 +98,7 @@ export default function IngredientHistoryTab({
 }
 
 // ── Summary card ──────────────────────────────────────────────────────────────
-// Tổng khối lượng | Rút ra quầy, rồi Tổng tiền (= trị giá lượng rút, theo giá vốn) | Còn nợ (luôn hiện, kể cả 0đ).
+// Tổng khối lượng | Rút ra quầy, rồi Tổng tiền | Còn nợ (luôn hiện, kể cả 0đ).
 // Chỉ có lượt rút (vd lọc theo địa chỉ) → ẩn Tổng khối lượng toàn số 0.
 function MonthSummaryCard({ showStats, summary, unit, packSize, packUnit, pack2 }: PackProps & { showStats: boolean; summary: RestockSummary }) {
     if (!showStats) return null
@@ -111,7 +116,8 @@ function MonthSummaryCard({ showStats, summary, unit, packSize, packUnit, pack2 
                         {hasRestock ? <Stat label="Tổng khối lượng" {...qtyProps(summary.totalQty)} align="start" /> : <div />}
                         {hasWithdraw ? <Stat label="Rút ra quầy" {...qtyProps(summary.withdrawQty)} align="end" /> : <div />}
                         <div className="col-span-2 border-t border-border/60" />
-                        {hasWithdraw ? <Stat label="Tổng tiền" value={formatVND(Math.round(summary.withdrawValue))} align="start" /> : <div />}
+                        {/* Tổng tiền = tiền nhập (đi với Tổng khối lượng). Chỉ có lượt rút (lọc theo chi nhánh) → giá trị hàng đã lấy, ước theo giá vốn. */}
+                        {hasRestock ? <Stat label="Tổng tiền" value={formatVND(summary.totalSpent)} align="start" /> : <Stat label="Giá trị đã rút" value={formatVND(Math.round(summary.withdrawValue))} align="start" />}
                         <Stat label="Còn nợ" value={formatVND(summary.totalOwing)} tone={summary.totalOwing > 0 ? 'warning' : undefined} align="end" />
                         {hasProd && <div className="col-span-2 border-t border-border/60" />}
                     </>
@@ -139,269 +145,155 @@ function Stat({ label, value, hint, tone, align = 'center' }: { label: string; v
     return (
         <div className={`flex flex-col ${align === 'start' ? 'items-start' : align === 'end' ? 'items-end' : 'items-center'}`}>
             <span className={`text-[11px] font-black uppercase tracking-wide ${labelCls}`}>{label}</span>
-            <span className={`text-[18px] font-black tabular-nums mt-1 ${valueCls}`}>{value}</span>
+            <span className={`text-[16px] font-black tabular-nums mt-0.5 ${valueCls}`}>{value}</span>
             {hint && <span className="text-[11px] font-medium tabular-nums text-text-dim mt-0.5">{hint}</span>}
         </div>
     )
 }
 
-// Pill đầu card (26px) lớn hơn pill phụ ở chân card (22px) để đầu card đọc trước. Dùng chung cho thẻ nhập/rút và thẻ sản xuất.
-const TYPE_PILL = 'h-[26px] inline-flex items-center rounded-full bg-surface-light border border-border/60 px-2.5 text-[12px] font-bold leading-none whitespace-nowrap shrink-0'
-const META_PILL = 'h-[22px] px-2 text-[11px] font-bold text-text-secondary/50 inline-flex items-center rounded-full bg-surface-light border border-border/60 leading-none whitespace-nowrap'
+const num = (n: number) => (Math.round(n * 10) / 10).toLocaleString('vi-VN')
+const WEEKDAY = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7']
 
-// ── History card ────────────────────────────────────────────────────────────
-//
-// Three live row types + a cancelled overlay (like a deleted order in /history):
-//   • restock    — a purchase: qty + money + payment status + Hủy.
-//   • adjustment — manual stock fix (amount 0): qty + "Hiệu chỉnh", no money. Cancellable.
-//   • withdrawal — "Rút ra quầy": số "Nhập thêm" ghi trong phiếu chốt ca (kho → quầy,
-//                  chuyển nội bộ). Không tiền, không pills, không Hủy (sửa ở báo cáo ca).
-//   • cancelled  — restock/adjustment sau Hủy: zeroed in the DB (qty/amount 0) but the
-//                  ORIGINAL numbers live in metadata.cancelled_qty/_amount, shown struck-
-//                  through under a "ĐÃ HỦY" corner badge + grayscale. Not cancellable again.
-//
-// Layout: ĐÃ HỦY badge (if cancelled) · datetime (trái) | type tag + qty rút / money (phải) ·
-// Tồn X→Y · footer: address + staff + context pills (restock only) + Hủy.
-interface HistoryCardProps {
-    unit: string
-    pack: Omit<PackProps, 'unit'>
-    entry: Row
-    onOpenPayment?: (entry: Row) => void
-    onCancelRestock?: (entry: Row) => void
-    onEditRestock?: (entry: Row) => void
-    addressName?: string
+// history đã xếp mới → cũ nên Map giữ đúng thứ tự ngày.
+function groupByDay(history: Row[]) {
+    const days = new Map<string, Row[]>()
+    for (const e of history) {
+        const day = dateStringVN(new Date(e.created_at))
+        days.set(day, [...(days.get(day) ?? []), e])
+    }
+    return [...days]
 }
 
-function HistoryCard({ entry, unit, pack, onOpenPayment, onCancelRestock, onEditRestock, addressName }: HistoryCardProps) {
-    const d = new Date(entry.created_at)
-    const dateStr = dateShortVN(d)
-    const timeStr = timeStringVN(d)
+function dayLabel(day: string) {
+    const d = new Date(`${day}T12:00:00+07:00`)
+    return `${day === dateStringVN() ? 'Hôm nay' : WEEKDAY[d.getUTCDay()]}, ${dateFullVN(d)}`
+}
 
+const TONE = {
+    success: 'bg-success/15 text-success',
+    danger: 'bg-danger/15 text-danger',
+    warning: 'bg-warning/15 text-warning',
+    dim: 'bg-surface-light text-text-dim line-through',
+}
+
+// Khung chung 1 dòng: icon | loại + mô tả | số thay đổi; chân: người làm (+ pill) | tồn trước → sau.
+function LogRow({ Icon, tone, title, sub, delta, unit, staff, stock, action, onClick, faded }: {
+    Icon: typeof Download; tone: keyof typeof TONE; title: string; sub: ReactNode; delta: number; unit: string; staff: string
+    stock?: [number, number] | null; action?: ReactNode; onClick?: () => void; faded?: boolean
+}) {
+    return (
+        <div
+            role={onClick ? 'button' : undefined}
+            tabIndex={onClick ? 0 : undefined}
+            onClick={onClick}
+            onKeyDown={onClick && ((e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick() } })}
+            className={`px-3 py-2.5 flex flex-col gap-1.5 ${faded ? 'opacity-50 grayscale select-none' : ''} ${onClick ? 'cursor-pointer active:bg-surface-light' : ''}`}
+        >
+            <div className="flex items-center gap-2.5">
+                <span className={`shrink-0 w-9 h-9 rounded-[10px] grid place-items-center ${TONE[tone]}`}><Icon size={18} /></span>
+                <div className="flex-1 min-w-0">
+                    <div className="text-[14px] font-black text-text leading-tight">{title}</div>
+                    <div className="text-[12px] font-medium text-text-secondary tabular-nums">{sub}</div>
+                </div>
+                {delta !== 0 && (
+                    <span className={`shrink-0 px-2 py-1 rounded-lg text-[13px] font-black tabular-nums whitespace-nowrap ${TONE[tone]}`}>
+                        {delta > 0 ? '+' : '−'}{num(Math.abs(delta))} {unit}
+                    </span>
+                )}
+                {action ?? (onClick && <ChevronRight size={16} className="shrink-0 text-text-dim" />)}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-text-secondary">
+                <span className="inline-flex items-center gap-1 min-w-0"><User size={12} className="shrink-0" /><span className="truncate">{staff}</span></span>
+                {stock && <span className="ml-auto tabular-nums whitespace-nowrap">Tồn: {num(stock[0])} → <span className="font-bold text-text">{num(stock[1])} {unit}</span></span>}
+            </div>
+        </div>
+    )
+}
+
+function TrashButton({ label, onClick }: { label: string; onClick: () => void }) {
+    return (
+        <button type="button" onClick={onClick} aria-label={label} className={`${ROUND_ICON_BTN} text-text-dim hover:text-danger active:scale-95`}>
+            <Trash2 size={13} />
+        </button>
+    )
+}
+
+// ── Nhập / rút / hiệu chỉnh ───────────────────────────────────────────────────
+//   • restock    — phiếu mua: số lượng + công nợ + hình thức trả.
+//   • adjustment — sửa tồn tay (amount 0), hủy được.
+//   • withdrawal — "Rút ra quầy": số "Nhập thêm" trong phiếu chốt ca; sửa ở báo cáo ca.
+//   • cancelled  — phiếu đã hủy bị zero trong DB; số GỐC nằm ở metadata.cancelled_qty/_amount, hiện mờ + gạch.
+function HistoryRow({ entry, unit, pack, onOpenPayment, onCancelRestock, onEditRestock, addressName }: { entry: Row; unit: string; pack: Omit<PackProps, 'unit'>; onOpenPayment?: (entry: Row) => void; onCancelRestock?: (entry: Row) => void; onEditRestock?: (entry: Row) => void; addressName?: string }) {
     const cancelled = !!entry.metadata?.cancelled
     const cancelledBy = entry.metadata?.cancelled_by
     const isWithdrawal = !!entry.is_withdrawal
     const isAdjust = !!entry.metadata?.adjustment
     const isRestock = !isAdjust && !isWithdrawal
-    const isTransfer = entry.payment_method === 'transfer'
     const packedBy = entry.metadata?.packed_by as { packed_by_name: string | null; packed_at: string } | undefined
 
-    // When cancelled the row is zeroed in the DB; display the ORIGINAL figures.
-    const qty = cancelled ? (Number(entry.metadata?.cancelled_qty) || 0) : (entry.metadata?.qty || 0)
-    const amount = cancelled ? (Number(entry.metadata?.cancelled_amount) || 0) : (entry.amount || 0)
+    const qty = Number(cancelled ? entry.metadata?.cancelled_qty : entry.metadata?.qty) || 0
+    const before = entry.metadata?.before_stock
+    const after = entry.metadata?.after_stock
+    const hasSnapshot = Number.isFinite(before) && Number.isFinite(after)
+    const delta = hasSnapshot ? after - before : isWithdrawal ? -qty : qty
 
-    const beforeStock = entry.metadata?.before_stock
-    const afterStock = entry.metadata?.after_stock
-    const hasSnapshot = Number.isFinite(beforeStock) && Number.isFinite(afterStock)
-
-    // Payment status only meaningful on a live restock (cancelled rows have no payments left).
-    const paid = (entry.payments || []).reduce((s: number, p: Row) => s + (p.amount || 0), 0)
-    const owing = Math.max(0, amount - paid)
-    const status = (!isRestock || cancelled) ? null
-        : owing <= 0 ? 'paid'
-        : paid <= 0 ? 'unpaid'
-        : 'partial'
-    // Chỉ restock thật (không phải adjustment/withdrawal/cancelled) sửa được: bấm cả card → modal Sửa
-    // (Hủy phiếu nằm trong modal đó). Pill nợ vẫn mở riêng sheet thanh toán.
-    const editable = !!onEditRestock && isRestock && !cancelled
     const liveRestock = isRestock && !cancelled
-    // Hiệu chỉnh tồn không có modal sửa → giữ nút Hủy trên card. Lượt rút sửa ở báo cáo ca (field Nhập thêm).
-    const cancellable = !!onCancelRestock && !cancelled && isAdjust
+    const paid = (entry.payments || []).reduce((sum: number, p: Row) => sum + (p.amount || 0), 0)
+    const owing = liveRestock ? Math.max(0, (entry.amount || 0) - paid) : 0
 
-    const typeLabel = isWithdrawal ? 'Rút ra quầy' : isAdjust ? 'Hiệu chỉnh tồn' : 'Nhập kho'
-    const typeTone = cancelled ? 'text-text-dim'
-        : isWithdrawal ? 'text-text-secondary'
-        : isAdjust ? 'text-warning' : 'text-primary'
-    // Màu số tồn SAU: tăng xanh / giảm đỏ (rút ra quầy là chuyển nội bộ → trung tính).
-    const delta = hasSnapshot ? afterStock - beforeStock : qty
-    const beforeHint = packHint(beforeStock, pack.packSize, pack.packUnit, unit, pack.pack2)
-    const afterHint = packHint(hasSnapshot ? afterStock : qty, pack.packSize, pack.packUnit, unit, pack.pack2)
-    const afterCls = cancelled ? 'text-text-dim line-through'
-        : isWithdrawal ? 'text-text'
-        : delta > 0 ? 'text-success' : delta < 0 ? 'text-danger' : 'text-text'
-    const openPayment = onOpenPayment && (() => onOpenPayment(entry))
-    // Cụm header: 1 hàng khi card rộng, xếp dọc khi hẹp (container query).
-    const CLUSTER = 'flex flex-col @[20rem]:flex-row @[20rem]:items-center gap-1.5'
+    const hint = packHint(Math.abs(delta), pack.packSize, pack.packUnit, unit, pack.pack2)
+    const sub = [
+        timeStringVN(new Date(entry.created_at)),
+        cancelled ? `Đã hủy${cancelledBy ? ` bởi ${cancelledBy}` : ''}` : !owing && hint?.replace(/^= /, ''),
+        liveRestock && !owing && (entry.payment_method === 'transfer' ? 'Chuyển khoản' : 'Tiền mặt'),
+        // Rút ra quầy: ai SOẠN hôm trước — người NHẬN là staff ở chân dòng.
+        packedBy && `Soạn: ${packedBy.packed_by_name || '—'} ${dateShortVN(new Date(packedBy.packed_at))} ${timeStringVN(new Date(packedBy.packed_at))}`,
+    ].filter(Boolean).join(' · ')
 
-    const innerCls = `bg-surface border border-border/60 rounded-[20px] p-4 shadow-sm flex flex-col gap-3 relative overflow-hidden transition-all ${
-        cancelled ? 'opacity-50 grayscale select-none' : ''
-    } ${editable ? 'cursor-pointer hover:border-primary/40 active:scale-[0.99]' : ''}`
-
-    // Cùng dáng card /history bán hàng: pills + số chính ở đầu · divider · thân · divider · pills + nút tròn.
-    const Body = (
-        <>
-            {/* Cancelled corner badge — same treatment as a deleted order. */}
-            {cancelled && (
-                <div className="absolute top-0 left-0 bg-danger/20 text-danger text-[10px] font-black px-3 py-1 rounded-br-[14px] uppercase tracking-wider z-10">
-                    ĐÃ HỦY {cancelledBy ? `BỞI ${String(cancelledBy).toUpperCase()}` : ''}
-                </div>
-            )}
-
-            {/* Header — ngày giờ (trái) | loại + số lượng rút / tiền (phải). Hẹp (<20rem) → mỗi cụm xếp dọc. Đẩy xuống khi có badge ĐÃ HỦY. */}
-            <div className={`@container flex items-start justify-between gap-2 ${cancelled ? 'mt-4' : ''}`}>
-                <div className={`${CLUSTER} items-start`}>
-                    <span className={`${TIME_PILL} tabular-nums`}>{dateStr}</span>
-                    <span className={`${TIME_PILL} tabular-nums`}>{timeStr}</span>
-                </div>
-                <div className={`${CLUSTER} items-end`}>
-                    <span className={`${TYPE_PILL} uppercase tracking-wide ${typeTone}`}>{typeLabel}</span>
-                    {delta !== 0 && (
-                        <span className={`${TYPE_PILL} tabular-nums text-text`}>
-                            {isAdjust ? (delta > 0 ? '+' : '−') : ''}{Math.round(Math.abs(delta) * 10) / 10} {unit}
-                        </span>
-                    )}
-                </div>
-            </div>
-
-            <div className="h-[1px] bg-border/40" />
-
-            {/* Thân — số chính của card: tồn kho trước (trái) → sau (phải). */}
-            <div className="flex flex-col gap-1">
-                <span className="text-[11px] font-black uppercase tracking-wide text-text-secondary">Tồn kho</span>
-                {hasSnapshot ? (
-                    <div className="flex justify-between items-baseline gap-2 text-[22px] font-black tabular-nums leading-tight">
-                        <span className="font-bold text-text-secondary">{Math.round(beforeStock * 10) / 10}<span className="text-[12px] font-bold ml-1">{unit}</span></span>
-                        <ArrowRight size={18} className="text-text-dim self-center shrink-0" />
-                        <span className={afterCls}>{Math.round(afterStock * 10) / 10}<span className="text-[12px] font-bold ml-1 text-text-secondary">{unit}</span></span>
-                    </div>
-                ) : (
-                    <span className={`text-[22px] font-black tabular-nums leading-tight ${afterCls}`}>{qty > 0 ? '+' : ''}{qty} {unit}</span>
-                )}
-                {/* Quy đổi bịch/hộp: gợi ý nhỏ dưới từng số tồn (số chính luôn là đơn vị nhỏ nhất). */}
-                {(beforeHint || afterHint) && (
-                    <div className="flex justify-between gap-2 text-[11px] font-medium tabular-nums text-text-dim">
-                        <span>{beforeHint}</span><span>{afterHint}</span>
-                    </div>
-                )}
-                {/* Rút ra quầy: ai SOẠN (xác nhận ở "Soạn cho ngày mai" hôm trước) — người NHẬN là staff ở đầu card. */}
-                {isWithdrawal && packedBy && (
-                    <div className="text-[11px] font-medium text-text-secondary mt-1">
-                        Soạn: <span className="font-bold text-text">{packedBy.packed_by_name || '—'}</span>
-                        {' · '}{dateShortVN(new Date(packedBy.packed_at))} {timeStringVN(new Date(packedBy.packed_at))}
-                    </div>
-                )}
-            </div>
-
-            <div className="h-[1px] bg-border/40" />
-
-            {/* Footer — địa chỉ · nhân viên (pills) + trạng thái trả / hình thức (phiếu nhập) | Hủy (hiệu chỉnh). */}
-            <div className="flex justify-between items-center gap-2">
-                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    {addressName && <span className={`${META_PILL} max-w-full`}><span className="truncate">{addressName}</span></span>}
-                    <span className={`${META_PILL} max-w-full`}><span className="truncate">{entry.staff_name || '—'}</span></span>
-                    {liveRestock && (
-                        <>
-                            {status === 'partial' && (
-                                <Pill tone="neutral" onClick={openPayment}>Trả 1 phần · {formatVND(paid)}/{formatVND(amount)}</Pill>
-                            )}
-                            {status === 'unpaid' && (
-                                <Pill tone="warning" onClick={openPayment}>Còn nợ {formatVND(owing)}</Pill>
-                            )}
-                            <Pill tone={isTransfer ? 'primary' : 'neutral'}>{isTransfer ? 'Chuyển khoản' : 'Tiền mặt'}</Pill>
-                        </>
-                    )}
-                </div>
-                {cancellable && (
-                    <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); onCancelRestock?.(entry) }}
-                        aria-label="Hủy phiếu"
-                        className={`${ROUND_ICON_BTN} text-text-dim hover:text-danger active:scale-95`}
-                    >
-                        <Trash2 size={13} />
-                    </button>
-                )}
-            </div>
-        </>
-    )
-
-    // Clickable cards use div[role=button] (not <button>) so the nested pill
-    // <button> is valid. Keyboard-activatable via Enter/Space.
-    return editable ? (
-        <div
-            role="button"
-            tabIndex={0}
-            onClick={() => onEditRestock?.(entry)}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onEditRestock?.(entry) } }}
-            className={`text-left ${innerCls}`}
-        >
-            {Body}
-        </div>
-    ) : (
-        <div className={innerCls}>{Body}</div>
+    return (
+        <LogRow
+            Icon={isWithdrawal ? PackageMinus : isAdjust ? SlidersHorizontal : Download}
+            tone={cancelled ? 'dim' : isAdjust ? 'warning' : delta < 0 ? 'danger' : 'success'}
+            title={isWithdrawal ? 'Rút ra quầy' : isAdjust ? 'Hiệu chỉnh tồn' : 'Nhập kho'}
+            // Còn nợ: thế chỗ quy cách + hình thức trả ở dòng phụ (vừa 1 hàng); bấm mở sheet thanh toán, không mở modal Sửa.
+            sub={owing > 0 ? <>{sub} · <button type="button" onClick={(e) => { e.stopPropagation(); onOpenPayment?.(entry) }} className="font-bold text-warning whitespace-nowrap active:scale-95">Nợ {formatVND(owing)}</button></> : sub}
+            delta={delta}
+            unit={unit}
+            staff={[addressName, entry.staff_name || '—'].filter(Boolean).join(' · ')}
+            stock={hasSnapshot ? [before, after] : null}
+            faded={cancelled}
+            // Chỉ phiếu nhập còn hiệu lực sửa được (Hủy nằm trong modal đó).
+            onClick={onEditRestock && liveRestock ? () => onEditRestock(entry) : undefined}
+            action={onCancelRestock && isAdjust && !cancelled ? <TrashButton label="Hủy phiếu" onClick={() => onCancelRestock(entry)} /> : undefined}
+        />
     )
 }
 
-// Pill — local helper supporting the tone set this card uses. Same shape as
-// /history Pill but expanded palette for status semantics.
-const PILL_TONE = {
-    success: 'bg-success/10 border-success/30 text-success',
-    warning: 'bg-warning/10 border-warning/30 text-warning',
-    primary: 'bg-primary/10 border-primary/30 text-primary',
-    neutral: 'bg-surface-light border-border/60 text-text-secondary',
-}
-
-// onClick → pill là nút (dừng nổi bọt để không mở modal Sửa của card). Cao 22px khớp META_PILL.
-function Pill({ tone, children, onClick }: { tone: 'success' | 'warning' | 'primary' | 'neutral'; children: ReactNode; onClick?: (() => void) | null }) {
-    // Project palette has no separate "info" hue (warning ≡ primary literally),
-    // so partial-status uses the neutral pill — clearly distinct from unpaid (amber).
-    const cls = `inline-flex items-center h-[22px] px-2 rounded-full text-[11px] font-bold leading-none whitespace-nowrap border ${PILL_TONE[tone]}`
-    return onClick
-        ? <button type="button" onClick={(e) => { e.stopPropagation(); onClick() }} className={`${cls} active:scale-95 transition-transform`}>{children}</button>
-        : <span className={cls}>{children}</span>
-}
-
-// ── Production card ─────────────────────────────────────────────────────────
-// Mẻ sản xuất nhìn từ MỘT nguyên liệu: thành phẩm thì "Sản xuất +qty" + công thức đã dùng; nguyên liệu gốc thì
-// "Dùng sản xuất −qty" + thành phẩm đã làm. Mỗi nguyên liệu liên quan là một chip bấm vào được → nhật ký của nó.
-// Không tiền, không tồn kho tổng. Hủy mẻ (quản lý) ở đây hoặc ở thẻ "Sản xuất thành phẩm" (Kiểm kê); mẻ đã hủy vẫn hiện mờ để có dấu vết.
-function ProductionCard({ entry, unit, unitOf, onOpenIngredient, onCancel, addressName }: { entry: Row; unit: string; unitOf: (key: string) => string; onOpenIngredient?: (key: string) => void; onCancel?: (entry: Row) => void; addressName?: string }) {
-    const d = new Date(entry.created_at)
+// ── Sản xuất ──────────────────────────────────────────────────────────────────
+// Mẻ nhìn từ MỘT nguyên liệu: thành phẩm thì "+qty" + công thức đã dùng; nguyên liệu gốc thì "−qty" + thành phẩm đã làm.
+// Mỗi nguyên liệu liên quan là chip bấm vào được. Không tiền, không đụng tồn kho tổng. Mẻ đã hủy vẫn hiện mờ.
+function ProductionRow({ entry, unit, unitOf, onOpenIngredient, onCancel, addressName }: { entry: Row; unit: string; unitOf: (key: string) => string; onOpenIngredient?: (key: string) => void; onCancel?: (entry: Row) => void; addressName?: string }) {
     const { role, qty, batches, product, outputQty, inputs, cancelled } = entry.metadata as { cancelled: boolean; role: 'output' | 'input'; qty: number; batches: number; product: string; outputQty: number; inputs: Record<string, number> }
     const made = role === 'output'
-    const round = (n: number) => Math.round(n * 10) / 10
     const chip = (key: string, text: string) => <IngredientLogChip key={key} text={text} onOpen={onOpenIngredient && (() => onOpenIngredient(key))} />
     return (
-        <div className={`bg-surface border border-border/60 rounded-[20px] p-4 shadow-sm flex flex-col gap-3 relative overflow-hidden ${cancelled ? 'opacity-50 grayscale select-none' : ''}`}>
-            {cancelled && (
-                <div className="absolute top-0 left-0 bg-danger/20 text-danger text-[10px] font-black px-3 py-1 rounded-br-[14px] uppercase tracking-wider z-10">ĐÃ HỦY</div>
-            )}
-            <div className={`flex items-start justify-between gap-2 ${cancelled ? 'mt-4' : ''}`}>
-                <div className="flex items-center gap-1.5">
-                    <span className={`${TIME_PILL} tabular-nums`}>{dateShortVN(d)}</span>
-                    <span className={`${TIME_PILL} tabular-nums`}>{timeStringVN(d)}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                    <span className={`${TYPE_PILL} uppercase tracking-wide ${made ? 'text-primary' : 'text-text-secondary'}`}>
-                        {made ? 'Sản xuất' : 'Dùng sản xuất'}
-                    </span>
-                    <span className={`${TYPE_PILL} tabular-nums text-text`}>
-                        <span className={cancelled ? 'line-through' : ''}>{made ? '+' : '−'}{round(qty)} {unit}</span>
-                    </span>
-                </div>
-            </div>
-            <div className="h-[1px] bg-border/40" />
-            <div className="flex flex-col gap-2">
-                <span className="text-[11px] font-black uppercase tracking-wide text-text-secondary">
-                    {made ? `${round(batches)} mẻ · từ nguyên liệu` : `Dùng cho ${round(batches)} mẻ`}
-                </span>
-                <div className="flex flex-wrap gap-1.5">
+        <LogRow
+            Icon={Factory}
+            tone={cancelled ? 'dim' : made ? 'success' : 'danger'}
+            title={made ? 'Sản xuất' : 'Dùng sản xuất'}
+            sub={<>
+                {timeStringVN(new Date(entry.created_at))} · {cancelled ? 'Đã hủy' : made ? `${num(batches)} mẻ · từ` : `Dùng cho ${num(batches)} mẻ`}
+                <div className="mt-1 flex flex-wrap gap-1">
                     {made
-                        ? Object.entries(inputs || {}).map(([k, v]) => chip(k, `${ingredientLabel(k)} ${round(Number(v))} ${unitOf(k)}`.trim()))
-                        : chip(product, `${ingredientLabel(product)} +${round(outputQty)} ${unitOf(product)}`.trim())}
+                        ? Object.entries(inputs || {}).map(([k, v]) => chip(k, `${ingredientLabel(k)} ${num(Number(v))} ${unitOf(k)}`.trim()))
+                        : chip(product, `${ingredientLabel(product)} +${num(outputQty)} ${unitOf(product)}`.trim())}
                 </div>
-            </div>
-            <div className="h-[1px] bg-border/40" />
-            <div className="flex justify-between items-center gap-2">
-                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    {addressName && <span className={META_PILL}>{addressName}</span>}
-                    <span className={META_PILL}>{entry.staff_name || '—'}</span>
-                </div>
-                {onCancel && !cancelled && (
-                    <button type="button" onClick={() => onCancel(entry)} aria-label="Hủy mẻ" className={`${ROUND_ICON_BTN} text-text-dim hover:text-danger active:scale-95`}>
-                        <Trash2 size={13} />
-                    </button>
-                )}
-            </div>
-        </div>
+            </>}
+            delta={made ? qty : -qty}
+            unit={unit}
+            staff={[addressName, entry.staff_name || '—'].filter(Boolean).join(' · ')}
+            faded={cancelled}
+            action={onCancel && !cancelled ? <TrashButton label="Hủy mẻ" onClick={() => onCancel(entry)} /> : undefined}
+        />
     )
 }

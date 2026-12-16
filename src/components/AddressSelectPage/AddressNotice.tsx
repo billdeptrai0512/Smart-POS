@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Loader2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
 import { useAddress } from '../../contexts/AddressContext'
 import { useRestockOverview, type Loaded, type StockStat, type StockUnit } from '../../hooks/useRestockOverview'
 import { useGroupPrep } from '../../hooks/useGroupPrep'
@@ -26,8 +26,9 @@ export default function AddressNotice({ bell }: { bell: { open: boolean; onClose
     // Bấm tên nguyên liệu → sang trang chi tiết (trang này unmount); nút Back của trang đó về /addresses?reopen=<kho> → mở lại sheet + dòng kho đó.
     const { search } = useLocation()
     const [reopenKey] = useState(() => new URLSearchParams(search).get('reopen'))
-    const focusRef = useRef<HTMLDivElement>(null)
+    const openRef = useRef<HTMLDivElement>(null)
     const { open, onClose: close } = bell
+    const [expanded, setExpanded] = useState<string | null>(reopenKey) // kho đang mở rộng (mặc định gập hết) — accordion: mở kho này thì kho kia tự đóng
     const { statsLoading, stats, skips, loaded, stockRows, total, doneCount, loadOrder, toggleSkip, onStock } = useRestockOverview(reopenKey, open)
 
     // Chọn địa chỉ đích của kho rồi vào thẳng trang chi tiết nguyên liệu; Back về /addresses.
@@ -40,7 +41,8 @@ export default function AddressNotice({ bell }: { bell: { open: boolean; onClose
 
     useEffect(() => { bell.onCount(total - doneCount) }, [total, doneCount]) // eslint-disable-line react-hooks/exhaustive-deps
     const reopenReady = !!(reopenKey && loaded[reopenKey])
-    useEffect(() => { if (reopenReady) focusRef.current?.scrollIntoView({ block: 'start' }) }, [reopenReady])
+    // Mở dòng (bấm, hoặc Back về) → cuộn dòng đó lên đầu sheet. Trong effect vì cuộn trước khi phần mở rộng được vẽ sẽ bị chặn.
+    useEffect(() => { openRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, [expanded, reopenReady])
 
     return (
         <>
@@ -51,12 +53,19 @@ export default function AddressNotice({ bell }: { bell: { open: boolean; onClose
                             {stockRows.map(u => {
                                 const st = stats[u.key]
                                 const data = loaded[u.key]
-                                // Mọi kho luôn bày sẵn danh sách bên dưới (không gập/mở) — liếc một lượt là thấy hết việc.
+                                const isOpen = expanded === u.key && !!data
                                 return (
-                                    <div key={u.key} ref={u.key === reopenKey ? focusRef : undefined}>
-                                        <Row name={u.name} progress={progressOf(st, !!data)} tone={toneOf(st, !!data)} busy={!data} />
+                                    <div key={u.key} ref={u.key === expanded ? openRef : undefined}>
+                                        <Row
+                                            name={u.name}
+                                            progress={progressOf(st, !!data)}
+                                            tone={toneOf(st, !!data)}
+                                            expanded={isOpen}
+                                            busy={!data}
+                                            onClick={data ? () => setExpanded(isOpen ? null : u.key) : undefined}
+                                        />
                                         {/* Thụt vào + vạch dọc cam: danh sách món thuộc về kho ngay phía trên, không lẫn với dòng kho kế tiếp. */}
-                                        {data && (
+                                        {isOpen && (
                                             <div className="ml-1.5 my-2 pl-3.5 border-l-2 border-primary/50">
                                                 <HubBuyBody addressId={u.target.id} prep={data.prep} bought={data.bought} minAsFloor={!u.hub} skipped={skips[u.target.id]} onSkip={ing => toggleSkip(u.target.id, ing)} onOpenIngredient={ing => openIngredient(u.key, u.target, ing)} onAfterRestock={data.refreshBought} />
                                             </div>
@@ -86,15 +95,16 @@ function toneOf(st: StockStat | undefined, hasData: boolean) {
     return st.need === 0 ? 'text-success' : st.need < st.total ? 'text-warning' : 'text-danger'
 }
 
-// Dòng tiêu đề kho (không bấm được). busy: chưa có số liệu chi tiết → vòng xoay.
-function Row({ name, progress, tone, busy }: { name: string; progress: string; tone: string; busy: boolean }) {
+// Dòng kho. busy: chưa có số liệu chi tiết → chưa bấm mở được: vòng xoay thay mũi tên, tắt nút.
+function Row({ name, progress, tone, expanded, busy, onClick }: { name: string; progress: string; tone: string; expanded: boolean; busy: boolean; onClick?: () => void }) {
+    const chevron: ReactNode = busy ? <Loader2 size={16} className="animate-spin" /> : expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />
     return (
-        <div className={`${SECTION_BAND} border-b border-border/40 text-text`}>
+        <button type="button" onClick={onClick} disabled={busy} aria-expanded={busy ? undefined : expanded} className={`${SECTION_BAND} disabled:cursor-default border-b border-border/40 text-text`}>
             <span className={`shrink-0 w-2 h-2 rounded-full bg-current ${tone}`} />
             <span className="flex-1 min-w-0 truncate">{name}</span>
             <span className={`shrink-0 tabular-nums ${tone}`}>{progress}</span>
-            {busy && <Loader2 size={16} className="animate-spin" />}
-        </div>
+            {chevron}
+        </button>
     )
 }
 
