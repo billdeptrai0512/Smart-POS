@@ -101,7 +101,7 @@ export function DeleteIngredientButton({ canEdit, onDelete }: { canEdit?: boolea
     return (
         <button
             onClick={onDelete}
-            className="flex items-center justify-center gap-1.5 flex-1 text-[12px] font-bold text-danger/80 bg-danger/5 border border-danger/20 rounded-[12px] px-3 py-2.5 hover:bg-danger/10 hover:text-danger active:scale-[0.99] transition-all"
+            className="flex items-center justify-center gap-1.5 w-full text-[12px] font-bold text-danger/80 bg-danger/5 border border-danger/20 rounded-[12px] px-3 py-2.5 hover:bg-danger/10 hover:text-danger active:scale-[0.99] transition-all"
         >
             <Trash2 size={14} /> Xóa nguyên liệu
         </button>
