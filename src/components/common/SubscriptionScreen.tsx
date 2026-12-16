@@ -44,7 +44,7 @@ export default function SubscriptionScreen({ backTo = '/addresses', preselectAdd
                 </button>
             </header>
 
-            <div className="flex-1 overflow-y-auto px-4 pt-4">
+            <div className="flex-1 flex flex-col overflow-y-auto px-4 pt-4">
                 {banner}
                 <SubscriptionPanel
                     preselectAddressId={preselectAddressId}

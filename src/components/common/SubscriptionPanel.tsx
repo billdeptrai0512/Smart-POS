@@ -11,6 +11,7 @@ import { computeSubscriptionStatus, expiryTone } from '../../utils/subscriptionS
 import { dateFullVN } from '../../utils/dateVN'
 import { copyText } from '../../utils/clipboard'
 import { errorMessage } from '../../utils/errorMessage'
+import { supabase } from '../../lib/supabaseClient'
 import type { UUID } from '../../types/domain'
 import { Dialog, ModalActions } from './ModalShell'
 import { SupportLinks } from './SupportModal'
@@ -36,8 +37,14 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
     // Ẩn QR, bắt lưu tài khoản trước; lưu xong isAnonymous tắt → effect dưới tạo mã CK, QR hiện ra.
     const { isAdmin, isAnonymous } = useAuth()
     const [saveOpen, setSaveOpen] = useState(false)
+    // Dev ?quatest: nhận quà thật bắt buộc đã có tài khoản → test cũng hiện như đã có; mã CK giả, không gọi server.
+    const demo = import.meta.env.DEV && new URLSearchParams(window.location.search).has('quatest')
+    const needAccount = isAnonymous && !demo
     const { addresses, addressId } = useAddress()
     const { subscriptionRowsMap, subscriptionLoading, refreshSubscriptionStatuses } = useAddressStats()
+
+    // Rows gói chỉ tải lúc mở app / quay lại tab → vừa bấm Nhận quà xong vào đây sẽ chưa thấy số dư: tải lại khi mở trang.
+    useEffect(() => { void refreshSubscriptionStatuses() }, [refreshSubscriptionStatuses])
 
     const [selectedAddressIds, setSelectedAddressIds] = useState<UUID[]>([])
 
@@ -74,9 +81,6 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
         addresses.map(a => [a.id, computeSubscriptionStatus(subscriptionRowsMap[a.id])])
     ), [addresses, subscriptionRowsMap])
     const accessLoaded = !subscriptionLoading
-    // Cam kết hoàn tiền chỉ cho lần trả tiền ĐẦU TIÊN của tài khoản: chưa địa chỉ nào từng có dòng amount_paid > 0
-    // (gói tặng/ân hạn 0đ không tính). Mở thêm chi nhánh hay gia hạn thì không hiện.
-    const firstPurchase = accessLoaded && !Object.values(subscriptionRowsMap).flat().some(r => r.amount_paid > 0)
 
     // Xác nhận thanh toán: hiện panel thành công, user tự bấm "Xong" (không auto-redirect).
     // Làm tươi rows/status dùng chung (badge từng card + thứ tự sort + panel này) —
@@ -94,7 +98,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
     // đổi mã QR mới). Hết hạn/huỷ → tạo intent mới để QR luôn dùng mã còn hiệu lực.
     const { connected } = usePaymentPoll({
         reference,
-        enabled: !confirmed && !reviewHold,
+        enabled: !confirmed && !reviewHold && !demo,
         onPaid: handleConfirmed,
         onExpired: (status) => {
             if (status === 'manual_review') setReviewHold(true)
@@ -111,6 +115,23 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
 
     // Sort ổn định nên thứ tự cũ giữ trong mỗi nhóm.
     const sortedAddresses = [...addresses].sort((a, b) => Number(b.id === pinnedId) - Number(a.id === pinnedId) || statusRank(subByAddr[a.id]) - statusRank(subByAddr[b.id]))
+
+    // ── Số dư quà 88.888đ (nhận quà chưa dùng = dòng gift đề ngày 1970, 20261222) ──
+    const giftAddr = sortedAddresses.find(a => demo ? a.id === pinnedId : subscriptionRowsMap[a.id]?.some(r => r.note === 'gift' && r.valid_to === '1970-01-01'))
+    const [redeemed, setRedeemed] = useState<string | null>(null) // hạn mới sau khi trả bằng số dư
+    const [redeeming, setRedeeming] = useState(false)
+    const [redeemError, setRedeemError] = useState('')
+    const redeem = async (id: UUID) => {
+        setRedeeming(true)
+        setRedeemError('')
+        const { data, error } = demo ? { data: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), error: null }
+            : await supabase.rpc('use_setup_gift', { p_address_id: id })
+        setRedeeming(false)
+        if (error) return setRedeemError(errorMessage(error, 'Chưa thanh toán được, thử lại sau'))
+        setSelectedAddressIds([id])
+        setRedeemed(data as string)
+        handleConfirmed()
+    }
 
     // ── Tính tiền: giá cố định × số chi nhánh ────────────────────────────────────
     const addrCount = selectedAddressIds.length
@@ -133,7 +154,8 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
     const selectedKey = [...selectedAddressIds].sort().join(',')
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- reset reference khi không còn gì để thanh toán
-        if (isAnonymous || addrCount === 0 || total <= 0) { setReference(null); return }
+        if (needAccount || addrCount === 0 || total <= 0) { setReference(null); return }
+        if (demo) { setReference('TEST'); return }
         let cancelled = false
         setRefError(false)
         createPaymentIntent(selectedAddressIds, PLAN.months, total).then(
@@ -141,7 +163,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
             () => { if (!cancelled) { setReference(null); setRefError(true) } },
         )
         return () => { cancelled = true }
-    }, [selectedKey, total, refRetry, isAnonymous]) // eslint-disable-line react-hooks/exhaustive-deps
+    }, [selectedKey, total, refRetry, needAccount]) // eslint-disable-line react-hooks/exhaustive-deps
 
     const transferContent = reference ? `SP${reference}` : ''
 
@@ -212,7 +234,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                     <CheckCircle2 size={52} strokeWidth={1.6} className="text-success animate-scale-up" />
                     <div>
                         <p className="text-[16px] font-black text-text">Thanh toán thành công</p>
-                        <p className="text-[12px] text-text-secondary mt-1">Đã mở khoá {addrCount} chi nhánh · {formatVND(total)}</p>
+                        <p className="text-[12px] text-text-secondary mt-1">Đã mở khoá {addrCount} chi nhánh · {redeemed ? 'trả bằng số dư quà' : formatVND(total)}</p>
                     </div>
                 </div>
 
@@ -221,7 +243,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                     <div key={id} className="rounded-[18px] border border-border/60 bg-surface px-3.5 py-3 flex flex-col gap-2">
                         <CopyRow label="Địa chỉ" value={addresses.find(a => a.id === id)?.name || '—'} />
                         <CopyRow label="Thời hạn" value={PLAN.periodLabel} />
-                        <CopyRow label="Sử dụng đến" value={dateFullVN(newExpiryFor(id))} />
+                        <CopyRow label="Sử dụng đến" value={dateFullVN(redeemed ? new Date(`${redeemed}T12:00:00+07:00`) : newExpiryFor(id))} />
                     </div>
                 ))}
 
@@ -236,7 +258,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
     }
 
     return (
-        <div className="flex flex-col gap-5 animate-fade-in">
+        <div className="flex-1 flex flex-col gap-5 animate-fade-in">
             {/* ── Địa chỉ: liệt kê SẴN mọi chi nhánh dạng checkbox — nhìn là biết chọn nhiều để trả chung 1 QR (không cần sheet). Dòng nào cũng hiện trạng thái gói HIỆN TẠI, kể cả khi đang chọn; hạn sau khi trả nằm dưới giá tiền. ── */}
             <section className="flex flex-col gap-2.5">
                 <SectionHeader
@@ -316,7 +338,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                 <div className="rounded-[18px] border border-border/60 bg-surface px-3.5 py-3.5">
                     {/* QR — đứng giữa, một mình */}
                     {/* Chạm QR → hỏi xác nhận rồi lưu ảnh. Viền gạch đứt của khung = gợi ý bấm được, cùng ngôn ngữ với gạch chân chấm của CopyRow. */}
-                    {isAnonymous ? (
+                    {needAccount ? (
                         <div className="flex flex-col items-center gap-3 py-2 text-center">
                             <p className="text-[12.5px] text-text-secondary">Tạo tài khoản trước khi thanh toán để không mất quán và gói đã trả khi đổi máy.</p>
                             <button onClick={() => setSaveOpen(true)} className="w-full py-3 rounded-[12px] bg-primary text-bg text-[14px] font-black uppercase active:scale-[0.98] transition-all">
@@ -357,16 +379,15 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                             <span className="text-[11px] text-text-dim">
                                 ≈ {formatVND(Math.round(total / 30))} / ngày
                             </span>
-                            {/* Pill trắng mờ (không xanh: trùng chấm trạng thái; không cam: màu của nút bấm): hạn SAU khi trả (mỗi chi nhánh một hạn → chọn nhiều thì chỉ nói số tháng được thêm) + cam kết hoàn tiền (đường yêu cầu là mục "Liên hệ hỗ trợ", xử lý tay). */}
-                            {[
-                                accessLoaded && (addrCount === 1 ? `Sử dụng đến ${dateFullVN(newExpiryFor(selectedAddressIds[0]))}` : `Mỗi chi nhánh được thêm ${PLAN.periodLabel}`),
-                                firstPurchase && 'Hoàn tiền trong 7 ngày đầu',
-                            ].map(text => text && <span key={text} className="mt-2 px-2.5 py-1 rounded-full bg-text/10 text-[10px] font-bold uppercase tracking-wide text-text tabular-nums">{text}</span>)}
+                            {/* Pill trắng mờ (không xanh: trùng chấm trạng thái; không cam: màu của nút bấm): hạn SAU khi trả (mỗi chi nhánh một hạn → chọn nhiều thì chỉ nói số tháng được thêm). */}
+                            {accessLoaded && <span className="mt-2 px-2.5 py-1 rounded-full bg-text/10 text-[10px] font-bold uppercase tracking-wide text-text tabular-nums">
+                                {addrCount === 1 ? `Sử dụng đến ${dateFullVN(newExpiryFor(selectedAddressIds[0]))}` : `Mỗi chi nhánh được thêm ${PLAN.periodLabel}`}
+                            </span>}
                         </div>
                     )}
 
                     {/* Thông tin thanh toán — ngân hàng + STK + nội dung CK */}
-                    {isAnonymous ? null : addrCount > 0 ? (
+                    {needAccount ? null : addrCount > 0 ? (
                         <div className="mt-3.5 pt-3.5 border-t border-border/40 flex flex-col gap-2.5">
                             <CopyRow label="Ngân hàng nhận" value={BANK_INFO.bank} />
                             <CopyRow label="Số tài khoản" value={BANK_INFO.accountNumber} onCopy={() => copy(BANK_INFO.accountNumber, 'stk')} copied={copied === 'stk'} />
@@ -392,9 +413,18 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
             </section>
 
             {/* ── Footer dính đáy: nút cấp dùng thử / Reset (Admin). User thường xác nhận qua webhook. ── */}
-            {isAdmin && (
-                <div className="sticky bottom-0 -mx-4 px-4 pt-2 bg-bg/85 backdrop-blur-md border-t border-border/50 pb-[max(env(safe-area-inset-bottom),8px)] [@media(display-mode:standalone)]:pb-[max(env(safe-area-inset-bottom),28px)] flex flex-col gap-2">
-                    <button
+            {(giftAddr || isAdmin) && (
+                <div className="sticky bottom-0 mt-auto -mx-4 px-4 pt-2 bg-bg/85 backdrop-blur-md border-t border-border/50 pb-[max(env(safe-area-inset-bottom),8px)] [@media(display-mode:standalone)]:pb-[max(env(safe-area-inset-bottom),28px)] flex flex-col gap-2">
+                    {/* Còn quà: trả 1 tháng cho giftAddr, không cần chuyển khoản. */}
+                    {giftAddr && (
+                        <button type="button" disabled={redeeming} onClick={() => redeem(giftAddr.id)}
+                            className="w-full py-3 rounded-[12px] bg-primary text-bg text-[14px] font-black uppercase active:scale-[0.98] transition-all disabled:opacity-60">
+                            {redeeming ? 'Đang dùng…' : <>Dùng quà <span className="normal-case">{formatVND(PLAN.price)}</span></>}
+                        </button>
+                    )}
+                    {giftAddr && addresses.length > 1 && <p className="text-[11px] text-text-dim text-center truncate">cho {giftAddr.name}</p>}
+                    {redeemError && <p className="text-[12px] text-danger text-center">{redeemError}</p>}
+                    {isAdmin && <><button
                         onClick={() => setAdminOpen(o => !o)}
                         className="self-center flex items-center gap-1 text-[11px] font-bold text-text-dim active:scale-95 transition"
                     >
@@ -425,6 +455,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                         </>
                     )}
                     {adminError && <p className="text-[10.5px] text-danger text-center">{adminError}</p>}
+                    </>}
                 </div>
             )}
         </div>

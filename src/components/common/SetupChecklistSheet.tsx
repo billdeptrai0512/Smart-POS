@@ -4,10 +4,9 @@ import { useNavigate } from 'react-router-dom'
 import { Check, Gift } from 'lucide-react'
 import NoticeSheet, { SECTION_BAND } from './NoticeSheet'
 import SaveAccountModal from './SaveAccountModal'
-import { markSetupStep, restartSetupGift, setSetupDemo, SETUP_DAYS, type useSetupChecklist } from '../../utils/setupChecklist'
+import { markSetupStep, restartSetupGift, setSetupDemo, SETUP_DAYS, SETUP_ORDERS, type useSetupChecklist } from '../../utils/setupChecklist'
 import { supabase } from '../../lib/supabaseClient'
 import { errorMessage } from '../../utils/errorMessage'
-import { dateFullVN } from '../../utils/dateVN'
 
 type Setup = NonNullable<ReturnType<typeof useSetupChecklist>>
 
@@ -28,20 +27,20 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
     const navigate = useNavigate()
     const [saveOpen, setSaveOpen] = useState(false)
     const [claiming, setClaiming] = useState(false)
-    const [claimed, setClaimed] = useState<string | null>(null) // ngày hết quà (YYYY-MM-DD) — có là đang mừng
+    const [claimed, setClaimed] = useState(false) // true = đang hiện màn mừng
     const [claimError, setClaimError] = useState('')
     // Thử luồng nhận quà (chỉ dev server): thêm ?quatest vào URL → bảng đủ việc, bấm chạy hiệu ứng rồi chuông về như quán thường; KHÔNG gọi server, tải lại trang để thử lại.
     const demo = import.meta.env.DEV && new URLSearchParams(window.location.search).has('quatest')
     const claim = async () => {
         setClaiming(true)
         setClaimError('')
-        const { data, error } = demo ? await new Promise<{ data: string; error: null }>(r => setTimeout(() => r({ data: new Date(Date.now() + 33 * 864e5).toISOString().slice(0, 10), error: null }), 500))
+        const { error } = demo ? await new Promise<{ error: null }>(r => setTimeout(() => r({ error: null }), 500))
             : await supabase.rpc('claim_setup_gift', { p_address_id: setup.addressId })
         setClaiming(false)
         // Máy khác / nhân viên khác nhận trước rồi → coi như xong, đóng bảng (đừng để kẹt nút báo lỗi).
         if (error?.message?.includes('đã nhận quà rồi')) return finish()
         if (error) return setClaimError(errorMessage(error, 'Không nhận được quà, thử lại sau'))
-        setClaimed(typeof data === 'string' ? data : '') // màn mừng che cả trang, bấm Tiếp tục mới xong hẳn; '' = không rõ hạn → ẩn pill
+        setClaimed(true) // màn mừng che cả trang, bấm Sử dụng mới xong hẳn
     }
     // Lỡ quà → Chơi lại: server mở vòng 3 ngày mới; đồng bộ xong bảng tự về 0 ở các việc mỗi ngày.
     const retry = async () => {
@@ -56,6 +55,12 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
         if (demo) setSetupDemo('done') // thử: bảng biến mất như thật, không ghi gì
         else markSetupStep(setup.addressId, 'gift') // xong hẳn → chuông về như quán thường (chỉ còn bổ sung tồn kho)
         onClose()
+    }
+    // Màn mừng → trang đăng ký, nơi số dư 88.888đ trả được tháng đầu.
+    const use = () => {
+        beforeGo?.()
+        navigate(demo ? '/subscription?quatest' : '/subscription', { state: { preselectAddressId: setup.addressId, from: window.location.pathname } })
+        finish()
     }
     // Trang được lazy-load (App.tsx), lần đầu vào phải tải chunk; chuyển trang chạy trong transition nên trang CŨ đứng yên
     // tới khi chunk về → bấm việc thấy khựng. Mở bảng là tải sẵn các trang của việc cần làm (cùng specifier → dùng lại module).
@@ -84,8 +89,8 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
             { hint: 'Đếm tồn kho', n: +setup.warehouse, of: 1, go: () => goTo('/inventory/warehouse') },
             { hint: 'Đếm tồn quầy', n: Math.min(setup.counterDays, D), of: D, today: setup.doneToday.counter, go: () => goTo('/inventory/management') },
         ] },
-        { label: 'Bán đơn', daily: true, items: [
-            { hint: 'Tạo 1 đơn', n: Math.min(setup.orderDays, D), of: D, today: setup.doneToday.order, go: () => goTo('/pos') },
+        { label: 'Bán đơn', items: [
+            { hint: `Tạo ${SETUP_ORDERS} đơn`, n: Math.min(setup.orders, SETUP_ORDERS), of: SETUP_ORDERS, go: () => goTo('/pos') },
         ] },
         { label: 'Nhập thực thu', daily: true, items: [
             { hint: 'Lưu thực thu', n: Math.min(setup.cashInDays, D), of: D, today: setup.doneToday.cashIn, go: () => goTo('/report/cashflow') },
@@ -95,7 +100,8 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
     // Số x/y chỉ ở dòng tiêu đề mỗi việc (đỏ chưa làm, cam dở dang, xanh xong); mục con xong thì chỉ có ✓ xanh.
     const tone = (n: number, of: number) => n >= of ? 'text-success' : n > 0 ? 'text-warning' : 'text-danger'
     // Tiến độ thanh quà = mục con đã làm / tổng (việc mỗi ngày tính từng ngày). Đầy = đủ 6 việc.
-    const [doneN, totalN] = rows.map(sum).reduce((a, [n, of]) => [a[0] + n, a[1] + of], [0, 0])
+    // Mỗi mục nặng tối đa 3 phần: 50 đơn không được nuốt cả thanh.
+    const [doneN, totalN] = rows.flatMap(r => r.items).reduce((a, it) => { const w = Math.min(it.of, D); return [a[0] + w * it.n / it.of, a[1] + w] }, [0, 0])
     const ready = setup.tasksLeft === 0
     const pct = Math.round((doneN / totalN) * 100)
     return (
@@ -104,6 +110,7 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
             title="Việc cần làm"
             onClose={onClose}
             hideAccountRow
+            noScrollbar
         >
             <div className="-mt-1 flex flex-col">
                 {rows.map((r, i) => {
@@ -147,14 +154,14 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
                     className={`${SECTION_BAND} mt-2 justify-center ${setup.canRetry ? 'bg-primary text-white active:brightness-95' : 'bg-surface-light text-text-dim'}`}>
                     {claiming ? 'Đang mở lại…' : setup.canRetry ? 'Chơi lại' : <>Đã lỡ quà <span className="normal-case">{GIFT_VALUE}</span></>}
                 </button>
-            ) : <button type="button" disabled={!ready || claiming || claimed !== null} onClick={claim}
+            ) : <button type="button" disabled={!ready || claiming || claimed} onClick={claim}
                 className={`${SECTION_BAND} mt-2 relative justify-center transition-colors ${ready ? 'bg-primary text-white active:brightness-95' : 'bg-surface-light text-text-secondary'}`}>
                 {!ready && <span className="absolute inset-y-0 left-0 bg-primary/30 transition-[width] duration-700" style={{ width: `${pct}%` }} />}
                 <span className="relative">{claiming ? 'Đang nhận…' : <>Nhận <span className="normal-case">{GIFT_VALUE}</span></>}</span>
             </button>}
             {claimError && <p className="mt-2 text-[12px] text-danger">{claimError}</p>}
             {saveOpen && <SaveAccountModal onClose={() => setSaveOpen(false)} />}
-            {claimed !== null && createPortal(
+            {claimed && createPortal(
                 <div className="fixed inset-0 z-[300] grid place-items-center bg-black/75 backdrop-blur-sm px-8 gift-fade">
                     <div className="relative flex flex-col items-center text-center">
                         {CONFETTI.map((c, k) => (
@@ -168,13 +175,9 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
                             <Gift size={48} strokeWidth={1.75} />
                         </div>
                         <p className="mt-6 text-[22px] font-black text-white uppercase tracking-wider">Đã nhận <span className="normal-case">{GIFT_VALUE}</span></p>
-                        {/* Cùng pill hạn dùng của trang gia hạn (SubscriptionPanel). */}
-                        {claimed && <span className="mt-3 px-2.5 py-1 rounded-full bg-text/10 text-[10px] font-bold uppercase tracking-wide text-text tabular-nums">
-                            Sử dụng đến {dateFullVN(new Date(`${claimed}T12:00:00+07:00`))}
-                        </span>}
-                        <button type="button" onClick={finish}
+                        <button type="button" onClick={use}
                             className="mt-8 px-10 py-3.5 rounded-[14px] bg-primary text-white uppercase font-black text-sm active:scale-[0.98] transition">
-                            Tiếp tục
+                            Sử dụng
                         </button>
                     </div>
                 </div>,

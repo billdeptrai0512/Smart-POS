@@ -9,7 +9,7 @@ import SaveAccountModal from './SaveAccountModal'
 // Khung của dải notice: bảng mở từ CHUÔNG xổ từ trên xuống ngay dưới hàng địa chỉ (giống menu điều hướng);
 // fromBottom = bảng mở từ chỗ khác trên trang, vẫn là bottom-sheet. Header đứng yên, chỉ danh sách cuộn.
 // Bảng xổ: khung AnchoredPanel (chung với menu điều hướng), đầu một dòng.
-interface Props { icon: ReactNode; title: string; count?: number | string; onClose: () => void; children: ReactNode; fromBottom?: boolean; hideAccountRow?: boolean }
+interface Props { icon: ReactNode; title: string; count?: number | string; onClose: () => void; children: ReactNode; fromBottom?: boolean; hideAccountRow?: boolean; noScrollbar?: boolean }
 
 // Dải tiêu đề nhóm/dòng full-bleed trong thân sheet (bù px-5 của khung này); màu/margin do nơi dùng thêm.
 export const SECTION_BAND = '-mx-5 w-[calc(100%+2.5rem)] px-5 py-3.5 flex items-center gap-2 text-left text-[12px] font-black uppercase tracking-wider'
@@ -46,17 +46,19 @@ function SheetSkeleton() {
 
 // Portal ra body: dải notice nằm TRONG header POS (relative z-20 = stacking context riêng), không portal thì sheet z-[100]
 // bị kẹt ở tầng 20 của header và nút ✕/số lượng (z-20) trên thẻ món đè lên sheet.
-export default function NoticeSheet({ icon, title, count, onClose, children, fromBottom = false, hideAccountRow = false }: Props) {
+export default function NoticeSheet({ icon, title, count, onClose, children, fromBottom = false, hideAccountRow = false, noScrollbar = false }: Props) {
     const { isAnonymous } = useAuth()
     const [saveOpen, setSaveOpen] = useState(false)
     // scrollbar-gutter: thân sheet cuộn được thì thanh cuộn ăn mất mép phải — header (và thân lúc chưa cuộn) chừa đúng chỗ đó,
     // không thì số x/y ở header lệch khỏi cột số của các dòng bên dưới.
-    const body = (pad: string) => <div className={`min-h-0 overflow-y-auto [scrollbar-gutter:stable] px-5 pt-1 ${pad}`}>{children}</div>
+    // noScrollbar: thân có nút nền đặc full-bleed (nút Nhận quà) — phần chừa cho thanh cuộn làm nút hụt mép phải.
+    const bar = noScrollbar ? '[scrollbar-width:none]' : ''
+    const body = (pad: string) => <div className={`min-h-0 overflow-y-auto [scrollbar-gutter:stable] px-5 pt-1 ${pad} ${bar}`}>{children}</div>
     if (!fromBottom) {
         return (
             <AnchoredPanel anchor='[aria-label="Việc cần làm"]' width={512} maxVh={80} onClose={onClose}>
                 {/* h-[46px] = chiều cao SECTION_BAND, để header và dải section bằng nhau. */}
-                <div className="flex items-center justify-between gap-3 px-5 h-[46px] border-b border-border/60 shrink-0 overflow-hidden [scrollbar-gutter:stable]">
+                <div className={`flex items-center justify-between gap-3 px-5 h-[46px] border-b border-border/60 shrink-0 overflow-hidden [scrollbar-gutter:stable] ${bar}`}>
                     <p className="min-w-0 truncate text-text font-black text-[13px] uppercase tracking-wide">{title}</p>
                     <span className="shrink-0 text-[12px] font-bold text-text-secondary tabular-nums">{count ?? icon}</span>
                 </div>
