@@ -5,6 +5,8 @@ import type { ReactNode } from 'react'
 import type { Row } from '../../types/domain'
 import { buildCategoryBreakdown } from '../../utils/expenseCategoryBreakdown'
 import { ReportPanel, PanelRow } from './ReportPanel'
+import { ingredientLabel } from '../../utils/ingredients'
+import type { LossByIngredient } from '../../utils/inventory'
 
 type Breakdown = ReturnType<typeof buildCategoryBreakdown>
 type BreakdownRow = Breakdown['operatingRows'][number]
@@ -40,6 +42,7 @@ interface Props {
     expenseCategories?: Parameters<typeof buildCategoryBreakdown>[0]['expenseCategories']
     cogsByCategory?: { main?: number; packaging?: number; tools?: number } | null
     lossValue?: number
+    lossByIngredient?: LossByIngredient[]
     nonRecipeUsageLines?: { ingredient: string; label: string; value: number }[]
 }
 
@@ -55,6 +58,7 @@ export default function FinanceCards({
     cogsByCategory = null,
     // Σ|hao hụt × unit_cost| over the period — added on top of totalCOGS as a separate line.
     lossValue = 0,
+    lossByIngredient = [],
     // Tiêu hao của bao bì/vật tư KHÔNG nằm trong công thức (ống hút, bịch chữ T): mỗi
     // dòng { ingredient, label, value } — hiện theo tên trong COGS, tách khỏi "Hao hụt".
     nonRecipeUsageLines = [],
@@ -100,7 +104,7 @@ export default function FinanceCards({
                 {nonRecipeUsageLines.map(l => (
                     <LineItem key={l.ingredient} label={`· ${l.label}`} amount={l.value} />
                 ))}
-                <LineItem label="· Hao hụt / hủy" amount={lossValue} />
+                <LossBreakdown amount={lossValue} items={lossByIngredient} />
             </SimpleCard>
 
             {/* 3. LỢI NHUẬN GỘP */}
@@ -190,6 +194,37 @@ function ExpandableLineItem({ label, amount, entries }: { label: string; amount:
                         {capFirst(e.name || 'Chi phí khác')}
                     </span>
                     <span className="text-[11px] font-medium text-text/70 tabular-nums shrink-0">{formatVND(e.amount)}</span>
+                </div>
+            ))}
+        </div>
+    )
+}
+
+// "Hao hụt" bấm xổ ra từng nguyên liệu (nhiều → ít), bấm tiếp thấy từng ngày.
+function LossBreakdown({ amount, items }: { amount: number; items: LossByIngredient[] }) {
+    const [open, setOpen] = useState(false)
+    const [openIng, setOpenIng] = useState<string | null>(null)
+    if (items.length === 0) return <LineItem label="· Hao hụt" amount={amount} />
+    return (
+        <div className="flex flex-col gap-1.5">
+            <button type="button" onClick={() => setOpen(o => !o)}
+                className="w-full flex justify-between items-center text-left hover:opacity-85 active:scale-[0.99] transition-all">
+                <span className="text-[12px] font-bold text-text-secondary">· Hao hụt <span className="text-text-dim font-medium">({items.length})</span></span>
+                <span className="text-[13px] font-bold text-text tabular-nums">{formatVND(amount)}</span>
+            </button>
+            {open && items.map(it => (
+                <div key={it.ingredient} className="flex flex-col gap-1 pl-5">
+                    <button type="button" onClick={() => setOpenIng(o => o === it.ingredient ? null : it.ingredient)}
+                        className="flex justify-between items-center gap-2 text-left">
+                        <span className="text-[11px] font-medium text-text-secondary/90 min-w-0 truncate">{ingredientLabel(it.ingredient)}</span>
+                        <span className="text-[11px] font-medium text-text/70 tabular-nums shrink-0">{formatVND(Math.round(it.value))}</span>
+                    </button>
+                    {openIng === it.ingredient && [...it.days].sort((a, b) => a.dayStr.localeCompare(b.dayStr)).map(d => (
+                        <div key={d.dayStr} className="flex justify-between items-center gap-2 pl-4">
+                            <span className="text-[10px] text-text-dim tabular-nums">{d.dayStr.slice(8)}/{d.dayStr.slice(5, 7)} · hụt {Math.round(d.qty * 10) / 10}</span>
+                            <span className="text-[10px] text-text/60 tabular-nums">{formatVND(Math.round(d.value))}</span>
+                        </div>
+                    ))}
                 </div>
             ))}
         </div>

@@ -389,7 +389,7 @@ export default function DailyReportPage() {
         const closings = isDayScope
             ? (usableClosing ? [usableClosing] : [])
             : (apiShiftClosings || [])
-        if (closings.length === 0) return { lossValue: 0, nonRecipeUsageLines: [] }
+        if (closings.length === 0) return { lossValue: 0, nonRecipeUsageLines: [], lossByIngredient: [] }
 
         // Bucket orders by VN date string so calculateLossValue can look up
         // per-day consumption (same dayStr key the RangeLossCard uses).
@@ -411,7 +411,7 @@ export default function DailyReportPage() {
             : (prevShiftClosings || [])
         // Làm tròn về VND nguyên (hao hụt = qty lẻ × giá vốn nên hay ra .5) → row + tổng
         // giá vốn + lợi nhuận đều dùng số nguyên nhất quán, không còn hiển thị "...,5đ".
-        const { loss, consumption } = calculateLossValue({
+        const { loss, consumption, lossByIngredient } = calculateLossValue({
             shiftClosings: closings,
             prevShiftClosings: prevClosings,
             openingOverrideMap: isDayScope && isTodayScope && Object.keys(estimatedOpening).length ? openingSeed(yesterdayClosing, estimatedOpening) : null,
@@ -425,10 +425,10 @@ export default function DailyReportPage() {
             .map(([ingredient, value]) => ({ ingredient, label: ingredientLabel(ingredient), value: Math.round(value) }))
             .filter(l => l.value > 0)
             .sort((a, b) => b.value - a.value)
-        return { lossValue: Math.round(loss), nonRecipeUsageLines }
+        return { lossValue: Math.round(loss), nonRecipeUsageLines, lossByIngredient }
     }, [isDayScope, isTodayScope, isTodaysClosing, shiftClosing, yesterdayClosing, apiShiftClosings, prevShiftClosings, apiOrders, displayOrders, offlineToday, recipes, extraIngredients, ingredientConfigs, estimatedOpening, productionRows])
 
-    const { lossValue, nonRecipeUsageLines } = lossInfo
+    const { lossValue, nonRecipeUsageLines, lossByIngredient } = lossInfo
     const nonRecipeUsageTotal = nonRecipeUsageLines.reduce((s, l) => s + l.value, 0)
 
     // P&L = Revenue - COGS - Hao hụt - Tiêu hao bao bì không-công-thức - chi phí thực chi.
@@ -647,6 +647,7 @@ export default function DailyReportPage() {
                                 expenseCategories={expenseCategories}
                                 cogsByCategory={cogsByCategory}
                                 lossValue={lossValue}
+                                lossByIngredient={lossByIngredient}
                                 nonRecipeUsageLines={nonRecipeUsageLines}
                             />
                         )}

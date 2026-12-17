@@ -470,6 +470,8 @@ export function walkDailyIngredientDiff({ shiftClosings = [], dailyConsumption =
  * Returns { loss, consumption: { ingredient: value } }; {loss:0,consumption:{}}
  * when there are no closings.
  */
+export type LossByIngredient = { ingredient: string; value: number; days: { dayStr: string; qty: number; value: number }[] }
+
 export function calculateLossValue({
     shiftClosings,
     prevShiftClosings = [],
@@ -481,7 +483,7 @@ export function calculateLossValue({
     shiftClosings?: Row[] | null; prevShiftClosings?: Row[]; dailyConsumption?: Record<string, UsageMap>
     ingredientConfigs?: Row[] | null; openingOverrideMap?: UsageMap | null; recipeIngredients?: Set<string> | null
 }) {
-    if (!shiftClosings || shiftClosings.length === 0) return { loss: 0, consumption: {} }
+    if (!shiftClosings || shiftClosings.length === 0) return { loss: 0, consumption: {}, lossByIngredient: [] }
     const costByIngredient = new Map<string, number>()
     for (const c of ingredientConfigs || []) costByIngredient.set(c.ingredient, c.unit_cost || 0)
 
@@ -489,7 +491,8 @@ export function calculateLossValue({
 
     let totalLoss = 0
     const consumption: UsageMap = {}
-    for (const { ingredient, diff } of diffs) {
+    const byIng = new Map<string, LossByIngredient>()
+    for (const { dayStr, ingredient, diff } of diffs) {
         const diffValue = diff * (costByIngredient.get(ingredient) || 0)
         if (diffValue < 0) {
             // Không có trong công thức nào → tiêu hao thật, không phải thất thoát.
@@ -497,10 +500,15 @@ export function calculateLossValue({
                 consumption[ingredient] = (consumption[ingredient] || 0) + Math.abs(diffValue)
             } else {
                 totalLoss += Math.abs(diffValue)
+                const e = byIng.get(ingredient) ?? { ingredient, value: 0, days: [] }
+                e.value += Math.abs(diffValue)
+                e.days.push({ dayStr, qty: Math.abs(diff), value: Math.abs(diffValue) })
+                byIng.set(ingredient, e)
             }
         }
     }
-    return { loss: totalLoss, consumption }
+    const lossByIngredient = [...byIng.values()].sort((a, b) => b.value - a.value)
+    return { loss: totalLoss, consumption, lossByIngredient }
 }
 
 // Cấp quy đổi 2 của 1 dòng ingredient_costs → { size, unit } (size tính theo cấp 1), hoặc null.
