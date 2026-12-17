@@ -32,7 +32,7 @@ const PILL_TONE = { danger: 'bg-danger/10 text-danger', warning: 'bg-warning/10 
  *
  * Props: preselectAddressId, onDone
  */
-export default function SubscriptionPanel({ preselectAddressId, onDone }: { preselectAddressId?: UUID; onDone?: () => void }) {
+export default function SubscriptionPanel({ preselectAddressId, onDone, referral }: { preselectAddressId?: UUID; onDone?: () => void; referral?: ReactNode }) {
     // Tài khoản ẩn danh (Tạo quán) chưa được trả tiền: xoá trình duyệt / đổi máy là mất cả quán lẫn tháng đã trả.
     // Ẩn QR, bắt lưu tài khoản trước; lưu xong isAnonymous tắt → effect dưới tạo mã CK, QR hiện ra.
     const { isAdmin, isAnonymous } = useAuth()
@@ -406,6 +406,13 @@ export default function SubscriptionPanel({ preselectAddressId, onDone }: { pres
                     )}
                 </div>
             </section>
+
+            {referral && (
+                <section className="flex flex-col gap-2.5">
+                    <SectionHeader title="Giới thiệu bạn bè" />
+                    {referral}
+                </section>
+            )}
 
             <section className="flex flex-col gap-2.5">
                 <SectionHeader title="Liên hệ hỗ trợ" />

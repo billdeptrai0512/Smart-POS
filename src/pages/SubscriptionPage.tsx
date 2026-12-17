@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, Navigate } from 'react-router-dom'
-import { Gift } from 'lucide-react'
+import { Gift, Share2 } from 'lucide-react'
+import { createAddressShareCode } from '../services/backupService'
+import { copyText } from '../utils/clipboard'
 import Skeleton from '../components/common/Skeleton'
 import SubscriptionScreen from '../components/common/SubscriptionScreen'
 import { useMonetizationEnabled } from '../hooks/useEntitlement'
@@ -32,9 +34,14 @@ export default function SubscriptionPage() {
     const [canRetry, setCanRetry] = useState(false)
     const [retrying, setRetrying] = useState(false)
     const [retryError, setRetryError] = useState('')
+    const [invite, setInvite] = useState<'idle' | 'busy' | 'copied' | 'error'>('idle')
+    // Link mời tạo SẴN lúc vào trang: navigator.share (Safari) đòi chạy ngay trong cú chạm — await RPC trước đó làm mất quyền,
+    // bấm mà không có sheet. RPC tạo-hoặc-dùng-lại nên mở trang nhiều lần vẫn 1 mã/địa chỉ. Lỗi (vd nhân viên) thì để sendInvite tự xử.
+    const [refUrl, setRefUrl] = useState('')
     useEffect(() => {
         if (!preselectAddressId) return
         supabase.rpc('setup_gift_status', { p_address_id: preselectAddressId }).then(({ data }) => setCanRetry(!!data?.can_retry))
+        createAddressShareCode(preselectAddressId).then(code => setRefUrl(`${window.location.origin}/login?ref=${code}`)).catch(() => {})
     }, [preselectAddressId])
 
     // Đang đọc server flag → chờ (tránh redirect nhầm trước khi biết trạng thái).
@@ -58,6 +65,23 @@ export default function SubscriptionPage() {
     // locked (từ cổng /addresses) chỉ làm chặt hơn, không nới được → nav state giả cũng không lách được.
     const hard = !isAdmin && (locked || computeAccessGate(subscriptionRowsMap[preselectAddressId]) === 'hard')
 
+    // Mời bạn (section "Giới thiệu", luôn hiện khi có địa chỉ). Một chạm → sheet chia sẻ hệ điều hành (Zalo, Messenger, tin nhắn…),
+    // link tách riêng khỏi lời nhắn. Không có sheet (máy tính, webview) hoặc share bị từ chối → chép link.
+    // Người nhận mở /login?ref=MÃ: tên quán mở sẵn, mã khóa cứng, KHÔNG chép cấu hình.
+    const sendInvite = async (addressId: string) => {
+        setInvite('busy')
+        try {
+            // refUrl chưa kịp có (mạng chậm) → tạo ở đây; share sau await có thể bị Safari từ chối → rơi xuống chép link.
+            const url = refUrl || `${window.location.origin}/login?ref=${await createAddressShareCode(addressId)}`
+            if (navigator.share) {
+                try { await navigator.share({ text: 'Mình đang dùng KOPOS để quản lý quán, bạn thử xem nhé', url }); return setInvite('idle') }
+                catch (e) { if ((e as Error).name === 'AbortError') return setInvite('idle') } // user hủy; lỗi khác → chép link
+            }
+            if (await copyText(url)) { setInvite('copied'); setTimeout(() => setInvite('idle'), 2000) }
+            else { window.prompt('Chép link này gửi bạn bè', url); setInvite('idle') } // ponytail: webview chặn clipboard → hộp thoại có sẵn link để chọn-chép
+        } catch { setInvite('error') }
+    }
+
     const retry = async () => {
         setRetrying(true)
         setRetryError('')
@@ -70,6 +94,18 @@ export default function SubscriptionPage() {
 
     return (
         <SubscriptionScreen
+            referral={addr && (
+                <button type="button" disabled={invite === 'busy'} onClick={() => sendInvite(addr.id)}
+                    className="w-full p-4 rounded-[16px] bg-surface border border-border/50 flex items-center gap-3 text-left active:scale-[0.99] transition disabled:opacity-60">
+                    <span className="flex-1 min-w-0">
+                        <span className="block text-[13px] font-bold text-text">Tạo mã giới thiệu</span>
+                        <span className={`block text-[12px] ${invite === 'error' ? 'text-danger' : 'text-text-dim'}`}>
+                            {invite === 'busy' ? 'Đang tạo…' : invite === 'copied' ? 'Đã chép link' : invite === 'error' ? 'Không tạo được, bấm để thử lại' : 'Họ trả tiền lần đầu, bạn được +1 tháng'}
+                        </span>
+                    </span>
+                    <Share2 size={18} className="shrink-0 text-text-secondary" />
+                </button>
+            )}
             banner={canRetry && enter && (
                 <div className="mb-4 p-4 rounded-[16px] bg-surface border border-primary/30">
                     <div className="flex items-center gap-3">

@@ -58,6 +58,7 @@ const INTERNAL_ONLY = [
     'address_config_snapshot',
     'shift_closing_cash_guard',
     'clone_default_menu',
+    'move_referral_rewards_on_address_delete',
     'price_order_items',
     'grant_trial_on_first_address',
 ]

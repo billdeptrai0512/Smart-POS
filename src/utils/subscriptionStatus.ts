@@ -31,6 +31,11 @@ export function computeAccessGate(rows?: Row[] | null): AccessGate {
     return days <= EXPIRED_GRACE_DAYS ? 'remind' : 'hard'
 }
 
+// Thưởng giới thiệu chưa dùng = dòng 'referral_reward' đề ngày 1970 (20261223, cùng khuôn số dư quà). Đếm trên mọi địa chỉ của chủ.
+export function countPendingReferralRewards(rowsMap: Record<string, Row[]>) {
+    return Object.values(rowsMap).reduce((n, rows) => n + rows.filter(r => r.note === 'referral_reward' && r.valid_to === '1970-01-01').length, 0)
+}
+
 export function computeSubscriptionStatus(rows?: Row[] | null) {
     const today = startOfDayVN()
     const active = (rows || []).filter(r => {

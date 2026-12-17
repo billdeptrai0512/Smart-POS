@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { SUBMIT_BTN } from '../components/common/ModalShell'
 import { useAuth } from '../contexts/AuthContext'
-import { useNavigate, Link, Navigate } from 'react-router-dom'
+import { useNavigate, useSearchParams, Link, Navigate } from 'react-router-dom'
+import { attributeReferral } from '../services/backupService'
 import ErrorBanner from '../components/common/ErrorBanner'
 import PasswordInput from '../components/common/PasswordInput'
 import FloatingLabelInput from '../components/common/FloatingLabelInput'
@@ -28,7 +29,10 @@ export default function LoginPage() {
     const [error, setError] = useState('')
     const [loading, setLoading] = useState(false)
     const [guestLoading, setGuestLoading] = useState(false)
-    const [shopFormOpen, setShopFormOpen] = useState(false)
+    // Link giới thiệu /login?ref=MÃ → mở sẵn ô tên quán, mã nằm dưới và khóa cứng (chỉ đọc, lấy từ link).
+    const [params] = useSearchParams()
+    const refCode = (params.get('ref') || '').trim().toUpperCase()
+    const [shopFormOpen, setShopFormOpen] = useState(!!refCode)
     const [shopName, setShopName] = useState('')
 
     useEffect(() => { trackLoginPageVisit() }, [])
@@ -45,6 +49,7 @@ export default function LoginPage() {
         try {
             const { address } = await startShop(shopName)
             if (address) startSetupChecklist(address.id)
+            if (address && refCode) await attributeReferral(refCode, address.id)
             // Địa chỉ đầu tiên tự có dùng thử 3 ngày (trigger 20261209) → vào thẳng Thực đơn, không qua cổng gói.
             navigate(address ? '/category/recipes' : '/addresses', { replace: true, state: address ? { from: '/addresses' } : undefined })
         } catch (err) {
@@ -142,6 +147,15 @@ export default function LoginPage() {
                                 onChange={e => setShopName(capitalizeWords(e.target.value))}
                                 autoFocus
                             />
+                            {refCode && (
+                                <FloatingLabelInput
+                                    id="guest-ref-code"
+                                    label="Mã giới thiệu"
+                                    value={refCode}
+                                    readOnly
+                                    className="opacity-70 cursor-not-allowed"
+                                />
+                            )}
                             <button
                                 id="guest-mode-btn"
                                 type="submit"

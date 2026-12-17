@@ -18,9 +18,9 @@ import { ICON_BTN } from './ModalShell'
  */
 // onSkip: nút "Bỏ qua" (mũi tên phải) góc phải header — luôn hiện, không truyền = disable (khoá cứng).
 // banner: khối hiện trên bảng gói (vd. mời Chơi lại thử thách quà — SubscriptionPage).
-interface Props { backTo?: string; preselectAddressId?: UUID; onDone?: () => void; onSkip?: () => void; banner?: ReactNode }
+interface Props { backTo?: string; preselectAddressId?: UUID; onDone?: () => void; onSkip?: () => void; banner?: ReactNode; referral?: ReactNode }
 
-export default function SubscriptionScreen({ backTo = '/addresses', preselectAddressId, onDone, onSkip, banner }: Props) {
+export default function SubscriptionScreen({ backTo = '/addresses', preselectAddressId, onDone, onSkip, banner, referral }: Props) {
     const navigate = useNavigate()
 
     return (
@@ -48,6 +48,7 @@ export default function SubscriptionScreen({ backTo = '/addresses', preselectAdd
                 {banner}
                 <SubscriptionPanel
                     preselectAddressId={preselectAddressId}
+                    referral={referral}
                     onDone={onDone || (() => navigate(backTo))}
                 />
             </div>

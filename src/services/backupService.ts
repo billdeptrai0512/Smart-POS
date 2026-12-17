@@ -274,16 +274,17 @@ export async function cloneFromShareCode(code: string, targetAddressId: UUID, on
     const result = await applySnapshot(targetAddressId, data, {}, onProgress)
 
     // Referral attribution (best-effort — clone already succeeded, don't fail on this).
-    if (data.source_address_id) {
-        try {
-            await supabase
-                .from('addresses')
-                .update({ referred_from_address_id: data.source_address_id })
-                .eq('id', targetAddressId)
-        } catch { /* attribution is non-critical */ }
-    }
+    await markReferred(data.source_address_id, targetAddressId)
 
     return result
+}
+
+// Ghi nguồn giới thiệu (referred_from_address_id) cho địa chỉ mới. Best-effort: lỗi / thiếu nguồn thì bỏ qua.
+async function markReferred(sourceAddressId: UUID | undefined, targetAddressId: UUID) {
+    if (!sourceAddressId) return
+    try {
+        await supabase.from('addresses').update({ referred_from_address_id: sourceAddressId }).eq('id', targetAddressId)
+    } catch { /* attribution is non-critical */ }
 }
 
 /**
@@ -295,6 +296,15 @@ export async function getSharedConfig(code?: string | null) {
     const { data, error } = await supabase.rpc('get_shared_config', { p_code: code })
     if (error || !data) return null
     return data
+}
+
+/**
+ * Ghi nguồn giới thiệu cho địa chỉ mới (link /login?ref=MÃ) — KHÔNG chép cấu hình. Best-effort: mã sai thì bỏ qua.
+ * resolve_share_code (20261223) không xét hạn 30 ngày: link đã gửi đi vẫn tính cho người mời.
+ */
+export async function attributeReferral(code: string, targetAddressId: UUID) {
+    const { data } = await supabase.rpc('resolve_share_code', { p_code: code })
+    await markReferred(data ?? undefined, targetAddressId)
 }
 
 /** Generate (or reuse) a share code for an address the caller owns. */

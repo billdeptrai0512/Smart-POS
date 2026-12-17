@@ -674,7 +674,7 @@ Gắn referral lên cơ chế **share-code nhân bản chi nhánh** (chủ hệ 
 - **Tiền đề tự cấp vốn:** reward chỉ bắn KHI referee đã trả tiền thật → mỗi reward gắn 1 doanh thu lớn hơn nhiều. VD 100 referral = 100 địa chỉ trả phí ≈ **88.888.880đ thu**, thưởng ≈ 100 tháng ≈ **15.000.000đ** → net dương. **Không cần cap.**
 
 ### v1 (lazy) — chốt
-- **Thưởng tự động vào ĐỊA CHỈ NGUỒN** (cái đã clone ra), **không** cho người mời chọn địa chỉ khác. Bỏ "chọn địa chỉ" vì nó kéo theo ledger-reward-chờ-áp + UI → để dành tới khi có người thực sự đòi.
+- ~~Thưởng tự động vào ĐỊA CHỈ NGUỒN, không cho chọn~~ → **ĐỔI 2026-12-23 (Bill):** thưởng thành **số dư chờ**, chủ quán tự chọn địa chỉ để cộng tháng, báo ở "Việc cần làm". Xem "Thưởng chờ" ở Kế hoạch v2.
 - **1 lần / referee** — cần cờ "đã thưởng" (vd cột trên địa chỉ referee hoặc bảng `referral_rewards`) để branch thứ 2 / lần CK sau không farm thêm.
 - **KHÔNG bắt đứng sau Phone OTP** (quyết định 2026-06-20). Payment đã live → reward build được ngay sau attribution.
 
@@ -687,11 +687,31 @@ Gắn referral lên cơ chế **share-code nhân bản chi nhánh** (chủ hệ 
 ### Trạng thái
 - ✅ **Attribution:** `addresses.referred_from_address_id` set khi clone qua share-code (migration `20260620_address_share_code.sql`).
 - ✅ **Reward:** hook trong `confirm_payment` — +1 tháng cho địa chỉ nguồn mỗi khi địa chỉ được-mời thanh toán LẦN ĐẦU; dedup bằng `addresses.referral_rewarded_at` (migration `20260620_referral_reward.sql`). Tự cấp vốn, không cap (xem trên).
+  - **Cập nhật 20261223** (`20261223_referral_reward_balance.sql`): `confirm_payment` không cộng ngày thẳng nữa mà ghi số dư `referral_reward` đề 1970; `use_referral_reward(địa chỉ)` cộng 1 tháng khi chủ chọn. Dòng thưởng đã cộng trước đó giữ nguyên.
 - ⏳ **Clawback:** chưa build — cần admin reverse-payment flow để hook vào.
 
 ### TODO (cải tiến)
 - [ ] **Hiển thị reward cho người mời** — hiện reward chỉ là 1 row `address_subscriptions` (note `referral_reward`) lặng lẽ, người mời chỉ thấy badge "còn nhiều ngày hơn", KHÔNG biết vì sao. Một referral program hiệu quả phải *cho người mời thấy*: "Bạn đã mời N chi nhánh → nhận N tháng". Đề xuất: thống kê (đếm `address_subscriptions` note=`referral_reward` của các địa chỉ thuộc owner) + toast/badge khi nhận thưởng. Đây là gap UX lớn nhất cho hiệu quả referral.
 - [ ] **Self-referral đã loại** (cùng `manager_id` không thưởng) — nếu sau này cần *cho phép* thì gỡ guard trong `confirm_payment`.
+
+### Kế hoạch v2 — tự mời bạn (đề xuất 2026-12-17, CHƯA build hết)
+
+Mục tiêu: chủ quán tự chia sẻ cho chủ quán khác, không cần mình ra tay. Nguyên tắc: **1 link + thưởng bằng thời gian dùng**, không điểm, không hoa hồng, không tiền mặt.
+
+**Đã có sẵn (không làm lại):** link `/signup?clone=CODE` (tạo ở BackupModal, tab "sang tài khoản khác"), ghi nguồn `referred_from_address_id`, thưởng +1 tháng cho địa chỉ nguồn khi người được mời trả tiền lần đầu (`confirm_payment`).
+
+**Làm thêm, theo thứ tự rẻ → đắt:**
+1. ✅ **Người mời — 1 chạm:** section "Giới thiệu" ở `/subscription` (giữa Thanh toán và Liên hệ), nút "Gửi link" tạo mã ngầm rồi mở sheet chia sẻ (Zalo…) với lời nhắn kèm `/login?ref=MÃ`; máy tính thì chép lời nhắn. Không còn hộp thoại.
+2. ✅ **Người nhận — link giới thiệu thuần (không chép cấu hình):** `/login?ref=MÃ` mở màn đăng nhập với ô "Tên quán" mở sẵn + ô "Mã giới thiệu" bên dưới (`LoginPage`). Tạo quán xong → `attributeReferral` ghi `referred_from_address_id` (mượn `get_shared_config` lấy source id), thưởng +1 tháng chạy như cũ. Luồng chép cấu hình `/signup?clone=` giữ nguyên ở "Nhân bản". Chưa có: hiện tên quán mời trên màn đăng nhập (cần RPC anon, trái quy tắc migration) và dòng "đã nhận N tháng" cho người mời.
+3. ⏳ **Thưởng hai chiều** — người được mời cũng nhận quà. Cộng thẳng vào số dư quà thử thách (88.888đ) thay vì cơ chế tiền mới. Chỉ thưởng khi họ **làm đủ thử thách 50 đơn/3 ngày** hoặc **trả tiền tháng đầu**; đăng ký suông không thưởng → chặn nick ảo.
+4. ⏳ **Link giới thiệu thuần (không clone cấu hình)** — hiện link nào cũng chép cả menu + công thức của địa chỉ nguồn. Cần RPC mới ghi nguồn mà không clone, và để người mời chọn địa chỉ nhận thưởng (hiện thưởng tự vào địa chỉ nguồn).
+5. ⏳ **Chống gian lận tối thiểu** — mỗi referee chỉ 1 người giới thiệu; cùng SĐT/email không được thưởng (self-referral đã chặn theo `manager_id`).
+
+**Thưởng chờ (đã build, 2026-12-23):** thưởng +1 tháng là **số dư** dòng `referral_reward` đề ngày 1970 (cùng khuôn số dư quà 88.888đ), không cộng thẳng. `/addresses` → chuông "Việc cần làm" có dòng thường "Thưởng giới thiệu +N tháng" (cộng vào số trên chuông); bấm xổ danh sách địa chỉ, chọn 1 địa chỉ → `use_referral_reward` cộng 30 ngày nối tiếp. Chủ 1 địa chỉ vẫn bấm 1 lần (đồng nhất, dòng đó cũng là thông báo). Số dư không hết hạn. Số dư ghi trên địa chỉ nguồn; nguồn đã xoá mềm thì ghi sang địa chỉ còn sống của cùng chủ (không thì "Việc cần làm" không thấy), chủ hết địa chỉ thì bỏ. Chưa có: thông báo ngoài app (Zalo/email/push), clawback.
+
+**Bỏ qua cho tới khi có người đòi:** bảng xếp hạng, nhiều tầng giới thiệu, dashboard thống kê referral.
+
+**Quyết định UI (2026-12-17):** thử đặt thẻ "Mời bạn bè dùng KOPOS" nổi ngay đầu trang `/addresses` → Bill thấy **quá lộ**, chưa chốt. Hiện lối vào vẫn là menu "⋮" của địa chỉ → Nhân bản → tab "sang tài khoản khác". Đã gỡ thẻ. **Thời điểm hợp lý nhất (Bill chốt): trước khi hết hạn sử dụng, mỗi cuối tháng** — lúc chủ quán đang cân nhắc gia hạn thì lời mời "+1 tháng" có sức nặng nhất. ✅ Đã build: section **"Giới thiệu"** ở trang Đăng ký (`/subscription`), nằm giữa "Thanh toán" và "Liên hệ hỗ trợ"; hiện **mặc định** mọi lúc có địa chỉ (bản đầu gác theo cổng `remind` + từng trả tiền → không ai thấy, Bill hỏi "sao không thấy" nên bỏ gác). Nút "Mời" mở BackupModal (`initialTab="other"`).
 
 ---
 

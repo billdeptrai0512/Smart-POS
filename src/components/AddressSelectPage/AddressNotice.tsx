@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
 import { useAddress } from '../../contexts/AddressContext'
+import { useAddressStats } from '../../contexts/AddressStatsContext'
+import { countPendingReferralRewards } from '../../utils/subscriptionStatus'
+import ReferralRewardRow from './ReferralRewardRow'
 import { useRestockOverview, type Loaded, type StockStat, type StockUnit } from '../../hooks/useRestockOverview'
 import { useGroupPrep } from '../../hooks/useGroupPrep'
 import { fetchTodayExpenses } from '../../services/expenseService'
@@ -39,7 +42,10 @@ export default function AddressNotice({ bell }: { bell: { open: boolean; onClose
         navigate(ingredientDetailPath(ingredient), { state: { backTo: `/addresses?reopen=${unitKey}` } })
     }
 
-    useEffect(() => { bell.onCount(total - doneCount) }, [total, doneCount]) // eslint-disable-line react-hooks/exhaustive-deps
+    // Thưởng giới thiệu chờ dùng: cộng vào số trên chuông, dòng riêng ở đầu sheet.
+    const { subscriptionRowsMap } = useAddressStats()
+    const pendingRewards = countPendingReferralRewards(subscriptionRowsMap)
+    useEffect(() => { bell.onCount(total - doneCount + pendingRewards) }, [total, doneCount, pendingRewards]) // eslint-disable-line react-hooks/exhaustive-deps
     const reopenReady = !!(reopenKey && loaded[reopenKey])
     // Mở dòng (bấm, hoặc Back về) → cuộn dòng đó lên đầu sheet. Trong effect vì cuộn trước khi phần mở rộng được vẽ sẽ bị chặn.
     useEffect(() => { openRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, [expanded, reopenReady])
@@ -48,6 +54,7 @@ export default function AddressNotice({ bell }: { bell: { open: boolean; onClose
         <>
             {open && (
                 <NoticeSheet icon={<span className="shrink-0 text-[12px] font-black text-primary tabular-nums">{doneCount}/{total}</span>} title="Việc cần làm" onClose={close}>
+                    <ReferralRewardRow pending={pendingRewards} />
                     {stockRows.length > 0 && (
                         <div className="-mt-1 flex flex-col">
                             {stockRows.map(u => {
