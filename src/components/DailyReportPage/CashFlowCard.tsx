@@ -12,6 +12,7 @@ import { useClickOutside } from '../../hooks/useClickOutside'
 import { keepInViewport } from '../../utils/keepInViewport'
 import { computeCashFlowTotals } from '../../utils/reportStats'
 import { useProducts } from '../../contexts/ProductContext'
+import { FOOT_BTN } from '../../constants/navStyles'
 import type { ExpenseCategory, Row } from '../../types/domain'
 
 const OTHER = 'Khác' // dòng Tồn kho không thuộc nhóm nguyên liệu nào
@@ -36,9 +37,7 @@ interface Props {
     expenses?: Row[]
     payments?: Row[]
     expenseCategories?: ExpenseCategory[]
-    children?: ReactNode
     guideBeforeDiff?: ReactNode // dải guide (usePageTour) ngay dưới thẻ Thực thu
-    footer?: ReactNode // đặt dưới Thực nhận
     editable?: boolean
     cashInput?: string
     transferInput?: string
@@ -52,11 +51,7 @@ interface Props {
     onEditExpense?: (expense: Row) => void
     onEditRestockPayment?: (payment: Row) => void
     printInfo?: { addressName?: string | null; dateLabel?: string; revenue?: number; cups?: number; printerIp?: string | null }
-    printPreview?: boolean
-    sharePreview?: boolean // ảnh báo cáo gửi Zalo (ShareReportModal) — dùng chung printInfo + số Thực thu/chi/nhận
-    onShareClose?: () => void
     onShareError?: (err: unknown) => void
-    onPreviewClose?: () => void
     onPrintError?: (err: unknown) => void
 }
 
@@ -78,10 +73,7 @@ export default function CashFlowCard({
     expenses = [],
     payments = [],   // NEW: expense_payments của ngày này (cash-out thực, theo paid_at)
     expenseCategories = [],  // nhãn chi phí — nhóm section Vận hành theo tên nhãn
-    // Khối doanh thu (SalesCard + biểu đồ) render phía trên panel Thực thu.
-    children,
     guideBeforeDiff,
-    footer,
     // Inline-edit props (today scope on /report). When `editable` is true the
     // Tiền mặt / Chuyển khoản rows become text inputs; rời ô (blur) là tự lưu.
     editable = false,
@@ -100,13 +92,11 @@ export default function CashFlowCard({
     // bấm "In" trong đó đi qua printBillJob như bill). printInfo = { addressName, dateLabel,
     // revenue, cups, printerIp }.
     printInfo,
-    printPreview = false,
-    onPreviewClose,
     onPrintError,
-    sharePreview = false,
-    onShareClose,
     onShareError,
 }: Props) {
+    const [printPreview, setPrintPreview] = useState(false)
+    const [sharePreview, setSharePreview] = useState(false)
     // Guide: còn ô Thực thu cần nhập → cuộn Thực thu vào giữa; bước cuối (nhập kho xong) → cuộn tới đầu Thực chi.
     // Chỉ chạy khi đích đổi (tiền mặt → chuyển khoản vẫn là 'cash' nên không cuộn lại); trễ chút cho trang dựng xong.
     // Nhóm nguyên liệu — để chia các dòng trong mục Tồn kho bên dưới. Mặc định collapse từng nhóm.
@@ -242,7 +232,8 @@ export default function CashFlowCard({
         for (const p of nvlPayments) {
             const gid = groupIdByKey.get(p.invoice_metadata?.ingredient)
             const key = groupById.has(gid) ? gid : null // nhóm đã xoá / NVL không nhóm → Khác
-            paysByGroup.set(key, [...(paysByGroup.get(key) || []), p])
+            const arr = paysByGroup.get(key)
+            if (arr) arr.push(p); else paysByGroup.set(key, [p])
         }
         for (const [gid, pays] of paysByGroup) {
             const g = gid ? groupById.get(gid) : null
@@ -287,6 +278,8 @@ export default function CashFlowCard({
 
     const money = (v: number) => (cashNotEntered ? '—' : formatVND(v))
 
+    const sections: [string, Block[]][] = [['Vận hành', operating.groups], ['Quản lý & khác', overhead.groups], ['Tồn kho', inventoryBlocks], ['Ngoài kinh doanh', nonOp.groups]]
+
     // Nội dung tờ in (PrintPreview dựng cho cả xem trước lẫn bản in).
     const sheet = (
         <>
@@ -299,7 +292,7 @@ export default function CashFlowCard({
             {inShiftRefillCash > 0 && <PrintRow label="Mua NVL trong ca">{formatVND(inShiftRefillCash)}</PrintRow>}
             <PrintRow label="TỔNG THỰC THU" strong>{formatVND(actualTotal)}</PrintRow>
             <PrintRule />
-            {([['Vận hành', operating.groups], ['Quản lý & khác', overhead.groups], ['Tồn kho', inventoryBlocks], ['Ngoài kinh doanh', nonOp.groups]] as [string, Block[]][])
+            {sections
                 .filter(([, groups]) => groups.length > 0)
                 .map(([title, groups]) => (
                     <div key={title} style={{ marginBottom: 4 }}>
@@ -326,8 +319,6 @@ export default function CashFlowCard({
 
     return (
         <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start">
-            {children && <div className="w-full">{children}</div>}
-
             <div className="flex flex-col gap-4">
             {/* PANEL 1: THỰC THU */}
             <ReportPanel
@@ -390,7 +381,6 @@ export default function CashFlowCard({
             </div>
 
             <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-4">
             {/* PANEL 2: THỰC CHI — 4 section theo group_section nhãn (Vận hành / Quản lý
                 & khác / Tồn kho / Ngoài kinh doanh), section phụ chỉ hiện khi có chi.
                 Mỗi section là các dòng nhãn collapse; Tổng thực chi nằm cuối CÙNG PANEL. */}
@@ -441,15 +431,15 @@ export default function CashFlowCard({
                         actualTotal: cashNotEntered ? null : actualTotal,
                         takeHomeCash: cashNotEntered ? null : takeHomeCash,
                         takeHomeTransfer: cashNotEntered ? null : takeHomeTransfer,
-                        expenseSections: ([['Vận hành', operating.groups], ['Quản lý & khác', overhead.groups], ['Tồn kho', inventoryBlocks], ['Ngoài kinh doanh', nonOp.groups]] as [string, Block[]][])
+                        expenseSections: sections
                             .map(([title, groups]) => ({ title, lines: groups.filter(g => g.total).map(g => ({ label: g.label, amount: g.total })) }))
                             .filter(sec => sec.lines.length > 0),
                     }}
-                    onClose={() => onShareClose?.()}
+                    onClose={() => setSharePreview(false)}
                     onError={onShareError}
                 />
             )}
-            {printPreview && <PrintPreview title="Báo cáo dòng tiền" addressName={printInfo?.addressName} dateLabel={printInfo?.dateLabel} printerIp={printInfo?.printerIp} onClose={() => onPreviewClose?.()} onError={onPrintError}>{sheet}</PrintPreview>}
+            {printPreview && <PrintPreview title="Báo cáo dòng tiền" addressName={printInfo?.addressName} dateLabel={printInfo?.dateLabel} printerIp={printInfo?.printerIp} onClose={() => setPrintPreview(false)} onError={onPrintError}>{sheet}</PrintPreview>}
 
             {/* PANEL 4: THỰC NHẬN */}
             <ReportPanel
@@ -461,8 +451,11 @@ export default function CashFlowCard({
                     <PanelRow label="Chuyển khoản" value={money(takeHomeTransfer)} valueClassName={cashNotEntered ? 'text-text-dim' : takeHomeTransfer < 0 ? 'text-danger' : 'text-text'} />
                 </div>
             </ReportPanel>
+            {/* In / chia sẻ (ảnh gửi Zalo) báo cáo dòng tiền. */}
+            <div className="flex justify-center gap-2 p-3">
+                <button onClick={() => setPrintPreview(true)} className={FOOT_BTN}>In báo cáo</button>
+                <button onClick={() => setSharePreview(true)} className={FOOT_BTN}>Chia sẻ</button>
             </div>
-            {footer}
             </div>
         </div>
     )

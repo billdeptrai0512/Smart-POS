@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useHistory } from '../contexts/HistoryContext'
 import { useProducts } from '../contexts/ProductContext'
-import { useLocation, Navigate, Link } from 'react-router-dom'
+import { useLocation, Navigate } from 'react-router-dom'
 import { formatVNDInput, parseVNDInput } from '../utils'
 import { aggregateOrderStats, buildExtraMaps, splitExpenses } from '../utils/reportStats'
 import { getPendingOrders } from '../hooks/useOfflineSync'
@@ -17,18 +17,16 @@ import { restockInitialFrom } from '../utils/restockInitial'
 import { saveRestockEdit } from '../services/restockService'
 import { useCashClosedToday } from '../hooks/useCashClosedToday'
 import { ingredientLabel, getIngredientUnit } from '../utils/ingredients'
-import Typewriter from '../components/common/Typewriter'
 import { dateStringVN, isSameDayVN } from '../utils/dateVN'
 import { overlayProduction } from '../utils/production'
 import { useDateScope } from '../hooks/useDateScope'
 import { useTabRoute } from '../hooks/useTabRoute'
 import HistoryHeader from '../components/HistoryPage/HistoryHeader'
 import CashFlowCard from '../components/DailyReportPage/CashFlowCard'
-import FocusMask from '../components/common/FocusMask'
 import ExpenseEditorModal from '../components/DailyReportPage/ExpenseEditorModal'
 import FinanceCards from '../components/DailyReportPage/FinanceCards'
 import { fetchExpenseCategories } from '../services/expenseService'
-import ReportViewFilter, { VIEW_ALL, VIEW_PROFIT, VIEW_CASHFLOW } from '../components/DailyReportPage/ReportViewFilter'
+import ReportViewFilter, { VIEW_PROFIT, VIEW_CASHFLOW } from '../components/DailyReportPage/ReportViewFilter'
 import { useAddress } from '../contexts/AddressContext'
 import { useAuth } from '../contexts/AuthContext'
 import { useEntitlement } from '../hooks/useEntitlement'
@@ -38,7 +36,6 @@ import { useConfirm } from '../contexts/ConfirmContext'
 import { cashClosedKey } from '../constants/storageKeys'
 import { useShiftFinalized } from '../hooks/useShiftFinalized'
 import RestockModal, { type RestockPayload } from '../components/IngredientManagementPage/RestockModal'
-import { FOOT_BTN } from '../constants/navStyles'
 import type { ExpenseCategory, Row, UUID } from '../types/domain'
 import { usePageTour, type TourStep } from '../components/common/onboarding/usePageTour'
 import { markSetupStep } from '../utils/setupChecklist'
@@ -152,14 +149,8 @@ export default function DailyReportPage() {
     // makes the Lưu button disappear again.
     const [cashInput, setCashInput] = useState('')
     const [transferInput, setTransferInput] = useState('')
-    // shift_finalized flag is NOT touched here — it's derived purely from persisted
-    // shift_closing data below (all Cuối kỳ counted + cash + transfer both entered),
-    // and only synced to localStorage for HistoryPage to classify subsequent expenses
-    // as "Sau ca".
-
-
-    // Báo cáo chỉ còn nhập thực thu (tiền mặt + chuyển khoản) nên không mở kênh realtime kiểm kê —
-    // realtime thuộc tab Kiểm kê của /inventory. Catalog NVL chỉ để biết ca đã đếm đủ chưa (cờ "Sau ca").
+    // Báo cáo chỉ còn nhập thực thu nên không mở kênh realtime kiểm kê (thuộc tab Kiểm kê của /inventory).
+    // Catalog NVL chỉ để biết ca đã đếm đủ chưa (cờ "Sau ca").
     const isDayScope = scope === 'day'
     const { ingredientsList } = useIngredientCatalog(addressId, selectedAddress?.ingredient_sort_order, ingredientConfigs)
 
@@ -218,9 +209,6 @@ export default function DailyReportPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [cashEditable, cashClosing, todayISO, shiftClosing?.id, shiftClosing?.closed_at])
 
-
-    const [printPreview, setPrintPreview] = useState(false)
-    const [sharePreview, setSharePreview] = useState(false)
 
     // Chi phí đang mở modal sửa (bấm 1 dòng trong panel Thực chi) — null = đóng.
     const [editingExpense, setEditingExpense] = useState<Row | null>(null)
@@ -300,13 +288,7 @@ export default function DailyReportPage() {
             recipes, extraIngredients, ingredientCosts,
         })
 
-        return {
-            totalRevenue: agg.totalRevenue,
-            totalDiscount: agg.totalDiscount,
-            totalCOGS: agg.totalCOGS,
-            productStats: agg.productStats,
-            offlineToday,
-        }
+        return { ...agg, offlineToday }
     }, [displayOrders, productMap, extraMaps, recipes, extraIngredients, ingredientCosts, isTodayScope])
 
     // aggregateOrderStats ở trên đã đếm qty từng món trên ĐÚNG tập order này — cộng
@@ -322,27 +304,6 @@ export default function DailyReportPage() {
         () => splitExpenses(displayExpenses),
         [displayExpenses]
     )
-
-    // Chi phí gắn nhãn nhóm "Ngoài kinh doanh" — KHÔNG vào lợi nhuận (tiền ra ngoài
-    // hoạt động KD). Phải trừ khỏi P&L. Bỏ qua đúng theo luật của buildCategoryBreakdown:
-    // NVL refill (is_refill & !free_form) + adjustment; free-form refill (sau ca) VẪN xét
-    // để khớp 2 nơi nếu phiếu sau ca được gắn nhãn ngoài KD.
-    const nonOperatingExpense = useMemo(() => {
-        const nonOpIds = new Set(
-            (expenseCategories || []).filter(c => c.group_section === 'non_operating').map(c => c.id)
-        )
-        if (nonOpIds.size === 0) return 0
-        let sum = 0
-        for (const e of displayExpenses || []) {
-            if ((e.is_refill && !e.metadata?.free_form) || e.metadata?.adjustment) continue
-            if (e.category_id && nonOpIds.has(e.category_id)) sum += e.amount || 0
-        }
-        return sum
-    }, [displayExpenses, expenseCategories])
-    // Vận hành tổng = trong ca + free-form sau ca (sau ca vẫn là vận hành, không phải NVL).
-    // Thực chi: legacy is_fixed=true rows ĐÃ được splitExpenses cộng vào dailyExpense.
-    // Trừ chi phí ngoài KD khỏi P&L; chi phí tồn kho thì GIỮ (là chi phí thật, ngoài COGS).
-    const operationalExpense = dailyExpense + refillFreeForm - nonOperatingExpense
 
     // ── COGS category breakdown + hao hụt ────────────────────────────────────
     // Map ingredient → category (null when migration 20260523 not deployed yet —
@@ -429,11 +390,6 @@ export default function DailyReportPage() {
     }, [isDayScope, isTodayScope, isTodaysClosing, shiftClosing, yesterdayClosing, apiShiftClosings, prevShiftClosings, apiOrders, displayOrders, offlineToday, recipes, extraIngredients, ingredientConfigs, estimatedOpening, productionRows])
 
     const { lossValue, nonRecipeUsageLines, lossByIngredient } = lossInfo
-    const nonRecipeUsageTotal = nonRecipeUsageLines.reduce((s, l) => s + l.value, 0)
-
-    // P&L = Revenue - COGS - Hao hụt - Tiêu hao bao bì không-công-thức - chi phí thực chi.
-    // NVL refill không trừ ở đây (đã nằm trong COGS/tiêu hao qua kiểm kê).
-    const netProfit = totalRevenue - totalCOGS - lossValue - nonRecipeUsageTotal - operationalExpense
 
     // calculateSyncedCashFlow returns { cash, transfer } — alias on destructure to keep
     // the rest of the page calling them actualCash/actualTransfer.
@@ -561,17 +517,14 @@ export default function DailyReportPage() {
 
     // Guide trang Báo cáo (tài khoản thật — usePageTour): sáng cả thẻ Thực thu, nhấp nháy 2 ô Tiền mặt + Chuyển khoản, dải dưới thẻ (một bước).
     // Chỉ ở Dòng tiền — tab Lợi nhuận không có guide. Không sửa được thực thu thì bỏ bước 1.
-    const cashView = view === VIEW_ALL || view === VIEW_CASHFLOW
+    const cashView = view === VIEW_CASHFLOW
     // Đợi báo cáo tải xong (isReady) mới hiện — không thì lớp tối bật lên trước khi thẻ Thực thu có số.
     const tour = usePageTour('report', !isReady ? null : ([
         cashView && cashEditable && { key: 'cash', text: 'Nhập tiền mặt và chuyển khoản', targets: () => [document.querySelector('[data-panel="Thực thu"]')], inline: true, hint: 'onboarding-hint', hintOn: () => [...document.querySelectorAll('[data-guide="money-input"]')] },
     ] as (TourStep | false)[]).filter((t): t is TourStep => !!t))
 
-    // Gate: 1 gói all-access mở CẢ 3 view báo cáo. View nào trong nhóm báo cáo
-    // (Dòng tiền / Lợi nhuận / Tồn kho) mà address chưa có sub active → early-return
-    // NGUYÊN trang đăng ký gói (chrome riêng, back về /pos). Cùng UI với /subscription.
-    const needsAccess = view === VIEW_CASHFLOW || view === VIEW_PROFIT || view === VIEW_ALL
-    if (monetizationEnabled && !entitlementLoading && needsAccess && !hasAccess) {
+    // Gate: 1 gói all-access mở CẢ 2 tab báo cáo; chưa có sub active → sang trang đăng ký gói.
+    if (monetizationEnabled && !entitlementLoading && !hasAccess) {
         return (
             <Navigate
                 to="/subscription"
@@ -585,15 +538,6 @@ export default function DailyReportPage() {
     }
 
     const restockCfg = editingRestock && (ingredientsList || []).find(i => i.ingredient === editingRestock.ingredient)
-
-    // Cuối trang; tab Dòng tiền đặt trong CashFlowCard (cột phải, dưới Thực nhận).
-    const footer = view === VIEW_CASHFLOW && (
-        <div className="flex justify-center gap-2 p-3">
-            {/* In / chia sẻ (ảnh gửi Zalo) báo cáo dòng tiền — tờ in + ảnh dựng trong CashFlowCard nên chỉ có khi tab đang hiện Dòng tiền. */}
-            <button onClick={() => setPrintPreview(true)} className={FOOT_BTN}>In báo cáo</button>
-            <button onClick={() => setSharePreview(true)} className={FOOT_BTN}>Chia sẻ</button>
-        </div>
-    )
 
     return (
         <div className="flex flex-col h-full max-w-lg lg:max-w-none mx-auto bg-bg relative">
@@ -637,12 +581,11 @@ export default function DailyReportPage() {
                     <div className="flex flex-col gap-4 animate-fade-in">
                         {/* Laptop+: Dòng tiền tự chia 2 cột (CashFlowCard); Lợi nhuận là bảng đọc dọc nên giữ 1 cột giữa. */}
                         <div className={view === VIEW_CASHFLOW ? '' : 'lg:max-w-4xl lg:w-full lg:mx-auto'}>
-                        {(view === VIEW_ALL || view === VIEW_PROFIT) && !isStaff && (
+                        {view === VIEW_PROFIT && !isStaff && (
                             <FinanceCards
                                 totalRevenue={totalRevenue}
                                 totalDiscount={totalDiscount}
                                 totalCOGS={totalCOGS}
-                                netProfit={netProfit}
                                 expenses={displayExpenses}
                                 expenseCategories={expenseCategories}
                                 cogsByCategory={cogsByCategory}
@@ -654,7 +597,7 @@ export default function DailyReportPage() {
 
                         {/* onEditExpense: bấm 1 dòng chi phí → mở modal sửa ngay tại chỗ,
                             không rời tab Báo cáo (xem ExpenseEditorModal ở cuối trang). */}
-                        {(view === VIEW_ALL || view === VIEW_CASHFLOW) && (
+                        {view === VIEW_CASHFLOW && (
                             <CashFlowCard
                                 guideBeforeDiff={tour.step === 'cash' && <div className="pb-4">{tour.inlineBar}</div>}
                                 actualCash={actualCash}
@@ -676,19 +619,12 @@ export default function DailyReportPage() {
                                 onEditExpense={setEditingExpense}
                                 onEditRestockPayment={handleEditRestockPayment}
                                 printInfo={{ addressName: selectedAddress?.name, dateLabel: rangeLabel, revenue: totalRevenue, cups: totalCups, printerIp: selectedAddress?.counter_printer_ip }}
-                                printPreview={printPreview}
-                                onPreviewClose={() => setPrintPreview(false)}
                                 onPrintError={e => showError(e, 'In báo cáo')}
-                                sharePreview={sharePreview}
-                                onShareClose={() => setSharePreview(false)}
                                 onShareError={e => showError(e, 'Chia sẻ báo cáo')}
-                                footer={footer}
                             />
                         )}
 
                         </div>
-
-                        {view !== VIEW_CASHFLOW && footer}
                     </div>
                 )}
                 </div>

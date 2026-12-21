@@ -28,7 +28,7 @@ function renderRow(r: BreakdownRow) {
 // category. No more template × days projection — what you spent is what you see.
 //
 // Inputs:
-//   - totalRevenue / totalCOGS / netProfit: kept as scalar props since the parent
+//   - totalRevenue / totalCOGS: kept as scalar props since the parent
 //     has the full picture (range scaling).
 //   - expenses: raw rows for the period. We filter inside (skip NVL refills).
 //   - expenseCategories: address's tag list. Categories missing from this list
@@ -37,7 +37,6 @@ interface Props {
     totalRevenue: number
     totalDiscount?: number
     totalCOGS: number
-    netProfit: number
     expenses?: Row[]
     expenseCategories?: Parameters<typeof buildCategoryBreakdown>[0]['expenseCategories']
     cogsByCategory?: { main?: number; packaging?: number; tools?: number } | null
@@ -50,7 +49,6 @@ export default function FinanceCards({
     totalRevenue,
     totalDiscount = 0,
     totalCOGS,
-    netProfit,
     expenses = [],
     expenseCategories = [],
     // Category split of totalCOGS — caller passes raw bucket; we normalize so lines sum to totalCOGS.
@@ -86,6 +84,7 @@ export default function FinanceCards({
     // Chi phí tồn kho (vật tư không kiểm kê) trừ sau Lợi nhuận gộp — KHÔNG lẫn COGS
     // (COGS tính từ tiêu hao công thức của hàng có kiểm kê), rồi mới tới vận hành.
     const operatingProfit = grossProfit - inventoryTotal - operatingTotal
+    const netProfit = operatingProfit - overheadTotal
     // Biên lợi nhuận — 3 banner cùng công thức, doanh thu 0 thì hiện 0.00 thay vì NaN.
     const margin = (amount: number) => (totalRevenue > 0 ? (amount / totalRevenue * 100).toFixed(2) : '0.00')
 
@@ -108,9 +107,7 @@ export default function FinanceCards({
             </SimpleCard>
 
             {/* 3. LỢI NHUẬN GỘP */}
-            <ProfitBanner label="Lợi nhuận gộp" amount={grossProfit}>
-                <MarginRow label="Biên lợi nhuận gộp" margin={margin(grossProfit)} positive={grossProfit >= 0} />
-            </ProfitBanner>
+            <ProfitBanner label="Lợi nhuận gộp" amount={grossProfit} marginLabel="Biên lợi nhuận gộp" margin={margin(grossProfit)} />
 
             {/* 3b. CHI PHÍ TỒN KHO — vật tư mua không kiểm kê (chỉ hiện khi có chi). */}
             {inventoryTotal > 0 && (
@@ -128,9 +125,7 @@ export default function FinanceCards({
             </SimpleCard>
 
             {/* 5. LỢI NHUẬN VẬN HÀNH */}
-            <ProfitBanner label="Lợi nhuận vận hành" amount={operatingProfit}>
-                <MarginRow label="Biên vận hành" margin={margin(operatingProfit)} positive={operatingProfit >= 0} />
-            </ProfitBanner>
+            <ProfitBanner label="Lợi nhuận vận hành" amount={operatingProfit} marginLabel="Biên vận hành" margin={margin(operatingProfit)} />
 
             {/* 6. CHI PHÍ QUẢN LÝ & KHÁC — dynamic by category */}
             <SimpleCard title="Chi phí quản lý & khác" totalLabel="Tổng cộng" totalAmount={overheadTotal} totalTone="danger">
@@ -141,9 +136,7 @@ export default function FinanceCards({
             </SimpleCard>
 
             {/* 7. LỢI NHUẬN RÒNG (NET PROFIT) */}
-            <ProfitBanner label="Lợi nhuận ròng" amount={netProfit}>
-                <MarginRow label="Biên ròng" margin={margin(netProfit)} positive={netProfit >= 0} />
-            </ProfitBanner>
+            <ProfitBanner label="Lợi nhuận ròng" amount={netProfit} marginLabel="Biên ròng" margin={margin(netProfit)} />
         </div>
     )
 }
@@ -155,15 +148,6 @@ function SimpleCard({ title, totalLabel, totalAmount, totalTone, children }: { t
         <ReportPanel className="col-span-2" title={title} total={{ label: totalLabel, value: formatVND(totalAmount), className: toneCls }}>
             <div className="flex flex-col gap-2 pl-2">{children}</div>
         </ReportPanel>
-    )
-}
-
-function MarginRow({ label, margin, positive }: { label: string; margin: string; positive: boolean }) {
-    return (
-        <div className="flex justify-between items-center mt-2 pl-1">
-            <span className="text-[11px] font-bold text-text-secondary uppercase">{label}</span>
-            <span className={`text-[13px] font-black tabular-nums ${positive ? 'text-success' : 'text-danger'}`}>{margin}%</span>
-        </div>
     )
 }
 
@@ -231,7 +215,7 @@ function LossBreakdown({ amount, items }: { amount: number; items: LossByIngredi
     )
 }
 
-function ProfitBanner({ label, amount, children }: { label: string; amount: number; children?: ReactNode }) {
+function ProfitBanner({ label, amount, marginLabel, margin }: { label: string; amount: number; marginLabel: string; margin: string }) {
     // Lợi nhuận âm → tô đỏ (danger) như NetProfitCard, không cứng màu xanh.
     const isPositive = amount >= 0
     return (
@@ -244,7 +228,10 @@ function ProfitBanner({ label, amount, children }: { label: string; amount: numb
                 <span className="text-[13px] font-black text-text uppercase tracking-wide min-w-0 truncate">{label}</span>
                 <span className={`text-[14px] font-black tabular-nums shrink-0 ml-2 ${isPositive ? 'text-success' : 'text-danger'}`}>{formatVND(amount)}</span>
             </div>
-            {children}
+            <div className="flex justify-between items-center mt-2 pl-1">
+                <span className="text-[11px] font-bold text-text-secondary uppercase">{marginLabel}</span>
+                <span className={`text-[13px] font-black tabular-nums ${isPositive ? 'text-success' : 'text-danger'}`}>{margin}%</span>
+            </div>
         </div>
     )
 }

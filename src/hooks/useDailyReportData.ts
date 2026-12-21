@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { fetchDailyReportContext, fetchReportByDate, fetchReportByRange } from '../services/orderService'
 import { useOnRestock } from './useOnRestock'
 import { dateStringVN } from '../utils/dateVN'
@@ -22,29 +22,10 @@ import type { Row } from '../types/domain'
  * patch the closing in place after a successful write, avoiding a round-trip
  * refetch just to update one field.
  */
-// Đo thời gian tải báo cáo (DEV). Mốc kết thúc = fetch xong + state đã set, CHƯA phải
-// đã vẽ xong — chênh 1 frame, không đáng đo riêng.
-//   fetch  — round-trip Supabase cho scope này. Đây là con số để so với ngân sách.
-//   mở trang — chỉ in ở lần đầu: tính từ navigation start nên gồm cả tải bundle + mount React.
-// Cũng ghi 1 entry User Timing → xem được trong tab Performance của DevTools, không chỉ console.
-function logReady(label: string, t0: number, firstLoadRef: { current: boolean }) {
-    if (!import.meta.env.DEV) return
-    const now = performance.now()
-    performance.measure(`daily-report:${label}`, { start: t0, end: now })
-    const fetchMs = Math.round(now - t0)
-    if (firstLoadRef.current) {
-        firstLoadRef.current = false
-        console.info(`[perf] daily-report(${label}) ready — fetch ${fetchMs}ms · từ lúc mở trang ${Math.round(now)}ms`)
-    } else {
-        console.info(`[perf] daily-report(${label}) ready — fetch ${fetchMs}ms`)
-    }
-}
-
 export function useDailyReportData({ addressId, scope, offset, customRange, onError }: {
     addressId: string | null; scope: string; offset: number; customRange?: { startISO?: string | null; endISO?: string | null } | null
     onError?: (err: unknown, context: string) => void
 }) {
-    const firstLoadRef = useRef(true)
     const [shiftClosing, setShiftClosing] = useState<Row | null>(null)
     const [yesterdayClosing, setYesterdayClosing] = useState<Row | null>(null)
     const [isAsyncReady, setIsAsyncReady] = useState(false)
@@ -75,10 +56,8 @@ export function useDailyReportData({ addressId, scope, offset, customRange, onEr
         }
     }, [todayISO])
 
-    const { rangeStart, rangeEnd, prevStart, prevEnd } = useMemo(() => {
-        const { start, end, prevStart: pStart, prevEnd: pEnd } = calcRangeWithPrev(scope, offset, customRange)
-        return { rangeStart: start, rangeEnd: end, prevStart: pStart, prevEnd: pEnd }
-    }, [scope, offset, customRange])
+    const { start: rangeStart, end: rangeEnd, prevStart, prevEnd } = useMemo(
+        () => calcRangeWithPrev(scope, offset, customRange), [scope, offset, customRange])
 
     const isTodayScope = scope === 'day' && offset === 0
 
@@ -88,7 +67,6 @@ export function useDailyReportData({ addressId, scope, offset, customRange, onEr
     // silent: tải lại nền, không bật skeleton (vd nhập kho từ sheet phủ trên báo cáo).
     const refetch = useCallback((silent = false) => {
         if (!silent) setIsAsyncReady(false)
-        const t0 = performance.now()
         let promise
         if (isTodayScope) {
             promise = fetchDailyReportContext(addressId)
@@ -122,18 +100,11 @@ export function useDailyReportData({ addressId, scope, offset, customRange, onEr
                     setApiShiftClosings(targetClosings)
                     setPrevShiftClosings(dedupeShiftClosingsByDay(data?.prev_shift_closings || []))
 
-                    if (targetClosings.length) {
-                        setShiftClosing(targetClosings[targetClosings.length - 1])
-                    } else {
-                        setShiftClosing(null)
-                    }
+                    setShiftClosing(targetClosings.at(-1) ?? null)
                 })
                 .catch((error) => onError?.(error, 'Tải báo cáo theo khoảng'))
         }
-        return promise.finally(() => {
-            setIsAsyncReady(true)
-            logReady(isTodayScope ? 'today' : scope, t0, firstLoadRef)
-        })
+        return promise.finally(() => setIsAsyncReady(true))
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [addressId, scope, offset, rangeStart, rangeEnd, isTodayScope, prevStart, prevEnd])
 
@@ -156,7 +127,7 @@ export function useDailyReportData({ addressId, scope, offset, customRange, onEr
         // (list này đọc từ RPC báo cáo nên không tự cập nhật theo POSContext).
         apiExpenses, setApiExpenses,
         apiPayments,
-        todayPayments, setTodayPayments,
+        todayPayments,
         apiShiftClosings,
         prevShiftClosings,
         isAsyncReady,

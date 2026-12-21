@@ -30,11 +30,8 @@ import type { Address, Row, UUID } from '../types/domain'
 const prefetchedIds = new Set<string>()
 
 export default function AddressSelectPage() {
-    const {
-        addresses, setSelectedAddress, createNewAddress, renameAddress, setPrinters, removeAddress, loading, fetchError,
-        warehouseGroups, createWarehouseGroup, renameWarehouseGroup, removeWarehouseGroup, setAddressGroup, setGroupHub,
-    } = useAddress()
-    const { cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, sessionsMap, subscriptionRowsMap, subscriptionLoading, staffList, staffLoading, statsLoading, refreshStaff } = useAddressStats()
+    const { addresses, setSelectedAddress, createNewAddress, removeAddress, loading } = useAddress()
+    const { cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, subscriptionRowsMap, staffList, staffLoading, refreshStaff } = useAddressStats()
     const { signOut, profile, isStaff, isManager, isAdmin, isAnonymous } = useAuth()
     const { enabled: monetization, loading: flagLoading } = useMonetizationEnabled()
     const navigate = useNavigate()
@@ -98,15 +95,7 @@ export default function AddressSelectPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [rangeKey])
 
-    // PERF: count by role in a single pass instead of two .filter() walks per render.
-    const { staffCount, managerCount } = useMemo(() => {
-        let s = 0, m = 0
-        for (const u of staffList) {
-            if (u.role === 'staff') s++
-            else if (u.role === 'manager' || u.role === 'co-manager') m++
-        }
-        return { staffCount: s, managerCount: m }
-    }, [staffList])
+    const teamCount = useMemo(() => staffList.filter(u => u.role === 'staff' || u.role === 'manager').length, [staffList])
 
     // Background prefetch ProductContext data into cache — CHỈ cho chi nhánh dùng gần
     // nhất, tức cái gần như chắc chắn user mở tiếp. Trước đây prefetch mọi địa chỉ:
@@ -269,8 +258,7 @@ export default function AddressSelectPage() {
                 profile={profile}
                 setError={setError}
                 addressCount={addresses.length}
-                staffCount={staffCount}
-                managerCount={managerCount}
+                teamCount={teamCount}
                 onSupportClick={() => setShowSupportModal(true)}
                 onSignOut={handleSignOut}
                 onAdminClick={isAdmin ? () => navigate('/admin/dashboard') : undefined}
@@ -284,30 +272,9 @@ export default function AddressSelectPage() {
                 {(activeTab === 'branches' || isStaff) && (
                     <BranchGrid
                         addresses={sortedAddresses}
-                        fetchError={fetchError}
-                        cupsMap={cupsMap}
-                        revenueMap={revenueMap}
-                        prevCupsMap={prevCupsMap}
-                        prevRevenueMap={prevRevenueMap}
-                        actualTotals={actualTotals}
-                        sessionsMap={sessionsMap}
-                        subscriptionRowsMap={subscriptionRowsMap}
-                        subscriptionLoading={subscriptionLoading}
-                        statsLoading={statsLoading}
-                        isStaff={isStaff}
-                        isAdmin={isAdmin}
                         error={error}
                         setError={setError}
                         onSelect={handleSelect}
-                        onRename={renameAddress}
-                        onSetPrinters={setPrinters}
-                        onRemove={removeAddress}
-                        warehouseGroups={warehouseGroups}
-                        onCreateWarehouseGroup={createWarehouseGroup}
-                        onRenameWarehouseGroup={renameWarehouseGroup}
-                        onRemoveWarehouseGroup={removeWarehouseGroup}
-                        onSetAddressGroup={setAddressGroup}
-                        onSetGroupHub={setGroupHub}
                         onCreate={showCreate ? () => setShowCreateModal(true) : undefined}
                         onDefaultTemplate={async () => {
                             // Load persisted ingredient sort so /inventory respects admin's saved order.

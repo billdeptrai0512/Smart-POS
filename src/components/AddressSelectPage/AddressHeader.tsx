@@ -23,6 +23,7 @@ import { Dialog } from '../common/ModalShell'
 import type { Profile } from '../../types/domain'
 import { errorMessage } from '../../utils/errorMessage'
 import NavRow from '../common/NavRow'
+import { SegmentedTabs } from '../DailyReportPage/ReportViewFilter'
 
 interface Props {
     isStaff?: boolean
@@ -31,8 +32,7 @@ interface Props {
     profile?: Profile | null
     setError: (message: string) => void
     addressCount: number
-    staffCount: number
-    managerCount: number
+    teamCount: number
     onSupportClick: () => void
     onSignOut: () => void
     onAdminClick?: () => void // chỉ admin mới truyền
@@ -41,7 +41,7 @@ interface Props {
     onRangeChange: (range: DateRange | null) => void
 }
 
-export default function AddressHeader({ isStaff, activeTab, setActiveTab, profile, setError, addressCount, staffCount, managerCount, onSupportClick, onSignOut, onAdminClick, today, range, onRangeChange }: Props) {
+export default function AddressHeader({ isStaff, activeTab, setActiveTab, profile, setError, addressCount, teamCount, onSupportClick, onSignOut, onAdminClick, today, range, onRangeChange }: Props) {
     const showTabs = !isStaff;
     const [emailOpen, setEmailOpen] = useState(false)
     // ?reopen=<kho> (Back từ trang chi tiết nguyên liệu) → mở lại sheet; AddressNotice tự mở dòng kho đó.
@@ -58,8 +58,8 @@ export default function AddressHeader({ isStaff, activeTab, setActiveTab, profil
     const actual = today?.actual ?? null
 
     const tabs = [
-        { id: 'branches', label: 'Địa chỉ', count: addressCount },
-        { id: 'staff', label: 'Nhân sự', count: managerCount + staffCount },
+        { key: 'branches', label: <><span className="tabular-nums">{addressCount}</span> Địa chỉ</> },
+        { key: 'staff', label: <><span className="tabular-nums">{teamCount}</span> Nhân sự</> },
     ]
 
     return (
@@ -105,20 +105,7 @@ export default function AddressHeader({ isStaff, activeTab, setActiveTab, profil
                     </div>
                     {/* Tab — cùng kiểu ReportViewFilter của trang Báo cáo */}
                     <div className="px-4 lg:px-8 mt-3">
-                        <div className="bg-surface border border-border/60 rounded-[14px] p-1 shadow-sm flex gap-1">
-                            {tabs.map(({ id, label, count }) => (
-                                <button
-                                    key={id}
-                                    type="button"
-                                    onClick={() => { setActiveTab(id); setError('') }}
-                                    className={`flex-1 py-2 rounded-[10px] text-[11px] font-black uppercase tracking-wider transition-all duration-150 ${activeTab === id
-                                        ? 'bg-primary text-bg shadow-sm'
-                                        : 'text-text-secondary hover:text-text hover:bg-border/30'}`}
-                                >
-                                    <span className="tabular-nums">{count}</span> {label}
-                                </button>
-                            ))}
-                        </div>
+                        <SegmentedTabs items={tabs} value={activeTab} onChange={id => { setActiveTab(id); setError('') }} />
                     </div>
                 </>
             )}
@@ -131,7 +118,7 @@ export default function AddressHeader({ isStaff, activeTab, setActiveTab, profil
 }
 
 // value null = chưa có số (lần tải đầu) → "—", không hiện "0".
-function Stat({ label, value, pct }: { label: string; value: string | null; pct: number | null }) {
+export function Stat({ label, value, pct }: { label: string; value: string | null; pct: number | null }) {
     return (
         <div className="flex items-baseline gap-1.5 text-sm whitespace-nowrap">
             <span className="text-text-secondary">{label}</span>

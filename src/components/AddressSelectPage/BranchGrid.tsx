@@ -4,10 +4,13 @@ import {
     Coffee, FileText, ChevronRight, Eraser,
     Warehouse, Printer, Plus, Search,
 } from 'lucide-react'
+import { useAddress } from '../../contexts/AddressContext'
+import { useAddressStats } from '../../contexts/AddressStatsContext'
+import { useAuth } from '../../contexts/AuthContext'
+import { Stat } from './AddressHeader'
 import ErrorBanner from '../common/ErrorBanner'
 import Skeleton from '../common/Skeleton'
 import { formatVND } from '../../utils'
-import Delta from '../common/Delta'
 import { deltaPct } from '../../utils/deltaPct'
 import { normalizeSearchText } from '../../utils/ingredients'
 import { wipeAddressSalesData } from '../../services/adminService'
@@ -19,9 +22,9 @@ import PrinterIpModal from './PrinterIpModal'
 import WarehouseGroupModal from './WarehouseGroupModal'
 import ConfirmByNameModal from './ConfirmByNameModal'
 import { Dialog, ModalHeader, ACTION_PANEL } from '../common/ModalShell'
-import type { Address, Row, UUID, WarehouseGroup } from '../../types/domain'
+import type { Address, UUID } from '../../types/domain'
 
-const isManagerRole = (role?: string) => (role === 'manager' || role === 'co-manager') ? 1 : 0
+const isManagerRole = (role?: string) => (role === 'manager' ? 1 : 0)
 
 
 // Một dòng trong modal thao tác: icon tròn (giữ màu tone như pill cũ) + nhãn + gợi ý phụ + ›.
@@ -43,42 +46,22 @@ type SubModal = { type: 'rename' | 'printers' | 'delete' | 'backup' | 'wipe' | '
 
 
 interface Props {
-    addresses: Address[]
-    fetchError?: string | null
-    cupsMap: Record<string, number>
-    revenueMap: Record<string, number>
-    prevCupsMap?: Record<string, number>
-    prevRevenueMap?: Record<string, number>
-    actualTotals?: { today: Record<string, number>; prev: Record<string, number> }
-    sessionsMap: Record<string, { name: string; role: string }[]>
-    subscriptionRowsMap?: Record<string, Row[]>
-    subscriptionLoading?: boolean
-    statsLoading?: boolean
-    isStaff?: boolean
-    isAdmin?: boolean
+    addresses: Address[] // đã sắp theo doanh thu hôm nay
     error?: string
     setError: (message: string) => void
     onSelect: (addr: Address) => void
-    onRename: (addressId: UUID, name: string) => Promise<unknown>
-    onRemove: (addressId: UUID) => Promise<unknown>
     onDefaultTemplate?: () => void
     onCreate?: () => void
-    onSetPrinters: (addressId: UUID, printers: { counterPrinterIp: string; kitchenPrinterIp: string }) => Promise<unknown>
-    warehouseGroups?: WarehouseGroup[]
-    onCreateWarehouseGroup: (addressId: UUID, name: string) => Promise<UUID>
-    onRenameWarehouseGroup: (groupId: UUID, name: string) => Promise<unknown>
-    onRemoveWarehouseGroup: (groupId: UUID) => Promise<unknown>
-    onSetAddressGroup: (addressId: UUID, groupId: UUID | null) => Promise<unknown>
-    onSetGroupHub: (groupId: UUID, addressId: UUID | null) => Promise<unknown>
 }
 
-export default function BranchGrid({
-    addresses, fetchError, cupsMap, revenueMap, prevCupsMap = {}, prevRevenueMap = {}, actualTotals = { today: {}, prev: {} }, sessionsMap, subscriptionRowsMap = {}, subscriptionLoading, statsLoading,
-    isStaff, isAdmin, error, setError,
-    onSelect,
-    onRename, onRemove, onDefaultTemplate, onCreate, onSetPrinters,
-    warehouseGroups = [], onCreateWarehouseGroup, onRenameWarehouseGroup, onRemoveWarehouseGroup, onSetAddressGroup, onSetGroupHub,
-}: Props) {
+export default function BranchGrid({ addresses, error, setError, onSelect, onDefaultTemplate, onCreate }: Props) {
+    const {
+        fetchError, renameAddress: onRename, removeAddress: onRemove, setPrinters: onSetPrinters,
+        warehouseGroups, createWarehouseGroup: onCreateWarehouseGroup, renameWarehouseGroup: onRenameWarehouseGroup,
+        removeWarehouseGroup: onRemoveWarehouseGroup, setAddressGroup: onSetAddressGroup, setGroupHub: onSetGroupHub,
+    } = useAddress()
+    const { cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, sessionsMap, subscriptionRowsMap, subscriptionLoading, statsLoading } = useAddressStats()
+    const { isStaff, isAdmin } = useAuth()
     // Which per-card sub-modal (rename/delete/backup/wipe/group/printers) is open, and for which
     // address. Layers ON TOP of expandedActionsId's action-sheet (both can be open at once —
     // "Hủy" inside a sub-modal clears just this, returning to the sheet; X/backdrop clears
@@ -139,8 +122,7 @@ export default function BranchGrid({
                     const cups = cupsMap[addr.id] || 0
                     const revenue = revenueMap[addr.id] || 0
                     const sessionUsers = sessionsMap[addr.id] || []
-                    const isEditing = subModal?.type === 'rename' && subModal.addressId === addr.id
-                    const isEditingPrinters = subModal?.type === 'printers' && subModal.addressId === addr.id
+                    const is = (t: SubModal['type']) => subModal?.type === t && subModal.addressId === addr.id
                     // Stale-while-revalidate: only hide stats on initial load.
                     // Once cupsMap has any value (incl. 0), keep rendering it
                     // during background refreshes (visibilitychange refetch).
@@ -184,22 +166,10 @@ export default function BranchGrid({
                                             ))}
                                         {hasStats && (
                                             <>
-                                                <div className="flex items-baseline gap-1.5">
-                                                    <span className="text-text-secondary">Bán:</span>
-                                                    <span className="text-text">{cups} ly</span>
-                                                    <Delta pct={deltaPct(cups, prevCupsMap[addr.id] || 0)} />
-                                                </div>
-                                                <div className="flex items-baseline gap-1.5">
-                                                    <span className="text-text-secondary">Doanh thu:</span>
-                                                    <span className="text-text">{formatVND(revenue)}</span>
-                                                    <Delta pct={deltaPct(revenue, prevRevenueMap[addr.id] || 0)} />
-                                                </div>
+                                                <Stat label="Bán:" value={`${cups} ly`} pct={deltaPct(cups, prevCupsMap[addr.id] || 0)} />
+                                                <Stat label="Doanh thu:" value={formatVND(revenue)} pct={deltaPct(revenue, prevRevenueMap[addr.id] || 0)} />
                                                 {actualTotals.today[addr.id] != null && (
-                                                    <div className="flex items-baseline gap-1.5">
-                                                        <span className="text-text-secondary">Tổng thực thu:</span>
-                                                        <span className="text-text">{formatVND(actualTotals.today[addr.id])}</span>
-                                                        <Delta pct={deltaPct(actualTotals.today[addr.id], actualTotals.prev[addr.id])} />
-                                                    </div>
+                                                    <Stat label="Tổng thực thu:" value={formatVND(actualTotals.today[addr.id])} pct={deltaPct(actualTotals.today[addr.id], actualTotals.prev[addr.id])} />
                                                 )}
                                             </>
                                         )}
@@ -256,7 +226,7 @@ export default function BranchGrid({
                                 </Dialog>
                             )}
 
-                            {isEditing && (
+                            {is('rename') && (
                                 <RenameAddressModal
                                     addr={addr}
                                     onRename={onRename}
@@ -267,7 +237,7 @@ export default function BranchGrid({
                                 />
                             )}
 
-                            {isEditingPrinters && (
+                            {is('printers') && (
                                 <PrinterIpModal
                                     addr={addr}
                                     onSetPrinters={onSetPrinters}
@@ -278,7 +248,7 @@ export default function BranchGrid({
                                 />
                             )}
 
-                            {subModal?.type === 'group' && subModal.addressId === addr.id && (
+                            {is('group') && (
                                 <WarehouseGroupModal
                                     addr={addr}
                                     addresses={addresses}
@@ -294,7 +264,7 @@ export default function BranchGrid({
                             )}
 
                             {/* Modal sao lưu — "Hủy" quay lại modal thao tác (expandedActionsId giữ nguyên), X mới thoát hẳn. */}
-                            {subModal?.type === 'backup' && subModal.addressId === addr.id && (
+                            {is('backup') && (
                                 <BackupModal
                                     sourceAddress={addr}
                                     onClose={closeAll}
@@ -302,7 +272,7 @@ export default function BranchGrid({
                                 />
                             )}
 
-                            {subModal?.type === 'wipe' && subModal.addressId === addr.id && (
+                            {is('wipe') && (
                                 <ConfirmByNameModal
                                     icon={Eraser}
                                     title="Xoá dữ liệu bán hàng"
@@ -324,7 +294,7 @@ export default function BranchGrid({
                                 />
                             )}
 
-                            {subModal?.type === 'delete' && subModal.addressId === addr.id && (
+                            {is('delete') && (
                                 <ConfirmByNameModal
                                     icon={Trash2}
                                     title="Xóa địa chỉ"
