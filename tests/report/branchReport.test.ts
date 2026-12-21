@@ -8,7 +8,7 @@ import { mergeCategories, mergeIngredientGroups, sumReports, type ReportNumbers 
 
 const rep = (o: Partial<ReportNumbers>): ReportNumbers => ({
     totalRevenue: 0, totalDiscount: 0, totalCOGS: 0, totalCups: 0, dailyExpense: 0, refillFreeForm: 0,
-    cogsByCategory: {}, lossValue: 0, lossByIngredient: [], nonRecipeUsageLines: [], netProfit: 0, actualCash: 0, actualTransfer: 0,
+    cogsByCategory: {}, lossValue: 0, lossByIngredient: [], nonRecipeUsageLines: [], netProfit: 0, actualCash: 0, actualTransfer: 0, actualTotal: 0, takeHome: 0,
     ...o,
 } as ReportNumbers)
 

@@ -51,7 +51,7 @@ export async function fetchBranchReport(addressId: UUID, isDay: boolean, start: 
     const numbers = computeReport({
         isDay,
         orders: report?.target_orders || [],
-        expenses,
+        expenses, payments,
         cashClosing: dayClosing,
         closings: isDay ? (dayClosing ? [dayClosing] : []) : dedupeShiftClosingsByDay(report?.target_shift_closings || []),
         prevClosings: isDay ? (report?.yesterday_closing ? [report.yesterday_closing] : []) : dedupeShiftClosingsByDay(report?.prev_shift_closings || []),
@@ -64,13 +64,14 @@ export async function fetchBranchReport(addressId: UUID, isDay: boolean, start: 
 }
 
 // Tải báo cáo nhiều chi nhánh, tối đa 4 chi nhánh cùng lúc (18 × 9 request song song làm nghẽn mạng/quota), báo tiến độ.
+// Chi nhánh tải lỗi → null ở vị trí của nó (không làm hỏng cả báo cáo gộp).
 export async function fetchBranchReports(ids: UUID[], args: [boolean, Date, Date, Date, Date], onProgress?: (done: number) => void) {
-    const out: BranchReport[] = new Array(ids.length)
+    const out: (BranchReport | null)[] = new Array(ids.length)
     let next = 0, done = 0
     const worker = async () => {
         while (next < ids.length) {
             const i = next++
-            out[i] = await fetchBranchReport(ids[i], ...args)
+            out[i] = await fetchBranchReport(ids[i], ...args).catch(e => { console.error('fetchBranchReport', ids[i], e); return null })
             onProgress?.(++done)
         }
     }

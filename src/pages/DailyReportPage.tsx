@@ -3,7 +3,8 @@ import { useHistory } from '../contexts/HistoryContext'
 import { useProducts } from '../contexts/ProductContext'
 import { useLocation, useSearchParams, Navigate } from 'react-router-dom'
 import { formatVNDInput, parseVNDInput } from '../utils'
-import { computeReport } from '../utils/branchReport'
+import { computeReport, mergeableBranches } from '../utils/branchReport'
+import { useAddressStats } from '../contexts/AddressStatsContext'
 import { getPendingOrders } from '../hooks/useOfflineSync'
 import { fetchDailyReportContext, fetchIngredientStocks, invalidateDailyContext, fetchRestockEntry, insertShiftClosing, updateShiftClosing } from '../services/orderService'
 import { buildCashPayload } from '../services/reportService'
@@ -61,11 +62,15 @@ export default function DailyReportPage() {
     // Mỗi view là 1 "trang" riêng → đổi view thì cuộn lại đầu (cùng 1 <main> nên scroll bị dính).
     const mainRef = useRef<HTMLElement>(null)
     useEffect(() => { mainRef.current?.scrollTo(0, 0) }, [view])
-    const { addressId, selectedAddress } = useAddress()
+    const { addressId, selectedAddress, addresses } = useAddress()
     // Báo cáo gộp nhiều chi nhánh (?gop=id,id — chọn ở bộ chọn địa chỉ trên thanh điều hướng). Nhân viên không xem.
+    // Chỉ giữ id thuộc quyền mình và chưa bị khoá gói: link cũ/link chia sẻ có id lạ không được tính thành 0đ,
+    // và gộp không phải cửa vòng qua cổng gói của từng chi nhánh.
     const [searchParams] = useSearchParams()
-    const gopIds = isStaff ? [] : searchParams.get('gop')?.split(',').filter(Boolean) ?? []
-    const merged = gopIds.length > 1
+    const { subscriptionRowsMap } = useAddressStats()
+    const gopSet = new Set(isStaff ? [] : searchParams.get('gop')?.split(',') ?? [])
+    const gopBranches = mergeableBranches(addresses, subscriptionRowsMap, monetizationEnabled).filter(a => gopSet.has(a.id))
+    const merged = gopBranches.length > 1
     const initialDate = location.state?.initialDate || null
 
     // Date selection (scope/offset/customRange + every transition handler) lives in
@@ -227,7 +232,7 @@ export default function DailyReportPage() {
     const displayOrders = isTodayScope ? todayOrders : apiOrders
     const displayExpenses = isTodayScope ? todayExpenses : apiExpenses
     // Payments của ngày scope hiện tại — driver chính của cashflow refill (paid_at-based).
-    const displayPayments = isTodayScope ? (todayPayments || []) : (apiPayments || [])
+    const displayPayments = isTodayScope ? todayPayments : apiPayments
 
     const rangeLabel = useMemo(() => calcRangeWithLabel(scope, offset, customRange).label, [scope, offset, customRange])
 
@@ -264,6 +269,7 @@ export default function DailyReportPage() {
             isDay: isDayScope,
             orders: [...displayOrders, ...offlineToday],
             expenses: displayExpenses || [],
+            payments: displayPayments,
             cashClosing: shiftClosing,
             closings: isDayScope ? (usableClosing ? [usableClosing] : []) : (apiShiftClosings || []),
             prevClosings: isDayScope ? (yesterdayClosing ? [yesterdayClosing] : []) : (prevShiftClosings || []),
@@ -271,7 +277,7 @@ export default function DailyReportPage() {
             products, recipes, extraIngredients, ingredientCosts, productExtras,
             ingredientConfigs: ingredientConfigs || [], productionRows, expenseCategories,
         })
-    }, [isDayScope, isTodayScope, isTodaysClosing, shiftClosing, yesterdayClosing, apiShiftClosings, prevShiftClosings, displayOrders, offlineToday, displayExpenses, estimatedOpening, products, recipes, extraIngredients, ingredientCosts, productExtras, ingredientConfigs, productionRows, expenseCategories])
+    }, [isDayScope, isTodayScope, isTodaysClosing, shiftClosing, yesterdayClosing, apiShiftClosings, prevShiftClosings, displayOrders, offlineToday, displayExpenses, displayPayments, estimatedOpening, products, recipes, extraIngredients, ingredientCosts, productExtras, ingredientConfigs, productionRows, expenseCategories])
     const { totalRevenue, totalDiscount, totalCOGS, totalCups, dailyExpense, refillFreeForm, cogsByCategory, lossValue, lossByIngredient, nonRecipeUsageLines, netProfit, actualCash, actualTransfer } = report
 
     // Chốt ca đầy đủ = cash + counted → ghi cờ "Sau ca" cho HistoryPage (xem useShiftFinalized). Tab
@@ -456,7 +462,7 @@ export default function DailyReportPage() {
                     </div>
                 ) : merged ? (
                     <MultiBranchReport
-                        ids={gopIds} view={view} isDay={isDayScope}
+                        branches={gopBranches} view={view} isDay={isDayScope}
                         start={rangeStart} end={rangeEnd} prevStart={prevStart} prevEnd={prevEnd}
                         rangeLabel={rangeLabel} onError={showError}
                     />

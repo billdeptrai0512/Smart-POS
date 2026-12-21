@@ -1,5 +1,6 @@
-import type { ExpenseCategory, IngredientConfig, IngredientGroup, Product, Row } from '../types/domain'
-import { aggregateOrderStats, buildExtraMaps, splitExpenses } from './reportStats'
+import type { Address, ExpenseCategory, IngredientConfig, IngredientGroup, Product, Row } from '../types/domain'
+import { aggregateOrderStats, buildExtraMaps, computeCashFlowTotals, splitExpenses } from './reportStats'
+import { computeAccessGate } from './subscriptionStatus'
 import {
     calculateEstimatedConsumption, splitCogsByCategory, calculateLossValue, buildRecipeIngredientSet,
     isLiveOrder, orderItemsOf, type ExtraIngredients, type RecipeRow,
@@ -53,6 +54,8 @@ export interface ReportInput {
     /** Đơn của kỳ (hôm nay: gồm cả đơn offline chưa đồng bộ). */
     orders: Row[]
     expenses: Row[]
+    /** expense_payments của kỳ (theo paid_at) — để ra Tổng thực thu / Thực nhận như thẻ Dòng tiền. */
+    payments: Row[]
     /** Thực thu ngày: phiếu chốt của ngày đang xem (null = chưa có). */
     cashClosing: Row | null
     /** Phiếu chốt dùng tính hao hụt — ngày: [phiếu hợp lệ] hoặc []; khoảng: mọi phiếu trong kỳ. */
@@ -132,10 +135,16 @@ export function computeReport(i: ReportInput) {
     // P&L = Doanh thu − COGS − Hao hụt − Tiêu hao bao bì ngoài công thức − chi phí vận hành.
     const netProfit = totalRevenue - totalCOGS - lossValue - nonRecipeUsageTotal - operationalExpense
     const { cash: actualCash, transfer: actualTransfer } = calculateSyncedCashFlow(i.isDay, i.cashClosing, i.isDay ? [] : i.closings, i.orders)
+    // Cùng cách thẻ Dòng tiền tách chi phí: trong ca = không phải refill; sau ca = refill ghi tay (free_form).
+    const { actualTotal, takeHome } = computeCashFlowTotals({
+        liveCash: actualCash, liveTransfer: actualTransfer, payments: i.payments,
+        shiftExpenses: i.expenses.filter(e => !e.is_refill),
+        afterShiftExpenses: i.expenses.filter(e => e.is_refill && e.metadata?.free_form),
+    })
 
     return {
         totalRevenue, totalDiscount, totalCOGS, totalCups, dailyExpense, refillFreeForm,
-        cogsByCategory, lossValue, lossByIngredient, nonRecipeUsageLines, netProfit, actualCash, actualTransfer,
+        cogsByCategory, lossValue, lossByIngredient, nonRecipeUsageLines, netProfit, actualCash, actualTransfer, actualTotal, takeHome,
     }
 }
 
@@ -147,8 +156,9 @@ function canonical<T extends { id: string }>(items: T[], keyOf: (t: T) => string
     const byKey = new Map<string, T>()
     const remap = new Map<string, string>()
     for (const t of items) {
-        if (!byKey.has(keyOf(t))) byKey.set(keyOf(t), t)
-        remap.set(t.id, byKey.get(keyOf(t))!.id)
+        const rep = byKey.get(keyOf(t)) ?? t
+        byKey.set(keyOf(t), rep)
+        remap.set(t.id, rep.id)
     }
     return { list: [...byKey.values()], remap }
 }
@@ -166,18 +176,21 @@ export function sumReports(list: ReportNumbers[]): ReportNumbers {
     const cogs: Record<string, number> = {}
     for (const r of list) for (const [k, v] of Object.entries(r.cogsByCategory || {})) cogs[k] = (cogs[k] || 0) + (v || 0)
     // Gộp dòng cùng nguyên liệu của các chi nhánh, nhiều → ít.
-    const mergeBy = <T extends { ingredient: string; value: number }>(lists: T[][], add: (a: T, b: T) => T) => {
+    const mergeBy = <T extends { ingredient: string; value: number; days?: unknown[] }>(lists: T[][]) => {
         const m = new Map<string, T>()
-        for (const l of lists.flat()) m.set(l.ingredient, m.has(l.ingredient) ? add(m.get(l.ingredient)!, l) : l)
+        for (const l of lists.flat()) {
+            const a = m.get(l.ingredient)
+            m.set(l.ingredient, a ? { ...a, value: a.value + l.value, ...(a.days && { days: [...a.days, ...l.days!] }) } : l)
+        }
         return [...m.values()].sort((a, b) => b.value - a.value)
     }
     return {
         totalRevenue: num('totalRevenue'), totalDiscount: num('totalDiscount'), totalCOGS: num('totalCOGS'), totalCups: num('totalCups'),
         dailyExpense: num('dailyExpense'), refillFreeForm: num('refillFreeForm'), lossValue: num('lossValue'), netProfit: num('netProfit'),
-        actualCash: num('actualCash'), actualTransfer: num('actualTransfer'),
+        actualCash: num('actualCash'), actualTransfer: num('actualTransfer'), actualTotal: num('actualTotal'), takeHome: num('takeHome'),
         cogsByCategory: cogs as ReportNumbers['cogsByCategory'],
-        lossByIngredient: mergeBy(list.map(r => r.lossByIngredient), (a, b) => ({ ...a, value: a.value + b.value, days: [...a.days, ...b.days] })),
-        nonRecipeUsageLines: mergeBy(list.map(r => r.nonRecipeUsageLines), (a, b) => ({ ...a, value: a.value + b.value })),
+        lossByIngredient: mergeBy(list.map(r => r.lossByIngredient)),
+        nonRecipeUsageLines: mergeBy(list.map(r => r.nonRecipeUsageLines)),
     }
 }
 
@@ -190,4 +203,10 @@ export function mergeIngredientGroups(perBranch: { configs: IngredientConfig[]; 
         if (!configs.has(c.ingredient)) configs.set(c.ingredient, { ...c, group_id: c.group_id ? remap.get(c.group_id) ?? null : null })
     }
     return { configs: [...configs.values()], groups: list.length ? list : null }
+}
+
+// Chi nhánh được đưa vào báo cáo gộp: thuộc quyền mình (có trong danh sách địa chỉ) và chưa bị khoá gói —
+// cùng cổng với bộ chọn địa chỉ ('remind' vẫn xem được, chỉ 'hard' bị chặn). gateOn = false khi tắt thu phí.
+export function mergeableBranches(addresses: Address[], rowsMap: Record<string, Row[]>, gateOn: boolean) {
+    return addresses.filter(a => !gateOn || computeAccessGate(rowsMap[a.id]) !== 'hard')
 }

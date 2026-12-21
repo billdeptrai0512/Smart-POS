@@ -8,6 +8,7 @@ import { useConfirm } from '../../contexts/ConfirmContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMonetizationEnabled } from '../../hooks/useEntitlement'
 import { computeAccessGate } from '../../utils/subscriptionStatus'
+import { mergeableBranches } from '../../utils/branchReport'
 import AnchoredPanel from '../common/AnchoredPanel'
 import type { Address } from '../../types/domain'
 
@@ -32,8 +33,11 @@ export default function AddressSwitcher() {
     const [params, setParams] = useSearchParams()
     // Giữ các query khác (ngày đang xem) khi bật/tắt gộp.
     const setGop = (ids: string[] | null) => setParams(p => { if (ids) p.set('gop', ids.join(',')); else p.delete('gop'); return p }, { replace: true })
-    const gop = params.get('gop')?.split(',').filter(Boolean) ?? []
+    // Chi nhánh hết gói không được gộp (như không mở được báo cáo riêng của nó).
+    const mergeIds = new Set(mergeableBranches(addresses, subscriptionRowsMap, monetization || flagLoading).map(a => a.id))
+    // Gộp chỉ có nghĩa ở /report (các trang khác luôn theo 1 địa chỉ, dù ?gop còn trên URL).
     const canMerge = pathname.startsWith('/report') && !isStaff && addresses.length > 1
+    const gop = canMerge ? params.get('gop')?.split(',').filter(id => mergeIds.has(id)) ?? [] : [] // id lạ / hết gói không tính, khớp trang Báo cáo
     const [multi, setMulti] = useState<string[] | null>(null)
 
     // Cùng thứ tự với /addresses: doanh thu hôm nay giảm dần.
@@ -41,8 +45,8 @@ export default function AddressSwitcher() {
     const shown = q.trim() ? sorted.filter(a => fold(a.name).includes(fold(q.trim()))) : sorted
 
     async function pick(addr: Address) {
-        if (multi) { setMulti(m => m!.includes(addr.id) ? m!.filter(x => x !== addr.id) : [...m!, addr.id]); return }
-        if (gop.length) setGop(null) // chọn 1 địa chỉ = thoát báo cáo gộp
+        if (multi) { if (!mergeIds.has(addr.id)) return; setMulti(m => m!.includes(addr.id) ? m!.filter(x => x !== addr.id) : [...m!, addr.id]); return }
+        if (params.has('gop')) setGop(null) // chọn 1 địa chỉ = thoát báo cáo gộp
         if (addr.id === selectedAddress?.id) { setOpen(false); return }
         if (cart.length > 0 && !(await confirm({ title: `Đổi sang ${addr.name}?`, detail: 'Đơn đang chọn dở sẽ bị xoá.', confirmLabel: 'Đổi địa chỉ', danger: true }))) return
         setOpen(false)
@@ -85,21 +89,30 @@ export default function AddressSwitcher() {
                                 <Layers size={19} />
                             </button>
                         )}
-                        <button type="button" aria-label="Về trang địa chỉ" onClick={() => { setOpen(false); navigate('/addresses') }} className={`${SHEET_BTN} text-success`}>
-                            <Home size={19} />
-                        </button>
+                        {/* Chế độ chọn nhiều: nút Home nhường chỗ cho Tất cả / Bỏ chọn. */}
+                        {multi ? (
+                            <button type="button" onClick={() => setMulti(multi.length === mergeIds.size ? [] : [...mergeIds])} className="h-10 px-3 shrink-0 rounded-[14px] bg-bg border border-border/60 text-[13px] font-black uppercase text-text-secondary active:bg-border/20">
+                                {multi.length === mergeIds.size ? 'Bỏ chọn' : 'Tất cả'}
+                            </button>
+                        ) : (
+                            <button type="button" aria-label="Về trang địa chỉ" onClick={() => { setOpen(false); navigate('/addresses') }} className={`${SHEET_BTN} text-success`}>
+                                <Home size={19} />
+                            </button>
+                        )}
                     </div>
                     <div className="min-h-0 overflow-y-auto p-3 flex flex-col gap-1.5">
                         {shown.map(a => {
                             const on = multi ? multi.includes(a.id) : a.id === selectedAddress?.id && gop.length < 2
+                            const locked = !!multi && !mergeIds.has(a.id)
                             return (
                                 <button
                                     key={a.id}
                                     type="button"
                                     onClick={() => pick(a)}
-                                    className={`flex items-center gap-2 px-3 py-3 rounded-[14px] border text-left active:scale-[0.99] transition-all ${on ? 'bg-success/10 border-success/40' : 'bg-bg border-border/60'}`}
+                                    className={`flex items-center gap-2 px-3 py-3 rounded-[14px] border text-left active:scale-[0.99] transition-all ${on ? 'bg-success/10 border-success/40' : 'bg-bg border-border/60'} ${locked ? 'opacity-40' : ''}`}
                                 >
                                     <span className="flex-1 min-w-0 truncate text-[14px] font-black uppercase tracking-wide text-text">{a.name}</span>
+                                    {locked && <span className="shrink-0 text-[11px] font-bold text-text-secondary">Hết gói</span>}
                                     {on && <Check size={16} strokeWidth={3} className="shrink-0 text-success" />}
                                 </button>
                             )
@@ -108,9 +121,6 @@ export default function AddressSwitcher() {
                     </div>
                     {multi && (
                         <div className="shrink-0 flex gap-2 p-3 border-t border-border/60">
-                            <button type="button" onClick={() => setMulti(multi.length === addresses.length ? [] : addresses.map(a => a.id))} className="h-10 px-4 rounded-[14px] bg-bg border border-border/60 text-[13px] font-black text-text-secondary active:bg-border/20">
-                                {multi.length === addresses.length ? 'Bỏ chọn' : 'Tất cả'}
-                            </button>
                             <button type="button" disabled={multi.length < 2} onClick={() => { setOpen(false); setGop(multi) }} className="flex-1 h-10 rounded-[14px] bg-primary text-white text-[13px] font-black disabled:opacity-40">
                                 Xem gộp {multi.length} chi nhánh
                             </button>
