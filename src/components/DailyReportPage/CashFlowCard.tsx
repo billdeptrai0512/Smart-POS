@@ -54,6 +54,9 @@ interface Props {
     printInfo?: { addressName?: string | null; dateLabel?: string; revenue?: number; cups?: number; printerIp?: string | null }
     onShareError?: (err: unknown) => void
     onPrintError?: (err: unknown) => void
+    /** Báo cáo gộp: cấu hình/nhóm nguyên liệu đã gộp của mọi chi nhánh (mặc định: của địa chỉ đang chọn). */
+    ingredientConfigs?: ReturnType<typeof useProducts>['ingredientConfigs']
+    ingredientGroups?: ReturnType<typeof useProducts>['ingredientGroups']
 }
 
 // Phase 1 payment: cờ trên payment ưu tiên cờ hoá đơn gốc; chỉ 'in_shift' rõ ràng
@@ -95,6 +98,7 @@ export default function CashFlowCard({
     printInfo,
     onPrintError,
     onShareError,
+    ingredientConfigs: configsProp, ingredientGroups: groupsProp,
 }: Props) {
     const [printPreview, setPrintPreview] = useState(false)
     const [sharePreview, setSharePreview] = useState(false)
@@ -102,7 +106,9 @@ export default function CashFlowCard({
     // Guide: còn ô Thực thu cần nhập → cuộn Thực thu vào giữa; bước cuối (nhập kho xong) → cuộn tới đầu Thực chi.
     // Chỉ chạy khi đích đổi (tiền mặt → chuyển khoản vẫn là 'cash' nên không cuộn lại); trễ chút cho trang dựng xong.
     // Nhóm nguyên liệu — để chia các dòng trong mục Tồn kho bên dưới. Mặc định collapse từng nhóm.
-    const { ingredientConfigs, ingredientGroups } = useProducts()
+    const ctx = useProducts()
+    const ingredientConfigs = configsProp ?? ctx.ingredientConfigs
+    const ingredientGroups = groupsProp !== undefined ? groupsProp : ctx.ingredientGroups
     const [expandedCats, setExpandedCats] = useState<Record<string, boolean>>({})
     const toggleCat = (key: string) => setExpandedCats(prev => ({ ...prev, [key]: !prev[key] }))
     // When editing, totals/Thực nhận track the typed values so the user sees the impact

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { Check, ChevronDown, Home, Search } from 'lucide-react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Check, ChevronDown, Home, Layers, Search } from 'lucide-react'
 import { useAddress } from '../../contexts/AddressContext'
 import { useAddressStats } from '../../contexts/AddressStatsContext'
 import { useCart } from '../../contexts/CartContext'
 import { useConfirm } from '../../contexts/ConfirmContext'
+import { useAuth } from '../../contexts/AuthContext'
 import { useMonetizationEnabled } from '../../hooks/useEntitlement'
 import { computeAccessGate } from '../../utils/subscriptionStatus'
 import AnchoredPanel from '../common/AnchoredPanel'
@@ -26,12 +27,22 @@ export default function AddressSwitcher() {
     const { pathname } = useLocation()
     const [open, setOpen] = useState(false)
     const [q, setQ] = useState('')
+    // Báo cáo gộp: chỉ ở /report, quản lý có ≥2 địa chỉ. ?gop=id,id trên URL; multi = đang tick chọn trong bảng.
+    const { isStaff } = useAuth()
+    const [params, setParams] = useSearchParams()
+    // Giữ các query khác (ngày đang xem) khi bật/tắt gộp.
+    const setGop = (ids: string[] | null) => setParams(p => { if (ids) p.set('gop', ids.join(',')); else p.delete('gop'); return p }, { replace: true })
+    const gop = params.get('gop')?.split(',').filter(Boolean) ?? []
+    const canMerge = pathname.startsWith('/report') && !isStaff && addresses.length > 1
+    const [multi, setMulti] = useState<string[] | null>(null)
 
     // Cùng thứ tự với /addresses: doanh thu hôm nay giảm dần.
     const sorted = useMemo(() => [...addresses].sort((a, b) => (revenueMap[b.id] || 0) - (revenueMap[a.id] || 0)), [addresses, revenueMap])
     const shown = q.trim() ? sorted.filter(a => fold(a.name).includes(fold(q.trim()))) : sorted
 
     async function pick(addr: Address) {
+        if (multi) { setMulti(m => m!.includes(addr.id) ? m!.filter(x => x !== addr.id) : [...m!, addr.id]); return }
+        if (gop.length) setGop(null) // chọn 1 địa chỉ = thoát báo cáo gộp
         if (addr.id === selectedAddress?.id) { setOpen(false); return }
         if (cart.length > 0 && !(await confirm({ title: `Đổi sang ${addr.name}?`, detail: 'Đơn đang chọn dở sẽ bị xoá.', confirmLabel: 'Đổi địa chỉ', danger: true }))) return
         setOpen(false)
@@ -50,10 +61,10 @@ export default function AddressSwitcher() {
             <button
                 type="button"
                 data-address-switcher
-                onClick={addresses.length > 1 ? () => { setQ(''); setOpen(true) } : () => navigate('/addresses')}
+                onClick={addresses.length > 1 ? () => { setQ(''); setMulti(gop.length > 1 ? gop : null); setOpen(true) } : () => navigate('/addresses')}
                 className="min-w-0 flex-1 h-10 px-3 flex items-center gap-2 rounded-[14px] bg-bg border border-border/60 active:bg-border/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
-                <span className="flex-1 min-w-0 truncate text-left text-[13px] font-black uppercase tracking-wide text-success">{selectedAddress?.name}</span>
+                <span className="flex-1 min-w-0 truncate text-left text-[13px] font-black uppercase tracking-wide text-success">{gop.length > 1 ? `Gộp ${gop.length} chi nhánh` : selectedAddress?.name}</span>
                 <ChevronDown size={14} strokeWidth={3} className="shrink-0 text-text-secondary" />
             </button>
             {open && (
@@ -69,24 +80,42 @@ export default function AddressSwitcher() {
                                 className="flex-1 min-w-0 bg-transparent text-[14px] font-bold text-text placeholder:text-text-dim focus:outline-none"
                             />
                         </label>
+                        {canMerge && (
+                            <button type="button" aria-label="Gộp nhiều chi nhánh" onClick={() => setMulti(m => m ? null : [])} className={`${SHEET_BTN} ${multi ? 'text-primary border-primary/60' : 'text-text-secondary'}`}>
+                                <Layers size={19} />
+                            </button>
+                        )}
                         <button type="button" aria-label="Về trang địa chỉ" onClick={() => { setOpen(false); navigate('/addresses') }} className={`${SHEET_BTN} text-success`}>
                             <Home size={19} />
                         </button>
                     </div>
                     <div className="min-h-0 overflow-y-auto p-3 flex flex-col gap-1.5">
-                        {shown.map(a => (
-                            <button
-                                key={a.id}
-                                type="button"
-                                onClick={() => pick(a)}
-                                className={`flex items-center gap-2 px-3 py-3 rounded-[14px] border text-left active:scale-[0.99] transition-all ${a.id === selectedAddress?.id ? 'bg-success/10 border-success/40' : 'bg-bg border-border/60'}`}
-                            >
-                                <span className="flex-1 min-w-0 truncate text-[14px] font-black uppercase tracking-wide text-text">{a.name}</span>
-                                {a.id === selectedAddress?.id && <Check size={16} strokeWidth={3} className="shrink-0 text-success" />}
-                            </button>
-                        ))}
+                        {shown.map(a => {
+                            const on = multi ? multi.includes(a.id) : a.id === selectedAddress?.id && gop.length < 2
+                            return (
+                                <button
+                                    key={a.id}
+                                    type="button"
+                                    onClick={() => pick(a)}
+                                    className={`flex items-center gap-2 px-3 py-3 rounded-[14px] border text-left active:scale-[0.99] transition-all ${on ? 'bg-success/10 border-success/40' : 'bg-bg border-border/60'}`}
+                                >
+                                    <span className="flex-1 min-w-0 truncate text-[14px] font-black uppercase tracking-wide text-text">{a.name}</span>
+                                    {on && <Check size={16} strokeWidth={3} className="shrink-0 text-success" />}
+                                </button>
+                            )
+                        })}
                         {shown.length === 0 && <span className="py-6 text-center text-[13px] font-bold text-text-secondary">Không có địa chỉ nào khớp</span>}
                     </div>
+                    {multi && (
+                        <div className="shrink-0 flex gap-2 p-3 border-t border-border/60">
+                            <button type="button" onClick={() => setMulti(multi.length === addresses.length ? [] : addresses.map(a => a.id))} className="h-10 px-4 rounded-[14px] bg-bg border border-border/60 text-[13px] font-black text-text-secondary active:bg-border/20">
+                                {multi.length === addresses.length ? 'Bỏ chọn' : 'Tất cả'}
+                            </button>
+                            <button type="button" disabled={multi.length < 2} onClick={() => { setOpen(false); setGop(multi) }} className="flex-1 h-10 rounded-[14px] bg-primary text-white text-[13px] font-black disabled:opacity-40">
+                                Xem gộp {multi.length} chi nhánh
+                            </button>
+                        </div>
+                    )}
                 </AnchoredPanel>
             )}
         </>

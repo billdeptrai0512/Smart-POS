@@ -1,30 +1,30 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useHistory } from '../contexts/HistoryContext'
 import { useProducts } from '../contexts/ProductContext'
-import { useLocation, Navigate } from 'react-router-dom'
+import { useLocation, useSearchParams, Navigate } from 'react-router-dom'
 import { formatVNDInput, parseVNDInput } from '../utils'
-import { aggregateOrderStats, buildExtraMaps, splitExpenses } from '../utils/reportStats'
+import { computeReport } from '../utils/branchReport'
 import { getPendingOrders } from '../hooks/useOfflineSync'
 import { fetchDailyReportContext, fetchIngredientStocks, invalidateDailyContext, fetchRestockEntry, insertShiftClosing, updateShiftClosing } from '../services/orderService'
 import { buildCashPayload } from '../services/reportService'
 import { useIngredientCatalog } from '../hooks/useIngredientCatalog'
 import { useDailyReportData } from '../hooks/useDailyReportData'
-import { calculateEstimatedConsumption, splitCogsByCategory, calculateLossValue, buildRecipeIngredientSet, isLiveOrder, openingSeed, pack2Of, orderItemsOf, sumLiveRevenue } from '../utils/inventory'
+import { openingSeed, pack2Of, sumLiveRevenue } from '../utils/inventory'
 import { estimateOpening, recipesBelongTo } from '../services/counterEstimate'
 import { useCounterCalc } from '../hooks/useCounterCalc'
 import { calcRangeWithLabel } from '../utils/rangeCalc'
 import { restockInitialFrom } from '../utils/restockInitial'
 import { saveRestockEdit } from '../services/restockService'
 import { useCashClosedToday } from '../hooks/useCashClosedToday'
-import { ingredientLabel, getIngredientUnit } from '../utils/ingredients'
+import { getIngredientUnit } from '../utils/ingredients'
 import { dateStringVN, isSameDayVN } from '../utils/dateVN'
-import { overlayProduction } from '../utils/production'
 import { useDateScope } from '../hooks/useDateScope'
 import { useTabRoute } from '../hooks/useTabRoute'
 import HistoryHeader from '../components/HistoryPage/HistoryHeader'
 import CashFlowCard from '../components/DailyReportPage/CashFlowCard'
 import ExpenseEditorModal from '../components/DailyReportPage/ExpenseEditorModal'
 import FinanceCards from '../components/DailyReportPage/FinanceCards'
+import MultiBranchReport from '../components/DailyReportPage/MultiBranchReport'
 import { fetchExpenseCategories } from '../services/expenseService'
 import { SegmentedTabs, VIEW_PROFIT, VIEW_CASHFLOW } from '../components/DailyReportPage/ReportViewFilter'
 import { useAddress } from '../contexts/AddressContext'
@@ -39,50 +39,6 @@ import RestockModal, { type RestockPayload } from '../components/IngredientManag
 import type { ExpenseCategory, Row, UUID } from '../types/domain'
 import { usePageTour, type TourStep } from '../components/common/onboarding/usePageTour'
 import { markSetupStep } from '../utils/setupChecklist'
-
-// Tiền mặt / chuyển khoản dự kiến từ đơn khi chưa có phiếu chốt ca: payment_method khác 'cash' tính là chuyển khoản.
-const splitByMethod = (orders: Row[]) => {
-    let cash = 0, transfer = 0
-    for (const o of orders) {
-        if (o.payment_method === 'cash') cash += o.total || 0
-        else transfer += o.total || 0
-    }
-    return { cash, transfer }
-}
-
-// Thực thu cho cả view ngày lẫn khoảng: ngày nào có phiếu chốt thì lấy số đã nhập, chưa chốt thì rơi về tổng đơn của ngày đó.
-function calculateSyncedCashFlow(isDay: boolean, singleClosing: Row | null | undefined, rangeClosings: Row[] | null | undefined, rangeOrders: Row[], rangeOffline: Row[] = []) {
-    const orders = [...rangeOrders, ...rangeOffline].filter(isLiveOrder)
-    if (isDay) {
-        return singleClosing
-            ? { cash: singleClosing.actual_cash || 0, transfer: singleClosing.actual_transfer || 0 }
-            : splitByMethod(orders)
-    }
-
-    const closingByDay = new Map<string, { cash: number; transfer: number }>()
-    for (const s of rangeClosings || []) {
-        const day = dateStringVN(new Date(s.closed_at || s.created_at))
-        const val = closingByDay.get(day) ?? { cash: 0, transfer: 0 }
-        val.cash += s.actual_cash || 0
-        val.transfer += s.actual_transfer || 0
-        closingByDay.set(day, val)
-    }
-    const ordersByDay = new Map<string, Row[]>()
-    for (const o of orders) {
-        const day = dateStringVN(new Date(o.created_at || o.createdAt))
-        const bucket = ordersByDay.get(day)
-        if (bucket) bucket.push(o)
-        else ordersByDay.set(day, [o])
-    }
-
-    let cash = 0, transfer = 0
-    for (const day of new Set([...closingByDay.keys(), ...ordersByDay.keys()])) {
-        const v = closingByDay.get(day) ?? splitByMethod(ordersByDay.get(day) || [])
-        cash += v.cash
-        transfer += v.transfer
-    }
-    return { cash, transfer }
-}
 
 const REPORT_TABS = [
     { key: VIEW_CASHFLOW, label: 'Dòng tiền' },
@@ -106,6 +62,10 @@ export default function DailyReportPage() {
     const mainRef = useRef<HTMLElement>(null)
     useEffect(() => { mainRef.current?.scrollTo(0, 0) }, [view])
     const { addressId, selectedAddress } = useAddress()
+    // Báo cáo gộp nhiều chi nhánh (?gop=id,id — chọn ở bộ chọn địa chỉ trên thanh điều hướng). Nhân viên không xem.
+    const [searchParams] = useSearchParams()
+    const gopIds = isStaff ? [] : searchParams.get('gop')?.split(',').filter(Boolean) ?? []
+    const merged = gopIds.length > 1
     const initialDate = location.state?.initialDate || null
 
     // Date selection (scope/offset/customRange + every transition handler) lives in
@@ -132,7 +92,7 @@ export default function DailyReportPage() {
     const {
         todayISO,
         isTodayScope,
-        rangeStart, rangeEnd,
+        rangeStart, rangeEnd, prevStart, prevEnd,
         shiftClosing, setShiftClosing,
         yesterdayClosing,
         apiOrders,
@@ -273,78 +233,11 @@ export default function DailyReportPage() {
 
     const isReady = !isLoadingHistory && isAsyncReady
 
-    // O(1) product lookup — rebuilt only when products list changes
-    const productMap = useMemo(() => new Map(products.map(p => [p.id, p])), [products])
-
-    // Extra maps — rebuilt only when productExtras changes
-    const extraMaps = useMemo(() => buildExtraMaps(productExtras), [productExtras])
-
-    // All heavy stats: only reruns when orders/recipes/products change, NOT on UI state changes
-    const { totalRevenue, totalDiscount, totalCOGS, productStats, offlineToday } = useMemo(() => {
-        const pending = isTodayScope ? getPendingOrders() : []
-        const offlineToday = pending.filter(o => isSameDayVN(new Date(o.createdAt), new Date()))
-
-        const agg = aggregateOrderStats({
-            orders: [...displayOrders, ...offlineToday],
-            productMap,
-            extraPriceMap: extraMaps.priceMap,
-            extraNameMap: extraMaps.nameMap,
-            recipes, extraIngredients, ingredientCosts,
-        })
-
-        return { ...agg, offlineToday }
-    }, [displayOrders, productMap, extraMaps, recipes, extraIngredients, ingredientCosts, isTodayScope])
-
-    // aggregateOrderStats ở trên đã đếm qty từng món trên ĐÚNG tập order này — cộng
-    // lại từ productStats thay vì quét orders × items lần thứ hai (2 vòng lặp chuẩn hoá
-    // field khác nhau là chỗ dễ lệch). Món count_as_cup=false không tính là ly.
-    const totalCups = useMemo(
-        () => Object.entries(productStats).reduce(
-            (n, [pid, st]) => productMap.get(pid)?.count_as_cup === false ? n : n + st.qty, 0),
-        [productStats, productMap],
-    )
-
-    const { dailyExpense, refillFreeForm } = useMemo(
-        () => splitExpenses(displayExpenses),
-        [displayExpenses]
-    )
-
-    // Chi phí gắn nhãn nhóm "Ngoài kinh doanh" — KHÔNG vào lợi nhuận (tiền ra ngoài
-    // hoạt động KD). Phải trừ khỏi P&L. Bỏ qua đúng theo luật của buildCategoryBreakdown:
-    // NVL refill (is_refill & !free_form) + adjustment; free-form refill (sau ca) VẪN xét
-    // để khớp 2 nơi nếu phiếu sau ca được gắn nhãn ngoài KD.
-    const nonOperatingExpense = useMemo(() => {
-        const nonOpIds = new Set(
-            (expenseCategories || []).filter(c => c.group_section === 'non_operating').map(c => c.id)
-        )
-        if (nonOpIds.size === 0) return 0
-        let sum = 0
-        for (const e of displayExpenses || []) {
-            if ((e.is_refill && !e.metadata?.free_form) || e.metadata?.adjustment) continue
-            if (e.category_id && nonOpIds.has(e.category_id)) sum += e.amount || 0
-        }
-        return sum
-    }, [displayExpenses, expenseCategories])
-    // Vận hành tổng = trong ca + free-form sau ca (sau ca vẫn là vận hành, không phải NVL).
-    // Thực chi: legacy is_fixed=true rows ĐÃ được splitExpenses cộng vào dailyExpense.
-    // Trừ chi phí ngoài KD khỏi P&L; chi phí tồn kho thì GIỮ (là chi phí thật, ngoài COGS).
-    const operationalExpense = dailyExpense + refillFreeForm - nonOperatingExpense
-
-    // ── COGS category breakdown + hao hụt ────────────────────────────────────
-    // Map ingredient → category (null when migration 20260523 not deployed yet —
-    // splitCogsByCategory treats null as 'main' so the page still renders).
-    const categoryByIngredient = useMemo(() => {
-        const map = new Map<string, string | null>()
-        for (const c of ingredientConfigs || []) map.set(c.ingredient, c.category || null)
-        return map
-    }, [ingredientConfigs])
-
-    const cogsByCategory = useMemo(
-        () => splitCogsByCategory(
-            [...displayOrders, ...offlineToday],
-            recipes, extraIngredients, ingredientCosts, categoryByIngredient
-        ),
-        [displayOrders, offlineToday, recipes, extraIngredients, ingredientCosts, categoryByIngredient]
+    const offlineToday = useMemo(
+        () => isTodayScope ? getPendingOrders().filter(o => isSameDayVN(new Date(o.createdAt), new Date())) : [],
+        // displayOrders: đơn offline vừa đồng bộ xong thì rời hàng đợi — đọc lại cùng nhịp với đơn online.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [isTodayScope, displayOrders],
     )
 
     // Đầu kỳ ước tính (hôm nay) — CÙNG số với thẻ Kiểm kê (useWarehouseStockSync) để "Hao hụt / hủy" ở đây khớp với
@@ -363,69 +256,23 @@ export default function DailyReportPage() {
         return () => { cancelled = true }
     }, [isDayScope, isTodayScope, isAsyncReady, addressId, counterCalc, recipesReady])
 
-    const lossInfo = useMemo(() => {
-        // Daily scope: today's single closing + yesterday as the opening source.
-        // Range scope: all closings in the period + prev-period closings.
-        // (isDayScope = scope === 'day', khai báo ở trên cùng file — dùng chung với inventorySeed.)
-        // Hôm nay: chỉ dùng shiftClosing khi closed_at ĐÚNG là hôm nay — qua nửa đêm server
-        // có thể còn trả phiếu hôm qua (ranh giới TZ/RPC); không chặn thì "Hao hụt / hủy" giữ
-        // số cũ của hôm qua. Ngày quá khứ (offset<0): dùng phiếu đã fetch của ngày đó.
-        const usableClosing = !isDayScope ? null
-            : (shiftClosing && (!isTodayScope || isTodaysClosing)) ? shiftClosing : null
-        const closings = isDayScope
-            ? (usableClosing ? [usableClosing] : [])
-            : (apiShiftClosings || [])
-        if (closings.length === 0) return { lossValue: 0, nonRecipeUsageLines: [], lossByIngredient: [] }
-
-        // Bucket orders by VN date string so calculateLossValue can look up
-        // per-day consumption (same dayStr key the RangeLossCard uses).
-        const itemsByDay: Record<string, ReturnType<typeof orderItemsOf>> = {}
-        const sourceOrders: Row[] = isDayScope ? [...displayOrders, ...offlineToday] : (apiOrders || [])
-        for (const o of sourceOrders) {
-            if (!isLiveOrder(o)) continue
-            const dayStr = dateStringVN(new Date(o.created_at || o.createdAt))
-            ;(itemsByDay[dayStr] ||= []).push(...orderItemsOf(o))
-        }
-        let dailyConsumption: Record<string, ReturnType<typeof calculateEstimatedConsumption>> = {}
-        for (const [dayStr, items] of Object.entries(itemsByDay)) {
-            dailyConsumption[dayStr] = calculateEstimatedConsumption(items, recipes, extraIngredients)
-        }
-        dailyConsumption = overlayProduction(dailyConsumption, productionRows, true) // mẻ sản xuất: nguyên liệu gốc dùng thật, không phải hao hụt
-
-        const prevClosings = isDayScope
-            ? (yesterdayClosing ? [yesterdayClosing] : [])
-            : (prevShiftClosings || [])
-        // Làm tròn về VND nguyên (hao hụt = qty lẻ × giá vốn nên hay ra .5) → row + tổng
-        // giá vốn + lợi nhuận đều dùng số nguyên nhất quán, không còn hiển thị "...,5đ".
-        const { loss, consumption, lossByIngredient } = calculateLossValue({
-            shiftClosings: closings,
-            prevShiftClosings: prevClosings,
+    // Mọi con số của báo cáo (doanh thu, giá vốn, hao hụt, lợi nhuận, thực thu) — cùng hàm với báo cáo gộp nhiều chi nhánh.
+    // Hôm nay: chỉ dùng shiftClosing khi closed_at ĐÚNG là hôm nay (qua nửa đêm server có thể còn trả phiếu hôm qua).
+    const report = useMemo(() => {
+        const usableClosing = isDayScope && shiftClosing && (!isTodayScope || isTodaysClosing) ? shiftClosing : null
+        return computeReport({
+            isDay: isDayScope,
+            orders: [...displayOrders, ...offlineToday],
+            expenses: displayExpenses || [],
+            cashClosing: shiftClosing,
+            closings: isDayScope ? (usableClosing ? [usableClosing] : []) : (apiShiftClosings || []),
+            prevClosings: isDayScope ? (yesterdayClosing ? [yesterdayClosing] : []) : (prevShiftClosings || []),
             openingOverrideMap: isDayScope && isTodayScope && Object.keys(estimatedOpening).length ? openingSeed(yesterdayClosing, estimatedOpening) : null,
-            dailyConsumption,
-            ingredientConfigs,
-            recipeIngredients: buildRecipeIngredientSet(recipes, extraIngredients),
+            products, recipes, extraIngredients, ingredientCosts, productExtras,
+            ingredientConfigs: ingredientConfigs || [], productionRows, expenseCategories,
         })
-        // Bao bì/vật tư không công thức: tiêu hao của chúng tách riêng, ghi đúng tên
-        // (Ống hút, Bịch chữ T...) trong COGS thay vì gộp vào "Hao hụt / hủy".
-        const nonRecipeUsageLines = Object.entries(consumption)
-            .map(([ingredient, value]) => ({ ingredient, label: ingredientLabel(ingredient), value: Math.round(value) }))
-            .filter(l => l.value > 0)
-            .sort((a, b) => b.value - a.value)
-        return { lossValue: Math.round(loss), nonRecipeUsageLines, lossByIngredient }
-    }, [isDayScope, isTodayScope, isTodaysClosing, shiftClosing, yesterdayClosing, apiShiftClosings, prevShiftClosings, apiOrders, displayOrders, offlineToday, recipes, extraIngredients, ingredientConfigs, estimatedOpening, productionRows])
-
-    const { lossValue, nonRecipeUsageLines, lossByIngredient } = lossInfo
-    const nonRecipeUsageTotal = nonRecipeUsageLines.reduce((s, l) => s + l.value, 0)
-
-    // P&L = Revenue - COGS - Hao hụt - Tiêu hao bao bì không-công-thức - chi phí thực chi.
-    // NVL refill không trừ ở đây (đã nằm trong COGS/tiêu hao qua kiểm kê).
-    const netProfit = totalRevenue - totalCOGS - lossValue - nonRecipeUsageTotal - operationalExpense
-
-    // calculateSyncedCashFlow returns { cash, transfer } — alias on destructure to keep
-    // the rest of the page calling them actualCash/actualTransfer.
-    const { cash: actualCash, transfer: actualTransfer } = useMemo(() => {
-        return calculateSyncedCashFlow(scope === 'day', shiftClosing, apiShiftClosings, displayOrders, offlineToday)
-    }, [scope, shiftClosing, apiShiftClosings, displayOrders, offlineToday])
+    }, [isDayScope, isTodayScope, isTodaysClosing, shiftClosing, yesterdayClosing, apiShiftClosings, prevShiftClosings, displayOrders, offlineToday, displayExpenses, estimatedOpening, products, recipes, extraIngredients, ingredientCosts, productExtras, ingredientConfigs, productionRows, expenseCategories])
+    const { totalRevenue, totalDiscount, totalCOGS, totalCups, dailyExpense, refillFreeForm, cogsByCategory, lossValue, lossByIngredient, nonRecipeUsageLines, netProfit, actualCash, actualTransfer } = report
 
     // Chốt ca đầy đủ = cash + counted → ghi cờ "Sau ca" cho HistoryPage (xem useShiftFinalized). Tab
     // Kiểm kê ở /inventory cũng chạy hook này: đếm xong trước/sau thực thu đều ghi đúng lúc.
@@ -549,7 +396,7 @@ export default function DailyReportPage() {
     // Chỉ ở Dòng tiền — tab Lợi nhuận không có guide. Không sửa được thực thu thì bỏ bước 1.
     const cashView = view === VIEW_CASHFLOW
     // Đợi báo cáo tải xong (isReady) mới hiện — không thì lớp tối bật lên trước khi thẻ Thực thu có số.
-    const tour = usePageTour('report', !isReady ? null : ([
+    const tour = usePageTour('report', !isReady || merged ? null : ([
         cashView && cashEditable && { key: 'cash', text: 'Nhập tiền mặt và chuyển khoản', targets: () => [document.querySelector('[data-panel="Thực thu"]')], inline: true, hint: 'onboarding-hint', hintOn: () => [...document.querySelectorAll('[data-guide="money-input"]')] },
     ] as (TourStep | false)[]).filter((t): t is TourStep => !!t))
 
@@ -607,6 +454,12 @@ export default function DailyReportPage() {
                         </div>
                         <div className="bg-surface-light rounded-[24px] h-52" />
                     </div>
+                ) : merged ? (
+                    <MultiBranchReport
+                        ids={gopIds} view={view} isDay={isDayScope}
+                        start={rangeStart} end={rangeEnd} prevStart={prevStart} prevEnd={prevEnd}
+                        rangeLabel={rangeLabel} onError={showError}
+                    />
                 ) : (
                     <div className="flex flex-col gap-4 animate-fade-in">
                         {/* Laptop+: Dòng tiền tự chia 2 cột (CashFlowCard); Lợi nhuận là bảng đọc dọc nên giữ 1 cột giữa. */}
