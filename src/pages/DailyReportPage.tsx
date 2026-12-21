@@ -26,7 +26,7 @@ import CashFlowCard from '../components/DailyReportPage/CashFlowCard'
 import ExpenseEditorModal from '../components/DailyReportPage/ExpenseEditorModal'
 import FinanceCards from '../components/DailyReportPage/FinanceCards'
 import { fetchExpenseCategories } from '../services/expenseService'
-import ReportViewFilter, { VIEW_PROFIT, VIEW_CASHFLOW } from '../components/DailyReportPage/ReportViewFilter'
+import { SegmentedTabs, VIEW_PROFIT, VIEW_CASHFLOW } from '../components/DailyReportPage/ReportViewFilter'
 import { useAddress } from '../contexts/AddressContext'
 import { useAuth } from '../contexts/AuthContext'
 import { useEntitlement } from '../hooks/useEntitlement'
@@ -83,6 +83,11 @@ function calculateSyncedCashFlow(isDay: boolean, singleClosing: Row | null | und
     }
     return { cash, transfer }
 }
+
+const REPORT_TABS = [
+    { key: VIEW_CASHFLOW, label: 'Dòng tiền' },
+    { key: VIEW_PROFIT, label: 'Lợi nhuận' }, // staff không xem được
+]
 
 export default function DailyReportPage() {
     const location = useLocation()
@@ -586,7 +591,7 @@ export default function DailyReportPage() {
                 onShiftRange={(d) => guardLeave(() => shiftRange(d))}
                 canShiftRangeForward={canShiftRangeForward}
                 onPresetSelect={(p) => guardLeave(() => applyPreset(p))}
-                belowTabs={<ReportViewFilter value={view} onChange={setView} isStaff={isStaff} />}
+                belowTabs={<SegmentedTabs items={isStaff ? REPORT_TABS.slice(0, 1) : REPORT_TABS} value={view} onChange={setView} />}
             />
 
             <main ref={mainRef} className="flex-1 overflow-y-auto px-4 py-6 pb-6 bg-bg lg:px-8"><div className="space-y-4 lg:max-w-[1280px] lg:mx-auto">

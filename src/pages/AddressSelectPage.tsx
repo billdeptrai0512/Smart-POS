@@ -96,7 +96,7 @@ export default function AddressSelectPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [rangeKey])
 
-    const teamCount = useMemo(() => staffList.filter(u => u.role === 'staff' || u.role === 'manager').length, [staffList])
+    const teamCount = staffList.filter(u => u.role === 'staff' || u.role === 'manager').length
 
     // Background prefetch ProductContext data into cache — CHỈ cho chi nhánh dùng gần
     // nhất, tức cái gần như chắc chắn user mở tiếp. Trước đây prefetch mọi địa chỉ:

@@ -3,11 +3,6 @@ import type { ReactNode } from 'react'
 export const VIEW_PROFIT = 'revenue' // = đoạn URL /report/revenue (tab Lợi nhuận)
 export const VIEW_CASHFLOW = 'cashflow'
 
-const MENU = [
-    { key: VIEW_CASHFLOW, label: 'Dòng tiền' },
-    { key: VIEW_PROFIT, label: 'Lợi nhuận' },
-]
-
 // Card-style segmented control — visually part of the main panel family (dùng chung với tab Địa chỉ/Nhân sự).
 export function SegmentedTabs({ items, value, onChange }: { items: { key: string; label: ReactNode }[]; value: string; onChange: (key: string) => void }) {
     return (
@@ -31,8 +26,4 @@ export function SegmentedTabs({ items, value, onChange }: { items: { key: string
             })}
         </div>
     )
-}
-
-export default function ReportViewFilter({ value, onChange, isStaff }: { value: string; onChange: (view: string) => void; isStaff?: boolean }) {
-    return <SegmentedTabs items={MENU.filter(item => !(isStaff && item.key === VIEW_PROFIT))} value={value} onChange={onChange} />
 }

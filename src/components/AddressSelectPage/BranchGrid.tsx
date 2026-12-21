@@ -56,9 +56,8 @@ interface Props {
 
 export default function BranchGrid({ addresses, error, setError, onSelect, onDefaultTemplate, onCreate }: Props) {
     const {
-        fetchError, renameAddress: onRename, removeAddress: onRemove, setPrinters: onSetPrinters,
-        warehouseGroups, createWarehouseGroup: onCreateWarehouseGroup, renameWarehouseGroup: onRenameWarehouseGroup,
-        removeWarehouseGroup: onRemoveWarehouseGroup, setAddressGroup: onSetAddressGroup, setGroupHub: onSetGroupHub,
+        fetchError, renameAddress, removeAddress, setPrinters,
+        warehouseGroups, createWarehouseGroup, renameWarehouseGroup, removeWarehouseGroup, setAddressGroup, setGroupHub,
     } = useAddress()
     const { cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, sessionsMap, subscriptionRowsMap, subscriptionLoading, statsLoading } = useAddressStats()
     const { isStaff, isAdmin } = useAuth()
@@ -229,7 +228,7 @@ export default function BranchGrid({ addresses, error, setError, onSelect, onDef
                             {is('rename') && (
                                 <RenameAddressModal
                                     addr={addr}
-                                    onRename={onRename}
+                                    onRename={renameAddress}
                                     onCancel={cancelSubModal}
                                     onClose={closeAllWithError}
                                     onSuccess={closeAll}
@@ -240,7 +239,7 @@ export default function BranchGrid({ addresses, error, setError, onSelect, onDef
                             {is('printers') && (
                                 <PrinterIpModal
                                     addr={addr}
-                                    onSetPrinters={onSetPrinters}
+                                    onSetPrinters={setPrinters}
                                     onCancel={cancelSubModal}
                                     onClose={closeAllWithError}
                                     onSuccess={closeAll}
@@ -253,11 +252,11 @@ export default function BranchGrid({ addresses, error, setError, onSelect, onDef
                                     addr={addr}
                                     addresses={addresses}
                                     warehouseGroups={warehouseGroups}
-                                    onCreateWarehouseGroup={onCreateWarehouseGroup}
-                                    onRenameWarehouseGroup={onRenameWarehouseGroup}
-                                    onRemoveWarehouseGroup={onRemoveWarehouseGroup}
-                                    onSetAddressGroup={onSetAddressGroup}
-                                    onSetGroupHub={onSetGroupHub}
+                                    onCreateWarehouseGroup={createWarehouseGroup}
+                                    onRenameWarehouseGroup={renameWarehouseGroup}
+                                    onRemoveWarehouseGroup={removeWarehouseGroup}
+                                    onSetAddressGroup={setAddressGroup}
+                                    onSetGroupHub={setGroupHub}
                                     onClose={closeAll}
                                     onBack={cancelSubModal}
                                 />
@@ -310,7 +309,7 @@ export default function BranchGrid({ addresses, error, setError, onSelect, onDef
                                             {addr.name} đang dùng chung kho tổng với địa chỉ khác — xoá sẽ làm mất phần đóng góp của {addr.name} trong số tồn kho tổng của các địa chỉ đó.
                                         </p>
                                     )}
-                                    onConfirm={() => onRemove(addr.id)}
+                                    onConfirm={() => removeAddress(addr.id)}
                                     onCancel={cancelSubModal}
                                     onClose={closeAllWithError}
                                     onSuccess={closeAll}
