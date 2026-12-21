@@ -28,7 +28,7 @@ function renderRow(r: BreakdownRow) {
 // category. No more template × days projection — what you spent is what you see.
 //
 // Inputs:
-//   - totalRevenue / totalCOGS: kept as scalar props since the parent
+//   - totalRevenue / totalCOGS / netProfit: kept as scalar props since the parent
 //     has the full picture (range scaling).
 //   - expenses: raw rows for the period. We filter inside (skip NVL refills).
 //   - expenseCategories: address's tag list. Categories missing from this list
@@ -37,6 +37,7 @@ interface Props {
     totalRevenue: number
     totalDiscount?: number
     totalCOGS: number
+    netProfit: number
     expenses?: Row[]
     expenseCategories?: Parameters<typeof buildCategoryBreakdown>[0]['expenseCategories']
     cogsByCategory?: { main?: number; packaging?: number; tools?: number } | null
@@ -49,6 +50,7 @@ export default function FinanceCards({
     totalRevenue,
     totalDiscount = 0,
     totalCOGS,
+    netProfit,
     expenses = [],
     expenseCategories = [],
     // Category split of totalCOGS — caller passes raw bucket; we normalize so lines sum to totalCOGS.
@@ -84,7 +86,6 @@ export default function FinanceCards({
     // Chi phí tồn kho (vật tư không kiểm kê) trừ sau Lợi nhuận gộp — KHÔNG lẫn COGS
     // (COGS tính từ tiêu hao công thức của hàng có kiểm kê), rồi mới tới vận hành.
     const operatingProfit = grossProfit - inventoryTotal - operatingTotal
-    const netProfit = operatingProfit - overheadTotal
     // Biên lợi nhuận — 3 banner cùng công thức, doanh thu 0 thì hiện 0.00 thay vì NaN.
     const margin = (amount: number) => (totalRevenue > 0 ? (amount / totalRevenue * 100).toFixed(2) : '0.00')
 
