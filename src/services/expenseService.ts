@@ -107,6 +107,21 @@ export async function fetchExpensesByRange(addressId: UUID | null, start: Date, 
     })
 }
 
+// Nested select kéo luôn payments để FE tính owing & hiển thị badge mà không cần round-trip phụ.
+const RESTOCK_SELECT = 'id, address_id, name, amount, staff_name, metadata, created_at, discount_amount, extra_cost, payment_method, expense_payments(id, amount, payment_method, staff_name, paid_at)'
+
+// 1 phiếu nhập kho theo id (mở sửa từ báo cáo) — không quét cả lịch sử nguyên liệu.
+export async function fetchRestockEntry(expenseId: UUID) {
+    const { data, error } = await supabase
+        .from('expenses')
+        .select<string, Row>(RESTOCK_SELECT)
+        .eq('id', expenseId)
+        .eq('is_refill', true)
+        .maybeSingle()
+    if (error) throw error
+    return data && { ...data, payments: data.expense_payments || [] }
+}
+
 // Fetch restock history for a specific ingredient within a date range.
 // addressIds: mảng — 1 phần tử cho địa chỉ độc lập, nhiều phần tử khi địa chỉ thuộc 1 warehouse
 // group (kho tổng dùng chung — Nhật ký phải thấy phiếu nhập ở BẤT KỲ địa chỉ nào trong nhóm,
@@ -117,10 +132,9 @@ export async function fetchIngredientRestockHistory(addressIds: (UUID | null)[] 
     // và Postgres trả 22P02. Cùng cách xử lý với fetchIngredientWithdrawals.
     const ids = (Array.isArray(addressIds) ? addressIds : [addressIds]).filter(Boolean)
     if (!ids.length) return []
-    // Nested select kéo luôn payments để FE tính owing & hiển thị badge mà không cần round-trip phụ.
     const { data, error } = await supabase
         .from('expenses')
-        .select<string, Row>('id, address_id, name, amount, staff_name, metadata, created_at, discount_amount, extra_cost, payment_method, expense_payments(id, amount, payment_method, staff_name, paid_at)')
+        .select<string, Row>(RESTOCK_SELECT)
         .in('address_id', ids)
         .eq('is_refill', true)
         .eq('metadata->>ingredient', ingredient)

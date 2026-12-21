@@ -5,7 +5,7 @@ import { useLocation, Navigate } from 'react-router-dom'
 import { formatVNDInput, parseVNDInput } from '../utils'
 import { aggregateOrderStats, buildExtraMaps, splitExpenses } from '../utils/reportStats'
 import { getPendingOrders } from '../hooks/useOfflineSync'
-import { fetchDailyReportContext, fetchIngredientStocks, invalidateDailyContext, fetchIngredientRestockHistory, insertShiftClosing, updateShiftClosing } from '../services/orderService'
+import { fetchDailyReportContext, fetchIngredientStocks, invalidateDailyContext, fetchRestockEntry, insertShiftClosing, updateShiftClosing } from '../services/orderService'
 import { buildCashPayload } from '../services/reportService'
 import { useIngredientCatalog } from '../hooks/useIngredientCatalog'
 import { useDailyReportData } from '../hooks/useDailyReportData'
@@ -229,9 +229,8 @@ export default function DailyReportPage() {
         if (!ingredient || !expenseId || !targetId) return
         const token = ++restockFetchTokenRef.current
         try {
-            const history = await fetchIngredientRestockHistory([targetId], ingredient, new Date(0).toISOString(), new Date().toISOString())
+            const entry = await fetchRestockEntry(expenseId)
             if (restockFetchTokenRef.current !== token) return
-            const entry = (history as Row[]).find(h => h.id === expenseId)
             if (entry) setEditingRestock({ entry, addressId: targetId, ingredient })
             else showError(Object.assign(new Error('Không tìm thấy phiếu nhập kho'), { expected: true }), 'Mở phiếu nhập kho')
         } catch (err) { showError(err, 'Tải phiếu nhập kho') }

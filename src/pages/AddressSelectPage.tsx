@@ -85,12 +85,13 @@ export default function AddressSelectPage() {
     // đổi qua lại hiện ngay số đã có trong lúc tải lại ngầm, không nháy "—".
     const { toast, showError } = useToast()
     const [range, setRange] = useState<DateRange | null>(null) // null = hôm nay
+    // Giữ 10 khoảng gần nhất (đổi qua lại hiện ngay số cũ), không phình theo số lần chọn lịch.
     const [rangeCache, setRangeCache] = useState<Record<string, RangeTotals | null>>({})
     const rangeKey = `${addressIdsKey}|${range?.startISO}|${range?.endISO}`
     useEffect(() => {
         if (!range) return
         let stale = false
-        fetchRangeTotals(addresses.map(a => a.id), range.startISO, range.endISO).then(t => { if (!stale) setRangeCache(c => ({ ...c, [rangeKey]: t })) }).catch(e => { if (!stale) showError(e, 'Tải tổng theo khoảng') })
+        fetchRangeTotals(addresses.map(a => a.id), range.startISO, range.endISO).then(t => { if (!stale) setRangeCache(c => Object.fromEntries([...Object.entries(c).filter(([k]) => k !== rangeKey), [rangeKey, t]].slice(-10))) }).catch(e => { if (!stale) showError(e, 'Tải tổng theo khoảng') })
         return () => { stale = true }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [rangeKey])
