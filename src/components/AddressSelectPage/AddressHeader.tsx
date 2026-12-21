@@ -36,7 +36,7 @@ interface Props {
     onSupportClick: () => void
     onSignOut: () => void
     onAdminClick?: () => void // chỉ admin mới truyền
-    today: { cups: number; revenue: number; prevCups: number; prevRevenue: number; actual: number | null; prevActual: number } | null
+    today: { cups: number; revenue: number; prevCups: number; prevRevenue: number; actual: number | null; prevActual: number; cost: number | null; prevCost: number } | null
     range: DateRange | null // null = hôm nay
     onRangeChange: (range: DateRange | null) => void
 }
@@ -56,6 +56,7 @@ export default function AddressHeader({ isStaff, activeTab, setActiveTab, profil
     const pending = setup ? setup.remaining : pendingKho + (isAnonymous ? 1 : 0) // +1: dòng "Lưu tài khoản" đầu sheet (NoticeSheet)
     const email = profile?.email
     const actual = today?.actual ?? null
+    const profit = today && today.cost != null ? today.revenue - today.cost : null // gộp: doanh thu − giá vốn
 
     const tabs = [
         { key: 'branches', label: <><span className="tabular-nums">{addressCount}</span> Địa chỉ</> },
@@ -101,6 +102,7 @@ export default function AddressHeader({ isStaff, activeTab, setActiveTab, profil
                             <Stat label="Bán:" value={today && `${today.cups.toLocaleString('vi-VN')} ly`} pct={today && deltaPct(today.cups, today.prevCups)} />
                             <Stat label="Doanh thu:" value={today && formatVND(today.revenue)} pct={today && deltaPct(today.revenue, today.prevRevenue)} />
                             <Stat label="Tổng thực thu:" value={actual != null ? formatVND(actual) : null} pct={actual != null && today ? deltaPct(actual, today.prevActual) : null} />
+                            <Stat label="Tổng lợi nhuận:" value={profit != null ? formatVND(profit) : null} pct={profit != null && today ? deltaPct(profit, today.prevRevenue - today.prevCost) : null} />
                         </div>
                     </div>
                     {/* Tab — cùng kiểu ReportViewFilter của trang Báo cáo */}

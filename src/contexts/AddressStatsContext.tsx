@@ -5,8 +5,9 @@ import { useAuth } from './AuthContext'
 import { useAddress } from './AddressContext'
 import { useMonetizationEnabled } from '../hooks/useEntitlement'
 import { fetchBranchesTodayStats, fetchStaffByManager, fetchSubscriptionStatuses } from '../services/authService'
-import { fetchBranchesTodayActualTotals, type BranchActualTotals } from '../services/branchCashService'
+import { fetchBranchesTodayActualTotals, fetchCostTotals, type BranchActualTotals } from '../services/branchCashService'
 import { onTabReturn } from '../utils/tabVisibility'
+import { dateStringVN } from '../utils/dateVN'
 
 export interface StaffMember { id: string; name: string; role: string; username: string }
 
@@ -17,6 +18,8 @@ interface AddressStatsContextValue {
     prevRevenueMap: Record<string, number>
     /** addressId → Tổng thực thu hôm nay; chỉ có key khi chi nhánh đã nhập tiền */
     actualTotals: BranchActualTotals
+    /** Giá vốn hôm nay / hôm qua (đến cùng giờ) của mọi địa chỉ cộng lại, cho dòng Tổng lợi nhuận */
+    costTotals: { cost: number; prevCost: number } | null
     sessionsMap: Record<string, { name: string; role: string }[]>
     /** addressId → 'trial' | 'paid' | 'none' */
     subscriptionStatusMap: Record<string, string>
@@ -54,6 +57,7 @@ export function AddressStatsProvider() {
     const [prevCupsMap, setPrevCupsMap] = useState<AddressStatsContextValue['prevCupsMap']>({})
     const [prevRevenueMap, setPrevRevenueMap] = useState<AddressStatsContextValue['prevRevenueMap']>({})
     const [actualTotals, setActualTotals] = useState<BranchActualTotals>({ today: {}, prev: {} })
+    const [costTotals, setCostTotals] = useState<AddressStatsContextValue['costTotals']>(null)
     const [sessionsMap, setSessionsMap] = useState<AddressStatsContextValue['sessionsMap']>({})
     const [subscriptionStatusMap, setSubscriptionStatusMap] = useState<AddressStatsContextValue['subscriptionStatusMap']>({})
     const [subscriptionRowsMap, setSubscriptionRowsMap] = useState<AddressStatsContextValue['subscriptionRowsMap']>({})
@@ -98,6 +102,8 @@ export function AddressStatsProvider() {
             setSessionsMap(sessions)
             // Không chặn card: số thực thu đến sau, lỗi thì giữ số cũ.
             fetchBranchesTodayActualTotals(addrIds).then(m => { if (!cancelRef.current) setActualTotals(m) }).catch(e => console.error('actualTotals:', e))
+            const d = dateStringVN()
+            fetchCostTotals(addrIds, d, d).then(c => { if (!cancelRef.current) setCostTotals(c) }).catch(e => console.error('costTotals:', e))
         } catch (err) {
             // Giữ nguyên số đang hiện thay vì đổ 0 lên mọi card: rớt mạng một nhịp không
             // có nghĩa là quán không bán được ly nào. BranchGrid vốn đã stale-while-revalidate.
@@ -207,6 +213,7 @@ export function AddressStatsProvider() {
         prevCupsMap,
         prevRevenueMap,
         actualTotals,
+        costTotals,
         sessionsMap,
         subscriptionStatusMap,
         subscriptionRowsMap,
@@ -217,7 +224,7 @@ export function AddressStatsProvider() {
         refreshStats: loadStats,
         refreshStaff: loadStaff,
         refreshSubscriptionStatuses: loadSubscriptionStatuses,
-    }), [cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, sessionsMap, subscriptionStatusMap, subscriptionRowsMap, subscriptionLoading, staffList, statsLoading, staffLoading, loadStats, loadStaff, loadSubscriptionStatuses])
+    }), [cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, costTotals, sessionsMap, subscriptionStatusMap, subscriptionRowsMap, subscriptionLoading, staffList, statsLoading, staffLoading, loadStats, loadStaff, loadSubscriptionStatuses])
 
     return (
         <AddressStatsContext.Provider value={value}>

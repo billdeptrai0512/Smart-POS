@@ -33,7 +33,7 @@ export function ReportPanel({ title, subtitle, total, className = '', panelRef, 
     )
 }
 
-export function PanelRow({ label, value, valueClassName = 'text-text' }: { label: string; value: ReactNode; valueClassName?: string }) {
+export function PanelRow({ label, value, valueClassName = 'text-text' }: { label: ReactNode; value: ReactNode; valueClassName?: string }) {
     return (
         <div className="flex justify-between items-center">
             <span className="text-[12px] font-bold text-text-secondary">{label}</span>

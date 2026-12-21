@@ -1,9 +1,10 @@
 import { useMemo, useState, useRef, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, Clock } from 'lucide-react'
+import { ExternalLink, ChevronDown, ChevronRight, Clock } from 'lucide-react'
 import { formatVND, parseVNDInput, capFirst } from '../../utils'
 import { dateStringVN, dayMonthVN, timeStringVN } from '../../utils/dateVN'
 import PrintPreview, { PrintRow, PrintRule } from '../common/PrintPreview'
 import ShareReportModal from './ShareReportModal'
+import CashCountModal from './CashCountModal'
 import { ReportPanel, PanelRow } from './ReportPanel'
 import { ingredientLabel, INGREDIENT_CATEGORIES, normalizeIngredientCategory } from '../../utils/ingredients'
 import { capitalizeWords } from '../../utils/text'
@@ -97,6 +98,7 @@ export default function CashFlowCard({
 }: Props) {
     const [printPreview, setPrintPreview] = useState(false)
     const [sharePreview, setSharePreview] = useState(false)
+    const [cashCount, setCashCount] = useState(false)
     // Guide: còn ô Thực thu cần nhập → cuộn Thực thu vào giữa; bước cuối (nhập kho xong) → cuộn tới đầu Thực chi.
     // Chỉ chạy khi đích đổi (tiền mặt → chuyển khoản vẫn là 'cash' nên không cuộn lại); trễ chút cho trang dựng xong.
     // Nhóm nguyên liệu — để chia các dòng trong mục Tồn kho bên dưới. Mặc định collapse từng nhóm.
@@ -441,13 +443,16 @@ export default function CashFlowCard({
             )}
             {printPreview && <PrintPreview title="Báo cáo dòng tiền" addressName={printInfo?.addressName} dateLabel={printInfo?.dateLabel} printerIp={printInfo?.printerIp} onClose={() => setPrintPreview(false)} onError={onPrintError}>{sheet}</PrintPreview>}
 
+            {cashCount && <CashCountModal onClose={() => setCashCount(false)} />}
             {/* PANEL 4: THỰC NHẬN */}
             <ReportPanel
                 title="Thực nhận"
                 total={{ label: 'Tổng thực nhận', value: money(takeHome), className: cashNotEntered ? 'text-text-dim' : takeHome < 0 ? 'text-danger' : 'text-success' }}
             >
                 <div className="flex flex-col gap-2.5 pl-2">
-                    <PanelRow label="Tiền mặt" value={money(takeHomeCash)} valueClassName={cashNotEntered ? 'text-text-dim' : takeHomeCash < 0 ? 'text-danger' : 'text-text'} />
+                    <button type="button" onClick={() => setCashCount(true)} className="text-left active:opacity-70">
+                        <PanelRow label={<span className="inline-flex items-center gap-1.5">Tiền mặt <ExternalLink size={12} /></span>} value={money(takeHomeCash)} valueClassName={cashNotEntered ? 'text-text-dim' : takeHomeCash < 0 ? 'text-danger' : 'text-text'} />
+                    </button>
                     <PanelRow label="Chuyển khoản" value={money(takeHomeTransfer)} valueClassName={cashNotEntered ? 'text-text-dim' : takeHomeTransfer < 0 ? 'text-danger' : 'text-text'} />
                 </div>
             </ReportPanel>

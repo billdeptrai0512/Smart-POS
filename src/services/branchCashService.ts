@@ -5,7 +5,14 @@ import { fetchAllPages } from './fetchAllPages'
 import type { Row, UUID } from '../types/domain'
 
 export interface BranchActualTotals { today: Record<string, number>; prev: Record<string, number> }
-export interface RangeTotals { cups: number; revenue: number; prevCups: number; prevRevenue: number; actual: number | null; prevActual: number }
+export interface RangeTotals { cups: number; revenue: number; prevCups: number; prevRevenue: number; actual: number | null; prevActual: number; cost: number; prevCost: number }
+
+// Giá vốn (orders.total_cost) của [startISO, endISO] và kỳ liền trước cùng độ dài; hôm nay = startISO = endISO = hôm nay.
+export async function fetchCostTotals(addressIds: UUID[], startISO: string, endISO: string) {
+    const { data, error } = await supabase.rpc('get_range_cost_totals', { p_address_ids: addressIds, p_start: startISO, p_end: endISO })
+    if (error) throw error
+    return { cost: Number(data?.[0]?.cost) || 0, prevCost: Number(data?.[0]?.prev_cost) || 0 }
+}
 
 // Thực thu từng (chi nhánh, ngày) kể từ `since` — cùng công thức thẻ Thực thu trang Báo cáo (computeCashFlowTotals):
 // tiền mặt + CK đã nhập + chi trong ca. Mỗi chi nhánh mỗi ngày lấy phiếu kết ca MỚI NHẤT đã nhập tiền
@@ -72,9 +79,10 @@ export async function fetchRangeTotals(addressIds: UUID[], startISO: string, end
     if (!addressIds.length) return null
     const days = rangeDayCount(startISO, endISO)
     const base = addDaysVN(new Date(`${startISO}T00:00:00+07:00`), -days) // đầu kỳ liền trước
-    const [stats, rows] = await Promise.all([
+    const [stats, rows, costs] = await Promise.all([
         supabase.rpc('get_range_stats_totals', { p_address_ids: addressIds, p_start: startISO, p_end: endISO }),
         fetchDailyActuals(addressIds, base.toISOString(), iso => Math.floor((new Date(iso).getTime() - base.getTime()) / 86_400_000), addDaysVN(base, 2 * days).toISOString()),
+        fetchCostTotals(addressIds, startISO, endISO),
     ])
     if (stats.error) throw stats.error
     const s = stats.data?.[0]
@@ -83,6 +91,6 @@ export async function fetchRangeTotals(addressIds: UUID[], startISO: string, end
     const sum = (rs: typeof rows) => rs.reduce((t, r) => t + r.value, 0)
     return {
         cups: Number(s.cups), revenue: Number(s.revenue), prevCups: Number(s.prev_cups), prevRevenue: Number(s.prev_revenue),
-        actual: cur.length ? sum(cur) : null, prevActual: sum(rows.filter(r => r.day < days)),
+        actual: cur.length ? sum(cur) : null, prevActual: sum(rows.filter(r => r.day < days)), ...costs,
     }
 }

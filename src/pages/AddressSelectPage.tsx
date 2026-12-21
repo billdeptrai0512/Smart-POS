@@ -31,7 +31,7 @@ const prefetchedIds = new Set<string>()
 
 export default function AddressSelectPage() {
     const { addresses, setSelectedAddress, createNewAddress, removeAddress, loading } = useAddress()
-    const { cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, subscriptionRowsMap, staffList, staffLoading, refreshStaff } = useAddressStats()
+    const { cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, costTotals, subscriptionRowsMap, staffList, staffLoading, refreshStaff } = useAddressStats()
     const { signOut, profile, isStaff, isManager, isAdmin, isAnonymous } = useAuth()
     const { enabled: monetization, loading: flagLoading } = useMonetizationEnabled()
     const navigate = useNavigate()
@@ -78,8 +78,8 @@ export default function AddressSelectPage() {
         const sum = (m: Record<string, number | undefined>) => addresses.reduce((s, a) => s + (m[a.id] || 0), 0)
         // Thực thu: chỉ cộng địa chỉ có số (như thẻ từng địa chỉ); không địa chỉ nào có → null (hiện "—").
         const hasActual = addresses.some(a => actualTotals.today[a.id] != null)
-        return { cups: sum(cupsMap), revenue: sum(revenueMap), prevCups: sum(prevCupsMap), prevRevenue: sum(prevRevenueMap), actual: hasActual ? sum(actualTotals.today) : null, prevActual: sum(actualTotals.prev) }
-    }, [addresses, cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals])
+        return { cups: sum(cupsMap), revenue: sum(revenueMap), prevCups: sum(prevCupsMap), prevRevenue: sum(prevRevenueMap), actual: hasActual ? sum(actualTotals.today) : null, prevActual: sum(actualTotals.prev), cost: costTotals?.cost ?? null, prevCost: costTotals?.prevCost ?? 0 }
+    }, [addresses, cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, costTotals])
 
     // Lọc thẻ tổng: null = hôm nay (số có sẵn, poll 30s); khoảng ngày chọn từ lịch = tải riêng, lưu theo (danh sách địa chỉ, khoảng) —
     // đổi qua lại hiện ngay số đã có trong lúc tải lại ngầm, không nháy "—".
