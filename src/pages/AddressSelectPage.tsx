@@ -266,6 +266,7 @@ export default function AddressSelectPage() {
                 today={range ? rangeCache[rangeKey] ?? null : today}
                 range={range}
                 onRangeChange={setRange}
+                onOpenReport={() => navigate(range ? `/chain?scope=custom&start=${range.startISO}&end=${range.endISO}` : '/chain')}
             />
 
             <div className="address-scroll-list flex-1 overflow-y-auto px-4 pt-4 pb-4 hide-scrollbar">

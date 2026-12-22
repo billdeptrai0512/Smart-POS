@@ -30,6 +30,7 @@ const POSPage = lazy(() => import('./pages/POSPage'))
 const HistoryPage = lazy(() => import('./pages/HistoryPage'))
 const RecipeMenuPage = lazy(() => import('./pages/RecipeMenuPage'))
 const RecipeIngredientPage = lazy(() => import('./pages/RecipeIngredientPage'))
+const ChainPage = lazy(() => import('./pages/ChainPage'))
 const DailyReportPage = lazy(() => import('./pages/DailyReportPage'))
 const IngredientManagementPage = lazy(() => import('./pages/IngredientManagementPage'))
 const IngredientDetailPage = lazy(() => import('./pages/IngredientDetailPage'))
@@ -120,6 +121,7 @@ export default function App() {
               <Route element={<AddressProvider />}>
                 <Route element={<AddressStatsProvider />}>
                   <Route path="/addresses" element={<AddressSelectPage />} />
+                  <Route path="/chain" element={<ChainPage />} />
                   <Route path="/subscription" element={<SubscriptionPage />} />
                   <Route path="/admin/reconciliation" element={<AdminReconciliationPage />} />
                   <Route path="/admin/dashboard" element={<AdminDashboardPage />} />

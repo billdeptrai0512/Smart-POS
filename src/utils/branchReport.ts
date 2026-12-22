@@ -3,10 +3,10 @@ import { aggregateOrderStats, buildExtraMaps, computeCashFlowTotals, splitExpens
 import { computeAccessGate } from './subscriptionStatus'
 import {
     calculateEstimatedConsumption, splitCogsByCategory, calculateLossValue, buildRecipeIngredientSet,
-    isLiveOrder, orderItemsOf, type ExtraIngredients, type RecipeRow,
+    isLiveOrder, orderItemsOf, netStockOf, type ExtraIngredients, type RecipeRow,
 } from './inventory'
 import { overlayProduction, type ProductionRow } from './production'
-import { ingredientLabel } from './ingredients'
+import { getIngredientUnit, ingredientLabel } from './ingredients'
 import { dateStringVN } from './dateVN'
 
 // Tiền mặt / chuyển khoản dự kiến từ đơn khi chưa có phiếu chốt ca: payment_method khác 'cash' tính là chuyển khoản.
@@ -19,16 +19,20 @@ const splitByMethod = (orders: Row[]) => {
     return { cash, transfer }
 }
 
-// Thực thu cho cả view ngày lẫn khoảng: ngày nào có phiếu chốt thì lấy số đã nhập, chưa chốt thì rơi về tổng đơn của ngày đó.
+// Phiếu chốt chỉ kiểm kho (chưa nhập Thực thu) mang actual 0/0 — không được coi là thu 0đ.
+const hasCash = (s: Row) => !!(s.cash_closed_at || s.actual_cash || s.actual_transfer)
+
+// Thực thu cho cả view ngày lẫn khoảng: ngày đã nhập thì lấy số đã nhập, chưa nhập thì rơi về tổng đơn của ngày đó.
+// counted(at): mốc `at` có rơi vào ngày đã nhập Thực thu không.
 function calculateSyncedCashFlow(isDay: boolean, singleClosing: Row | null | undefined, rangeClosings: Row[], orders: Row[]) {
     const live = orders.filter(isLiveOrder)
     if (isDay) {
-        return singleClosing
-            ? { cash: singleClosing.actual_cash || 0, transfer: singleClosing.actual_transfer || 0 }
-            : splitByMethod(live)
+        const entered = !!singleClosing && hasCash(singleClosing)
+        const v = entered ? { cash: singleClosing!.actual_cash || 0, transfer: singleClosing!.actual_transfer || 0 } : splitByMethod(live)
+        return { ...v, counted: (_at: string) => entered }
     }
     const closingByDay = new Map<string, { cash: number; transfer: number }>()
-    for (const s of rangeClosings) {
+    for (const s of rangeClosings.filter(hasCash)) {
         const day = dateStringVN(new Date(s.closed_at || s.created_at))
         const val = closingByDay.get(day) ?? { cash: 0, transfer: 0 }
         val.cash += s.actual_cash || 0
@@ -46,7 +50,7 @@ function calculateSyncedCashFlow(isDay: boolean, singleClosing: Row | null | und
         cash += v.cash
         transfer += v.transfer
     }
-    return { cash, transfer }
+    return { cash, transfer, counted: (at: string) => closingByDay.has(dateStringVN(new Date(at))) }
 }
 
 export interface ReportInput {
@@ -134,21 +138,32 @@ export function computeReport(i: ReportInput) {
 
     // P&L = Doanh thu − COGS − Hao hụt − Tiêu hao bao bì ngoài công thức − chi phí vận hành.
     const netProfit = totalRevenue - totalCOGS - lossValue - nonRecipeUsageTotal - operationalExpense
-    const { cash: actualCash, transfer: actualTransfer } = calculateSyncedCashFlow(i.isDay, i.cashClosing, i.isDay ? [] : i.closings, i.orders)
+    const { cash: actualCash, transfer: actualTransfer, counted } = calculateSyncedCashFlow(i.isDay, i.cashClosing, i.isDay ? [] : i.closings, i.orders)
     // Cùng cách thẻ Dòng tiền tách chi phí: trong ca = không phải refill; sau ca = refill ghi tay (free_form).
-    const { actualTotal, takeHome } = computeCashFlowTotals({
+    const { actualTotal, takeHome, takeHomeTransfer } = computeCashFlowTotals({
         liveCash: actualCash, liveTransfer: actualTransfer, payments: i.payments,
         shiftExpenses: i.expenses.filter(e => !e.is_refill),
         afterShiftExpenses: i.expenses.filter(e => e.is_refill && e.metadata?.free_form),
     })
 
+    // Lệch tiền chỉ có nghĩa ở ngày đã nhập: ngày chưa nhập lấy số từ đơn, khoản chi trong ca cộng vào sẽ thành "dư" giả.
+    const { inShiftCashOut: uncountedSpend } = computeCashFlowTotals({
+        payments: i.payments.filter(p => !counted(p.paid_at)),
+        shiftExpenses: i.expenses.filter(e => !e.is_refill && !counted(e.created_at)),
+    })
+    const cashGap = actualTotal - totalRevenue - uncountedSpend
+
     return {
-        totalRevenue, totalDiscount, totalCOGS, totalCups, dailyExpense, refillFreeForm,
-        cogsByCategory, lossValue, lossByIngredient, nonRecipeUsageLines, netProfit, actualCash, actualTransfer, actualTotal, takeHome,
+        cashGap, totalRevenue, totalDiscount, totalCOGS, totalCups, dailyExpense, refillFreeForm,
+        cogsByCategory, lossValue, lossByIngredient, nonRecipeUsageLines, netProfit, actualCash, actualTransfer, actualTotal, takeHome, takeHomeTransfer,
     }
 }
 
 export type ReportNumbers = ReturnType<typeof computeReport>
+
+// Mốc cắt của kỳ so sánh: kỳ đang chạy dở thì kỳ trước chỉ tính đến cùng điểm (cùng thứ / ngày / giờ), kỳ đã xong thì trọn kỳ.
+export const comparisonCutoff = (start: Date, prevStart: Date, prevEnd: Date, now = Date.now()) =>
+    Math.min(prevEnd.getTime(), prevStart.getTime() + (now - start.getTime()))
 
 // Chi nhánh nào cũng có nhãn chi phí / nhóm nguyên liệu riêng (id khác, tên trùng): lấy bản gặp đầu tiên của mỗi key làm
 // đại diện, kèm bảng id gốc → id đại diện.
@@ -187,7 +202,7 @@ export function sumReports(list: ReportNumbers[]): ReportNumbers {
     return {
         totalRevenue: num('totalRevenue'), totalDiscount: num('totalDiscount'), totalCOGS: num('totalCOGS'), totalCups: num('totalCups'),
         dailyExpense: num('dailyExpense'), refillFreeForm: num('refillFreeForm'), lossValue: num('lossValue'), netProfit: num('netProfit'),
-        actualCash: num('actualCash'), actualTransfer: num('actualTransfer'), actualTotal: num('actualTotal'), takeHome: num('takeHome'),
+        actualCash: num('actualCash'), actualTransfer: num('actualTransfer'), actualTotal: num('actualTotal'), takeHome: num('takeHome'), takeHomeTransfer: num('takeHomeTransfer'), cashGap: num('cashGap'),
         cogsByCategory: cogs as ReportNumbers['cogsByCategory'],
         lossByIngredient: mergeBy(list.map(r => r.lossByIngredient)),
         nonRecipeUsageLines: mergeBy(list.map(r => r.nonRecipeUsageLines)),
@@ -209,4 +224,27 @@ export function mergeIngredientGroups(perBranch: { configs: IngredientConfig[]; 
 // cùng cổng với bộ chọn địa chỉ ('remind' vẫn xem được, chỉ 'hard' bị chặn). gateOn = false khi tắt thu phí.
 export function mergeableBranches(addresses: Address[], rowsMap: Record<string, Row[]>, gateOn: boolean) {
     return addresses.filter(a => !gateOn || computeAccessGate(rowsMap[a.id]) !== 'hard')
+}
+
+// Giá trị tồn kho hiện tại = tồn × giá vốn (quầy đã trừ bì, số âm tính 0). Kho chung của nhóm (pool): RPC trả cùng một số
+// tồn kho cho mọi chi nhánh trong nhóm → mỗi nguyên liệu chỉ cộng một lần, thành dòng riêng.
+export function stockValues(branches: { name: string; pool: { id: string; name: string } | null; configs: IngredientConfig[]; stocks: Row[] }[]) {
+    const pools = new Map<string, { name: string; byIngredient: Map<string, number> }>()
+    const own = branches.map(b => {
+        let value = 0
+        const pool = b.pool && (pools.get(b.pool.id) ?? pools.set(b.pool.id, { name: b.pool.name, byIngredient: new Map() }).get(b.pool.id)!)
+        for (const c of b.configs) {
+            const row = b.stocks.find(s => s.ingredient === c.ingredient)
+            if (!row) continue
+            const cost = c.unit_cost || 0
+            const warehouse = Number(row.warehouse_stock) || 0
+            const counter = (netStockOf(row, c.tare_weight, getIngredientUnit(c.ingredient, c.unit)) ?? 0) - warehouse
+            value += Math.max(0, counter) * cost
+            if (!pool) value += Math.max(0, warehouse) * cost
+            else if (!pool.byIngredient.has(c.ingredient)) pool.byIngredient.set(c.ingredient, Math.max(0, warehouse) * cost)
+        }
+        return { name: b.name, value: Math.round(value) }
+    })
+    const shared = [...pools.values()].map(p => ({ name: p.name, value: Math.round([...p.byIngredient.values()].reduce((s, v) => s + v, 0)) }))
+    return [...shared, ...own.sort((a, b) => b.value - a.value)]
 }

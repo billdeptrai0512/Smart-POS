@@ -23,7 +23,7 @@ import type { Address } from '../../types/domain'
 const STOCK_CONCURRENCY = 3
 
 // bell: chuông của header /addresses — sheet do cha mở/đóng (open), nhưng bộ tải nền vẫn chạy để badge luôn tươi (onCount = số kho còn việc).
-export default function AddressNotice({ bell }: { bell: { open: boolean; onClose: () => void; onCount: (n: number) => void } }) {
+export default function AddressNotice({ bell }: { bell: { open: boolean; onClose: () => void; onCount: (n: number) => void; onRestocked?: () => void } }) {
     const { setSelectedAddress } = useAddress()
     const navigate = useNavigate()
     // Bấm tên nguyên liệu → sang trang chi tiết (trang này unmount); nút Back của trang đó về /addresses?reopen=<kho> → mở lại sheet + dòng kho đó.
@@ -74,7 +74,7 @@ export default function AddressNotice({ bell }: { bell: { open: boolean; onClose
                                         {/* Thụt vào + vạch dọc cam: danh sách món thuộc về kho ngay phía trên, không lẫn với dòng kho kế tiếp. */}
                                         {isOpen && (
                                             <div className="ml-1.5 my-2 pl-3.5 border-l-2 border-primary/50">
-                                                <HubBuyBody addressId={u.target.id} prep={data.prep} bought={data.bought} minAsFloor={!u.hub} skipped={skips[u.target.id]} onSkip={ing => toggleSkip(u.target.id, ing)} onOpenIngredient={ing => openIngredient(u.key, u.target, ing)} onAfterRestock={data.refreshBought} />
+                                                <HubBuyBody addressId={u.target.id} prep={data.prep} bought={data.bought} minAsFloor={!u.hub} skipped={skips[u.target.id]} onSkip={ing => toggleSkip(u.target.id, ing)} onOpenIngredient={ing => openIngredient(u.key, u.target, ing)} onAfterRestock={() => { bell.onRestocked?.(); return data.refreshBought() }} />
                                             </div>
                                         )}
                                     </div>

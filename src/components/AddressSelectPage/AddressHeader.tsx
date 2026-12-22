@@ -36,12 +36,13 @@ interface Props {
     onSupportClick: () => void
     onSignOut: () => void
     onAdminClick?: () => void // chỉ admin mới truyền
+    onOpenReport: () => void // bấm thẻ tổng → trang tổng hợp chuỗi (/chain)
     today: { cups: number; revenue: number; prevCups: number; prevRevenue: number; actual: number | null; prevActual: number; cost: number | null; prevCost: number } | null
     range: DateRange | null // null = hôm nay
     onRangeChange: (range: DateRange | null) => void
 }
 
-export default function AddressHeader({ isStaff, activeTab, setActiveTab, profile, setError, addressCount, teamCount, onSupportClick, onSignOut, onAdminClick, today, range, onRangeChange }: Props) {
+export default function AddressHeader({ isStaff, activeTab, setActiveTab, profile, setError, addressCount, teamCount, onSupportClick, onSignOut, onAdminClick, onOpenReport, today, range, onRangeChange }: Props) {
     const showTabs = !isStaff;
     const [emailOpen, setEmailOpen] = useState(false)
     // ?reopen=<kho> (Back từ trang chi tiết nguyên liệu) → mở lại sheet; AddressNotice tự mở dòng kho đó.
@@ -103,6 +104,7 @@ export default function AddressHeader({ isStaff, activeTab, setActiveTab, profil
                             <Stat label="Doanh thu:" value={today && formatVND(today.revenue)} pct={today && deltaPct(today.revenue, today.prevRevenue)} />
                             <Stat label="Tổng thực thu:" value={actual != null ? formatVND(actual) : null} pct={actual != null && today ? deltaPct(actual, today.prevActual) : null} />
                             <Stat label="Tổng lợi nhuận:" value={profit != null ? formatVND(profit) : null} pct={profit != null && today ? deltaPct(profit, today.prevRevenue - today.prevCost) : null} />
+                            <button type="button" aria-label="Xem tổng hợp toàn chuỗi" onClick={onOpenReport} className="absolute inset-0 rounded-[20px] cursor-pointer active:bg-border/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40" />
                         </div>
                     </div>
                     {/* Tab — cùng kiểu ReportViewFilter của trang Báo cáo */}

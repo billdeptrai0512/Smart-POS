@@ -25,6 +25,9 @@ Mỗi file có **header** ghi: test cái gì + file nguồn. Từng case đọc 
 | | reportHeaderDateRange | tính khoảng ngày cho header | `utils/rangeCalc.ts` |
 | | dateScopeParamsSeed | đọc scope/ngày từ URL, chuẩn hoá custom-1-ngày | `hooks/useDateScope.ts` |
 | | missingCupRepeatHistory | nghi vấn bán thiếu — đếm ngày lặp lại | `utils/inventory.ts` |
+| | comparisonCutoff | mốc cắt kỳ so sánh của trang Tổng hợp chuỗi | `utils/branchReport.ts` |
+| | stockValues | giá trị tồn kho theo chi nhánh, kho chung cộng một lần | `utils/branchReport.ts` |
+| | unenteredCash | ngày chưa nhập Thực thu không tính là 0đ, không sinh "dư" giả | `utils/branchReport.ts` |
 | **inventory** | inventory | tiêu hao & giá trị hao hụt | `utils/inventory.ts` |
 | | inventoryRecipeCost | giá vốn từ công thức + extras | `utils/inventory.ts` |
 | | ingredientKeySync | phát hiện lệch key nguyên liệu | `utils/ingredientKeySync.ts` |
