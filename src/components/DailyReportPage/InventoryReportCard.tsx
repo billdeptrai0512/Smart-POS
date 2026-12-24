@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react'
-import { Check, ChevronDown, ChevronUp, ClipboardList, Info } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, ClipboardList } from 'lucide-react'
 import { ingredientLabel, getIngredientUnit, lookupByLabel, normalizeIngredientCategory, INGREDIENT_CATEGORIES } from '../../utils/ingredients'
 import { computeBalance, computeHaoHut, r1, type UsageMap, type buildIngredientToProduct, type calculateConsumptionBreakdown } from '../../utils/inventory'
 import type { IngredientConfig } from '../../types/domain'
@@ -606,16 +606,7 @@ const IngredientRow = memo(function IngredientRow({
     )
 })
 
-// tone → wrapper classes (no border-width, callers add `border`) + text color classes.
-// ColumnInput's neutral tone is intentionally empty so locked/overflow styling shows through;
-// TextCell falls back to a grey box instead.
 const MAX_SIDE_BREAKDOWN = 3 // bảng chi tiết món chỉ hiện tối đa bấy nhiêu món (nhiều nhất trước), còn lại ẩn
-type ToneCls = { wrap: string; text: string; unit: string }
-const TONE: Record<string, ToneCls> = {
-    good: { wrap: 'bg-success/8 border-success/30', text: 'text-success', unit: 'text-success/70' },
-    bad: { wrap: 'bg-danger/8 border-danger/30', text: 'text-danger', unit: 'text-danger/70' },
-    warn: { wrap: 'bg-warning/8 border-warning/30', text: 'text-warning', unit: 'text-warning/70' },
-}
 
 interface ColumnInputProps {
     label: string
@@ -626,27 +617,19 @@ interface ColumnInputProps {
     onChange?: (value: string) => void
     onBlur?: (e: FocusEvent<HTMLInputElement>) => void
     overflow?: boolean
-    tone?: string
-    onBoxClick?: () => void
     emphasis?: boolean // ô chính của thao tác (Cuối kỳ): viền + nền cam nhạt, số đậm hơn
 }
 
-function ColumnInput({ label, value, unit, disabled, locked, onChange, onBlur, overflow, tone = 'neutral', onBoxClick, emphasis = false }: ColumnInputProps) {
-    // tone overrides the default disabled coloring for read-only diff cells.
-    const t: Partial<ToneCls> = TONE[tone] || {}
-
+function ColumnInput({ label, value, unit, disabled, locked, onChange, onBlur, overflow, emphasis = false }: ColumnInputProps) {
     const wrapCls = overflow
         ? 'bg-danger/5 border border-danger/40 focus-within:border-danger'
-        : t.wrap
-            ? `border ${t.wrap}`
-            : locked
-                ? 'bg-primary/8 border border-primary/30'
-                : emphasis
-                    ? 'bg-primary/10 border border-primary/50 focus-within:border-primary'
-                    : 'bg-surface-light border border-border/60 focus-within:border-primary/40'
-    const inputCls = overflow ? 'text-danger' : t.text || (locked ? 'text-primary cursor-not-allowed' : 'text-text')
-    const unitCls = overflow ? 'text-danger/70' : t.unit || (locked ? 'text-primary/70' : 'text-text-dim')
-    const Box = onBoxClick ? 'div' : 'label'
+        : locked
+            ? 'bg-primary/8 border border-primary/30'
+            : emphasis
+                ? 'bg-primary/10 border border-primary/50 focus-within:border-primary'
+                : 'bg-surface-light border border-border/60 focus-within:border-primary/40'
+    const inputCls = overflow ? 'text-danger' : locked ? 'text-primary cursor-not-allowed' : 'text-text'
+    const unitCls = overflow ? 'text-danger/70' : locked ? 'text-primary/70' : 'text-text-dim'
 
     return (
         <div className="flex flex-col">
@@ -654,12 +637,9 @@ function ColumnInput({ label, value, unit, disabled, locked, onChange, onBlur, o
                 <span className="text-[10px] font-black uppercase text-text-secondary">{label}</span>
             </div>
             {/* <label> để bấm chỗ nào trong ô cũng focus vào input — input tự co theo số
-                (width tính bằng ch) nên đơn vị luôn nằm sát ngay sau số, cả cụm canh giữa.
-                (i) đặt absolute để số + đơn vị vẫn canh giữa như các ô khác.
-                Ô bấm được phải là <div>: Chrome nuốt click trên <label> khi input bên trong disabled. */}
-            <Box
-                onClick={onBoxClick}
-                className={`relative flex items-center justify-center rounded-[10px] overflow-hidden transition-all gap-1 px-1.5 py-1.5 ${wrapCls} ${onBoxClick ? 'pr-3 cursor-pointer' : ''}`}
+                (width tính bằng ch) nên đơn vị luôn nằm sát ngay sau số, cả cụm canh giữa. */}
+            <label
+                className={`flex items-center justify-center rounded-[10px] overflow-hidden transition-all gap-1 px-1.5 py-1.5 ${wrapCls}`}
             >
                 <input
                     type="number"
@@ -670,34 +650,23 @@ function ColumnInput({ label, value, unit, disabled, locked, onChange, onBlur, o
                     onKeyDown={onBlur ? e => { if (e.key === 'Enter') e.currentTarget.blur() } : undefined} // Enter/"Đi" không mất focus → tự blur để kích hoạt lưu
                     disabled={disabled}
                     style={{ width: `${Math.max(String(value ?? '').length, 1)}ch` }}
-                    className={`min-w-0 bg-transparent text-[13px] ${emphasis ? 'font-black' : 'font-bold'} text-center placeholder:text-text-secondary/40 focus:outline-none no-spin ${tone === 'neutral' ? 'disabled:opacity-50' : ''} ${inputCls}`}
+                    className={`min-w-0 bg-transparent text-[13px] ${emphasis ? 'font-black' : 'font-bold'} text-center placeholder:text-text-secondary/40 focus:outline-none no-spin disabled:opacity-50 ${inputCls}`}
                 />
                 <span className={`text-[10px] font-medium shrink-0 ${unitCls}`}>{unit}</span>
-                {onBoxClick && <Info size={10} className={`absolute right-1.5 text-text-dim pointer-events-none`} />}
-            </Box>
+            </label>
         </div>
     )
 }
 
 // Read-only text cell that visually matches ColumnInput (same label+box rhythm) but
 // renders a string instead of a number input. Used for "Tương đương N ly <product>".
-function TextCell({ label, text, tone = 'neutral', onClick, expanded = false }: { label: string; text: ReactNode; tone?: string; onClick?: () => void; expanded?: boolean }) {
-    const t: Partial<ToneCls> = TONE[tone] || { wrap: 'bg-surface-light border-border/60', text: 'text-text-secondary' }
-    const interactive = typeof onClick === 'function'
-    const boxClasses = `w-full rounded-[10px] py-1.5 px-2 text-[13px] text-center font-bold border ${t.wrap} ${t.text}${interactive ? ' relative flex items-center justify-center hover:brightness-110 active:scale-[0.99] transition' : ''}`
+function TextCell({ label, text }: { label: string; text: ReactNode }) {
     return (
         <div className="flex flex-col">
             <div className="flex items-center justify-center gap-1 mb-1">
                 <span className="text-[10px] font-black uppercase text-text-secondary">{label}</span>
             </div>
-            {interactive ? (
-                <button type="button" onClick={onClick} className={boxClasses}>
-                    <span className="truncate">{text}</span>
-                    <ChevronDown size={11} className={`absolute right-2 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`} />
-                </button>
-            ) : (
-                <div className={boxClasses}>{text}</div>
-            )}
+            <div className="w-full rounded-[10px] py-1.5 px-2 text-[13px] text-center font-bold border bg-surface-light border-border/60 text-text-secondary">{text}</div>
         </div>
     )
 }

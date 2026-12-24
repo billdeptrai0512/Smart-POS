@@ -79,7 +79,7 @@ function buildProductDiscountsMap(programs: DiscountProgram[], links: Row[]) {
     return map
 }
 
-async function fetchProductDataWithRetry(addressId: UUID | null, attempts = 3, delayMs = 800) {
+async function fetchProductDataWithRetry(addressId: UUID | null, attempts = 3) {
     let lastError: unknown
     for (let i = 0; i < attempts; i++) {
         try {
@@ -104,7 +104,7 @@ async function fetchProductDataWithRetry(addressId: UUID | null, attempts = 3, d
             }
         } catch (error) {
             lastError = error
-            if (i < attempts - 1) await new Promise(res => setTimeout(res, delayMs))
+            if (i < attempts - 1) await new Promise(res => setTimeout(res, 800))
         }
     }
     throw lastError
@@ -253,25 +253,9 @@ export function ProductProvider() {
         // which can be in flight for a while on a bad connection) can't clobber a
         // newer address's data if the user switches addresses before it resolves.
         const gen = loadGenRef.current
-        const [prods, recs, costsResult, extras, toppingsList, discountProgramsList] = await Promise.all([
-            fetchProducts(addressId),
-            fetchAllRecipes(addressId),
-            fetchIngredientCostsAndUnits(addressId),
-            fetchProductExtras(addressId),
-            fetchToppings(addressId),
-            fetchDiscountPrograms(addressId),
-        ])
-        const extraIds = Object.values(extras).flat().map(e => e.id)
-        const [extraIngs, toppingLinks, discountLinks] = await Promise.all([
-            fetchExtraIngredients(extraIds),
-            fetchProductToppingLinks(toppingsList.map(t => t.id)),
-            fetchDiscountProgramProductLinks(discountProgramsList.map(p => p.id)),
-        ])
+        const d = await fetchProductDataWithRetry(addressId, 1)
         if (loadGenRef.current !== gen) return
-        applyData(
-            prods, recs, costsResult, extras, { ...extraIngs, ...toppingSourcesOf(toppingsList) }, addressId, toppingsList, buildProductToppingsMap(toppingsList, toppingLinks),
-            discountProgramsList, buildProductDiscountsMap(discountProgramsList, discountLinks),
-        )
+        applyData(d.prods, d.recs, d.costsResult, d.extras, d.extraIngs, addressId, d.toppings, d.productToppings, d.discountPrograms, d.productDiscounts)
     }, [addressId, applyData])
 
     // Genuinely-offline case: retries above gave up, then connectivity actually

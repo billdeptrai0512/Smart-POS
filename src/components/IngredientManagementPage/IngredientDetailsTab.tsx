@@ -346,6 +346,25 @@ function DailyQtyRow({ label, value, unit, hasPack, packSize, packUnit, pack2, s
     )
 }
 
+// Ô sửa số tại chỗ: Enter / rời ô = lưu, Escape = bỏ.
+function NumberInput({ value, onChange, onCommit, onCancel, width = 'w-20' }: { value: string; onChange: (v: string) => void; onCommit: () => void; onCancel: () => void; width?: string }) {
+    return (
+        <input
+            autoFocus
+            type="text"
+            inputMode="decimal"
+            value={value}
+            onChange={e => onChange(cleanDecimal(e.target.value))}
+            onBlur={onCommit}
+            onKeyDown={e => {
+                if (e.key === 'Enter') onCommit()
+                if (e.key === 'Escape') onCancel()
+            }}
+            className={`${width} bg-surface-light border border-border/60 rounded-[8px] px-2 py-1 text-[13px] font-bold text-text text-right tabular-nums focus:outline-none focus:border-primary/50`}
+        />
+    )
+}
+
 // ── Stock qty row (Kho sau / Tồn quầy / Tổng tồn) ───────────────────────────
 // editable=false → chỉ đọc (dùng cho "Tổng tồn"). editable + canEdit → tap để nhập
 // SỐ TUYỆT ĐỐI (đếm được bao nhiêu nhập bấy nhiêu); parent tự quy ra delta/ghi.
@@ -355,12 +374,11 @@ interface QtyRowProps extends QtyPackProps {
     canEdit?: boolean
     editable?: boolean
     onSave?: SaveNumber
-    valueClass?: string
     note?: string | null
     groupNote?: string | null
 }
 
-function QtyRow({ label, value, unit, hasPack, packSize, packUnit, pack2, canEdit, editable = true, onSave, valueClass = 'text-text', note = null, groupNote = null }: QtyRowProps) {
+function QtyRow({ label, value, unit, hasPack, packSize, packUnit, pack2, canEdit, editable = true, onSave, note = null, groupNote = null }: QtyRowProps) {
     const [editing, setEditing] = useState(false)
     const [input, setInput] = useState('')
     const tappable = editable && canEdit
@@ -378,19 +396,7 @@ function QtyRow({ label, value, unit, hasPack, packSize, packUnit, pack2, canEdi
         <Row label={label} sub={groupNote ?? note} wideSub={!!groupNote}>
             {editing && tappable ? (
                 <div className="flex items-center gap-1">
-                    <input
-                        autoFocus
-                        type="text"
-                        inputMode="decimal"
-                        value={input}
-                        onChange={e => setInput(cleanDecimal(e.target.value))}
-                        onBlur={commit}
-                        onKeyDown={e => {
-                            if (e.key === 'Enter') commit()
-                            if (e.key === 'Escape') setEditing(false)
-                        }}
-                        className={`w-24 bg-surface-light border border-border/60 rounded-[8px] px-2 py-1 text-[13px] font-bold text-text text-right tabular-nums focus:outline-none focus:border-primary/50`}
-                    />
+                    <NumberInput value={input} onChange={setInput} onCommit={commit} onCancel={() => setEditing(false)} width="w-24" />
                     <span className="text-[12px] text-text-dim font-medium">{unit}</span>
                 </div>
             ) : (
@@ -399,7 +405,7 @@ function QtyRow({ label, value, unit, hasPack, packSize, packUnit, pack2, canEdi
                 <div className={`flex flex-col items-end gap-0.5 leading-tight ${hasPack ? 'min-h-[32px] justify-center' : ''}`}>
                     <button
                         onClick={tappable ? start : undefined}
-                        className={`inline-flex items-baseline gap-1 text-[13px] font-bold tabular-nums rounded-md px-2 -mx-2 py-1 -my-1 ${negative ? 'text-danger' : tappable ? 'text-primary' : valueClass} ${tappable ? 'cursor-pointer hover:brightness-110' : 'cursor-default'}`}
+                        className={`inline-flex items-baseline gap-1 text-[13px] font-bold tabular-nums rounded-md px-2 -mx-2 py-1 -my-1 ${negative ? 'text-danger' : tappable ? 'text-primary' : 'text-text'} ${tappable ? 'cursor-pointer hover:brightness-110' : 'cursor-default'}`}
                     >
                         {value != null ? r1(value) : '—'}
                         <span className="text-text-dim font-medium">{unit}</span>
@@ -507,19 +513,7 @@ function MinStockRow({ label, minStock, unit, hasPack, packSize, packUnit, pack2
         <Row label={label}>
             {editing && canEdit ? (
                 <div className="flex items-center gap-1">
-                    <input
-                        autoFocus
-                        type="text"
-                        inputMode="decimal"
-                        value={input}
-                        onChange={e => setInput(cleanDecimal(e.target.value))}
-                        onBlur={commit}
-                        onKeyDown={e => {
-                            if (e.key === 'Enter') commit()
-                            if (e.key === 'Escape') setEditing(false)
-                        }}
-                        className={`w-20 bg-surface-light border border-border/60 rounded-[8px] px-2 py-1 text-[13px] font-bold text-text text-right tabular-nums focus:outline-none focus:border-primary/50`}
-                    />
+                    <NumberInput value={input} onChange={setInput} onCommit={commit} onCancel={() => setEditing(false)} />
                     <span className="text-[12px] text-text-dim font-medium">{unit}</span>
                 </div>
             ) : minStock != null ? (
@@ -585,19 +579,7 @@ function TareRow({ tareWeight, unit, canEdit, onSave }: { tareWeight?: number | 
         >
             {editing && canEdit ? (
                 <div className="flex items-center gap-1">
-                    <input
-                        autoFocus
-                        type="text"
-                        inputMode="decimal"
-                        value={input}
-                        onChange={e => setInput(cleanDecimal(e.target.value))}
-                        onBlur={commit}
-                        onKeyDown={e => {
-                            if (e.key === 'Enter') commit()
-                            if (e.key === 'Escape') setEditing(false)
-                        }}
-                        className={`w-20 bg-surface-light border border-border/60 rounded-[8px] px-2 py-1 text-[13px] font-bold text-text text-right tabular-nums focus:outline-none focus:border-primary/50`}
-                    />
+                    <NumberInput value={input} onChange={setInput} onCommit={commit} onCancel={() => setEditing(false)} />
                     {/* mousedown preventDefault: giữ focus ở ô số, không để blur → commit trước khi đổi đơn vị */}
                     <button
                         type="button"

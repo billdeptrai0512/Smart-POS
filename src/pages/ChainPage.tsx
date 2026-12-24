@@ -113,22 +113,9 @@ export default function ChainPage() {
             <HistoryHeader
                 title="Tổng hợp"
                 rangeLabel={calcRangeWithLabel(d.scope, d.offset, d.customRange).label}
-                scope={d.scope}
-                canGoForward={d.canGoForwardPeriod}
-                onOffsetPrev={d.goOffsetPrev}
-                onOffsetNext={d.goOffsetNext}
+                {...d.pickerProps}
                 rangeStartISO={startISO}
                 rangeEndISO={dateStringVN(end)}
-                dayInputValue={d.dayInputValue}
-                todayISO={d.todayISO}
-                canGoForwardDay={d.canGoForwardDay}
-                onPrevDay={d.goPrevDay}
-                onNextDay={d.goNextDay}
-                customRange={d.customRange}
-                onRangeChange={d.applyRange}
-                onShiftRange={d.shiftRange}
-                canShiftRangeForward={d.canShiftRangeForward}
-                onPresetSelect={d.applyPreset}
             />
             <main className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-4">
                 {!branches.length ? (

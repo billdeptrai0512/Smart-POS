@@ -211,7 +211,7 @@ export default function SubscriptionPanel({ preselectAddressId, onDone, referral
 
     // Cấp dùng thử 3 ngày (khách nhắn xin). Cấp xong bỏ chọn cho khỏi bấm trùng.
     const handleGrantTrial = () => runAdmin('trial', async () => {
-        await grantSubscription(selectedAddressIds, [ALL_TIER], 1, 0, 'trial_3d')
+        await grantSubscription(selectedAddressIds, [ALL_TIER], 'trial_3d')
         refreshSubscriptionStatuses()
         setSelectedAddressIds([])
     })

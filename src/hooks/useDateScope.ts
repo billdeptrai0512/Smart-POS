@@ -194,5 +194,13 @@ export function useDateScope(initial?: DateScopeSeed | null) {
         // transitions
         goPrevDay, goNextDay, goOffsetPrev, goOffsetNext,
         applyRange, shiftRange, goToDate, applyPreset,
+        // Props có sẵn cho DateRangePicker / HistoryHeader; trang tự truyền nhãn + mốc khoảng ngày. Trang cần hỏi
+        // trước khi rời (guardLeave: Báo cáo, Kiểm kê) thì nối tay từng handler, đừng spread.
+        pickerProps: {
+            scope, dayInputValue, customRange, todayISO,
+            canGoForwardDay, canGoForward: canGoForwardPeriod, canShiftRangeForward,
+            onPrevDay: goPrevDay, onNextDay: goNextDay, onOffsetPrev: goOffsetPrev, onOffsetNext: goOffsetNext,
+            onRangeChange: applyRange, onShiftRange: shiftRange, onPresetSelect: applyPreset,
+        },
     }
 }

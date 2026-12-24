@@ -73,53 +73,11 @@ Khi quyết định feature mới:
 
 ---
 
-## 3. Phone OTP (chống trial abuse)
+## 3. SĐT của owner
 
-**Bắt buộc** verify phone qua OTP khi signup. Bind trial vào phone — owner tạo
-account mới hoặc address mới đều không nhận trial nếu phone đã từng nhận.
+Thiết kế xác thực SĐT bằng OTP đã HUỶ 2026-08-02 (bản cũ xem git history).
 
-### Provider
-
-| Phase | Provider | Cost / SMS | Khi nào dùng |
-|---|---|---:|---|
-| Khởi đầu | Twilio (native Supabase Auth) | ~1,200đ | Volume < 100 OTP/tháng |
-| Khi scale | eSMS / Stringee qua Edge Function | ~600-800đ | Khi OTP volume > 100/tháng — saving ~50% |
-
-Native Twilio dùng được ngay với `supabase.auth.signInWithOtp({ phone })`.
-Khi cần migrate: viết Edge Function gửi OTP qua VN provider, generate token thủ công, lưu
-vào bảng `phone_otp_codes` với TTL 5 phút.
-
-### Schema
-
-```sql
-CREATE TABLE trial_grants (
-    phone        TEXT PRIMARY KEY,           -- E.164 normalized: +84xxxxxxxxx
-    address_id   UUID NOT NULL REFERENCES addresses(id),
-    granted_at   TIMESTAMPTZ DEFAULT now(),
-    expires_at   TIMESTAMPTZ NOT NULL        -- granted_at + 14 days (7 trước 2026-08-02)
-);
-
--- Mở rộng addresses: cần biết owner để check trial khi tạo address mới
-ALTER TABLE addresses ADD COLUMN owner_phone TEXT;
-CREATE INDEX idx_addresses_owner_phone ON addresses(owner_phone);
-```
-
-**✅ AS-BUILT (khác thiết kế mẫu ở trên):** SĐT lưu ở `users.phone` (UNIQUE index bỏ qua NULL), **không phải** `addresses.owner_phone` — trigger tra `users.phone` qua `addresses.manager_id` thay vì cột riêng trên `addresses`. RPC thật là `set_my_phone(p_phone)`, không phải qua `create_address()`. `trial_grants.address_id` đã đổi thành **nullable + `ON DELETE SET NULL`** (migration `20260622_fix_trial_phone_change_loophole.sql`) — xem §1.
-
-### Trial grant flow
-
-```
-User signup → verify OTP → INSERT auth.users với phone confirmed
-  ↓
-User tạo address đầu tiên
-  ↓
-RPC create_address():
-    INSERT trial_grants(address_id, expires_at = now() + interval '3 days');
-    INSERT address_subscriptions(tier='basic', valid_from=today, valid_to=today+3, amount_paid=0);
-    INSERT address_subscriptions(tier='pro', valid_from=today, valid_to=today+3, amount_paid=0);
-```
-
-**Edge case**: user xoá address rồi tạo lại — `trial_grants.phone` đã tồn tại, không trial lại.
+**✅ AS-BUILT:** SĐT lưu ở `users.phone` (UNIQUE index bỏ qua NULL), **không phải** `addresses.owner_phone` — trigger tra `users.phone` qua `addresses.manager_id` thay vì cột riêng trên `addresses`. RPC thật là `set_my_phone(p_phone)`, không phải qua `create_address()`. `trial_grants.address_id` đã đổi thành **nullable + `ON DELETE SET NULL`** (migration `20260622_fix_trial_phone_change_loophole.sql`) — xem §1.
 
 ---
 

@@ -24,12 +24,12 @@ export async function fetchMonetizationEnabled(): Promise<boolean> {
 }
 
 // note='trial' → RPC tự dùng 7 ngày cố định, bỏ qua months (20260709_admin_mock_trial_grant.sql).
-export const grantSubscription = (addressIds: UUID[], modules: string[], months: number, amountPaid: number, note: string) =>
-    rpc('admin_set_subscription', { p_address_ids: addressIds, p_modules: modules, p_months: months, p_amount_paid: amountPaid, p_note: note })
+export const grantSubscription = (addressIds: UUID[], modules: string[], note: string) =>
+    rpc('admin_set_subscription', { p_address_ids: addressIds, p_modules: modules, p_months: 1, p_amount_paid: 0, p_note: note })
 
-// modules = null → xoá hết.
-export const resetSubscription = (addressIds: UUID[], modules: string[] | null = null) =>
-    rpc('admin_reset_subscription', { p_address_ids: addressIds, p_modules: modules })
+// p_modules = null → xoá hết.
+export const resetSubscription = (addressIds: UUID[]) =>
+    rpc('admin_reset_subscription', { p_address_ids: addressIds, p_modules: null })
 
 export const createPaymentIntent = (addressIds: UUID[], months: number, amount: number) =>
     rpc<string>('create_payment_intent', { p_address_ids: addressIds, p_months: months, p_amount: amount })

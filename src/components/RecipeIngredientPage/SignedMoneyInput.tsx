@@ -37,11 +37,9 @@ interface Props {
     value: string
     onChange: (value: string) => void
     onKeyDown?: KeyboardEventHandler<HTMLInputElement>
-    onBlur?: () => void
-    autoFocus?: boolean
 }
 
-export default function SignedMoneyInput({ value, onChange, onKeyDown, onBlur, autoFocus }: Props) {
+export default function SignedMoneyInput({ value, onChange, onKeyDown }: Props) {
     const negative = value.startsWith('-')
     return (
         <SignedBox negative={negative} onToggle={() => onChange(negative ? value.slice(1) : '-' + value)} suffix="đ">
@@ -49,12 +47,10 @@ export default function SignedMoneyInput({ value, onChange, onKeyDown, onBlur, a
                 type="text"
                 inputMode="decimal"
                 placeholder="Giá"
-                autoFocus={autoFocus}
                 className={SIGNED_INPUT_CLASS}
                 value={value}
                 onChange={e => onChange(formatSignedVNDInput(e.target.value))}
                 onKeyDown={onKeyDown}
-                onBlur={onBlur}
             />
         </SignedBox>
     )

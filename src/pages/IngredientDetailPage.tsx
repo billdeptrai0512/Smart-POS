@@ -504,23 +504,10 @@ export default function IngredientDetailPage() {
                 onViewModeChange={setViewMode}
                 dateNav={viewMode === 'history' ? (
                     <DateRangePicker
-                        scope={dScope}
+                        {...dateScope.pickerProps}
                         rangeLabel={rangeLabel}
                         rangeStartISO={dateStringVN(new Date(fromDate))}
                         rangeEndISO={dateStringVN(new Date(toDate))}
-                        dayInputValue={dateScope.dayInputValue}
-                        customRange={dCustom}
-                        todayISO={dateScope.todayISO}
-                        canGoForwardDay={dateScope.canGoForwardDay}
-                        canGoForward={dateScope.canGoForwardPeriod}
-                        onPrevDay={dateScope.goPrevDay}
-                        onNextDay={dateScope.goNextDay}
-                        onOffsetPrev={dateScope.goOffsetPrev}
-                        onOffsetNext={dateScope.goOffsetNext}
-                        onRangeChange={dateScope.applyRange}
-                        onShiftRange={dateScope.shiftRange}
-                        canShiftRangeForward={dateScope.canShiftRangeForward}
-                        onPresetSelect={dateScope.applyPreset}
                     />
                 ) : undefined}
             />

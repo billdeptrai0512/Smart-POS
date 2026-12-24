@@ -10,7 +10,6 @@ import { useVisualViewportBox } from '../../hooks/useVisualViewportBox'
 interface ShellProps {
     onClose?: () => void  // undefined = backdrop không đóng (vd đang lưu)
     zIndexClass?: string
-    className?: string
     panelClassName?: string
     children: ReactNode
 }
@@ -18,9 +17,9 @@ interface ShellProps {
 // Slides up from the bottom (mobile action-sheet style). Backdrop click closes;
 // clicking the panel itself does not (stopPropagation), since the outer wrapper
 // — not the backdrop — owns the close handler here.
-export function BottomSheet({ onClose, zIndexClass = 'z-[100]', className = '', panelClassName, children }: ShellProps) {
+export function BottomSheet({ onClose, zIndexClass = 'z-[100]', panelClassName, children }: ShellProps) {
     return (
-        <div className={`fixed inset-0 ${zIndexClass} flex items-end justify-center ${className}`} onClick={onClose}>
+        <div className={`fixed inset-0 ${zIndexClass} flex items-end justify-center`} onClick={onClose}>
             <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
             <div className={`relative ${panelClassName}`} onClick={e => e.stopPropagation()}>
                 {children}
@@ -32,10 +31,10 @@ export function BottomSheet({ onClose, zIndexClass = 'z-[100]', className = '', 
 // Centered dialog. The backdrop (not the wrapper) owns the close handler, so the
 // panel needs no stopPropagation — it's a sibling, never a bubble target of a
 // backdrop click.
-export function Dialog({ onClose, zIndexClass = 'z-50', className = '', panelClassName, children }: ShellProps) {
+export function Dialog({ onClose, zIndexClass = 'z-50', panelClassName, children }: ShellProps) {
     const vvBox = useVisualViewportBox()
     return (
-        <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center ${className}`} style={vvBox}>
+        <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center`} style={vvBox}>
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
             <div className={`relative ${panelClassName}`}>
                 {children}
@@ -195,17 +194,16 @@ interface FormDialogProps {
     canSubmit: boolean
     onClose: () => void
     onConfirm: () => void
-    confirmLabel?: string
     children: ReactNode
 }
 
-export function FormDialog({ title, saving, canSubmit, onClose, onConfirm, confirmLabel = 'Tạo', children }: FormDialogProps) {
+export function FormDialog({ title, saving, canSubmit, onClose, onConfirm, children }: FormDialogProps) {
     return (
         <Dialog onClose={() => !saving && onClose()} panelClassName={MODAL_PANEL}>
             <ModalHeader title={title} onClose={onClose} hideClose={saving} />
             <div className="overflow-y-auto overscroll-contain p-5 flex flex-col gap-3 [&>*]:shrink-0">{children}</div>
             <div className="p-5 pt-3 border-t border-border/40">
-                <ModalActions confirmLabel={confirmLabel} onCancel={onClose} onConfirm={onConfirm} loading={saving} confirmDisabled={!canSubmit} />
+                <ModalActions confirmLabel="Tạo" onCancel={onClose} onConfirm={onConfirm} loading={saving} confirmDisabled={!canSubmit} />
             </div>
         </Dialog>
     )

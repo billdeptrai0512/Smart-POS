@@ -147,7 +147,6 @@ export function computeCashFlowTotals({
 //  - online orders:  { total, total_cost?, created_at, order_items: [{ product_id, quantity, unit_cost?, extra_ids? }] }
 //  - offline orders: { total, totalCost?, createdAt, cart: [{ productId, quantity, unitCost?, extras: [{ id, name, price }] }] }
 //
-// `useTotalCostShortcut`: when true, trusts o.total_cost (Range) and skips per-item COGS sum.
 export function aggregateOrderStats({
     orders,
     productMap,
@@ -156,10 +155,9 @@ export function aggregateOrderStats({
     recipes,
     extraIngredients,
     ingredientCosts,
-    useTotalCostShortcut = false,
 }: {
     orders?: Row[] | null; productMap: Map<string, Row>; extraPriceMap: Record<string, number>; extraNameMap: Record<string, string>
-    recipes: RecipeRow[]; extraIngredients: ExtraIngredients; ingredientCosts: Record<string, number>; useTotalCostShortcut?: boolean
+    recipes: RecipeRow[]; extraIngredients: ExtraIngredients; ingredientCosts: Record<string, number>
 }) {
     let totalRevenue = 0, totalDiscount = 0, totalCOGS = 0
     const productStats: Record<string, { qty: number; revenue: number; cost: number; variants: Record<string, number> }> = {}
@@ -182,9 +180,6 @@ export function aggregateOrderStats({
             hourlyRevenue[hour] = (hourlyRevenue[hour] || 0) + orderTotal
         }
 
-        const hasOrderCost = useTotalCostShortcut && o.total_cost > 0
-        if (hasOrderCost) totalCOGS += o.total_cost
-
         const items = o.order_items || o.cart || o.orderItems || []
         for (const i of items) {
             const qty = i.quantity || i.qty || 1
@@ -193,14 +188,11 @@ export function aggregateOrderStats({
 
             soldProducts.add(productId)
 
-            let cost = 0
-            if (!hasOrderCost) {
-                const snapshotCost = i.unit_cost || i.unitCost || 0
-                cost = snapshotCost > 0
-                    ? snapshotCost
-                    : calculateItemCost(productId, i.extras || [], recipes, extraIngredients, ingredientCosts)
-                totalCOGS += cost * qty
-            }
+            const snapshotCost = i.unit_cost || i.unitCost || 0
+            const cost = snapshotCost > 0
+                ? snapshotCost
+                : calculateItemCost(productId, i.extras || [], recipes, extraIngredients, ingredientCosts)
+            totalCOGS += cost * qty
 
             if (hour !== null) {
                 const name = prodDef?.name || i.name || i.products?.name || '?'

@@ -5,8 +5,8 @@ import type { Discount } from '../types/domain'
 // đó — trùng logic ở CartListModal (giỏ chưa gửi) và OrdersList (đơn đã chốt), tách
 // ra đây để khỏi lặp 2 lần. preview reset mỗi khi đổi/đóng dòng đang sửa để không
 // dính preview của dòng cũ.
-export function useDiscountEditing(initialId: string | null = null) {
-    const [editingId, setEditingId] = useState<string | null>(initialId)
+export function useDiscountEditing() {
+    const [editingId, setEditingId] = useState<string | null>(null)
     const [preview, setPreview] = useState<Discount | null>(null)
 
     function toggleEditing(id: string) {

@@ -10,10 +10,6 @@ interface Snapshot {
     discount_programs?: Row[]; discount_program_products?: Row[]; expense_categories?: Row[]
     source_address_id?: UUID | null
 }
-interface CloneOptions {
-    menu?: boolean; recipes?: boolean; extras?: boolean; ingredients?: boolean
-    toppings?: boolean; discounts?: boolean; expenseCategories?: boolean
-}
 type CloneProgress = (p: { phase: string; count: number }) => void
 
 /**
@@ -32,8 +28,7 @@ type CloneProgress = (p: { phase: string; count: number }) => void
  *   - cloneAddressConfig — same-account: get_address_config RPC (ownership guard).
  *   - cloneFromShareCode — cross-account: get_shared_config RPC (authorized by share code).
  *
- * options = { menu, recipes, extras, ingredients, toppings, discounts, expenseCategories }   (all default true)
- * onProgress = ({ phase, count }) => void   (phase: tên option ở trên)
+ * onProgress = ({ phase, count }) => void   (phase: menu, recipes, extras, ingredients, toppings, discounts, expenseCategories)
  */
 
 // Snapshot = JSON của address_config_snapshot (supabase/migrations/20261010_clone_full_config.sql),
@@ -59,8 +54,7 @@ async function insertAll(table: string, rows: Row[], errMsg: string) {
 }
 
 // Write a snapshot into a freshly-created target address.
-async function applySnapshot(targetAddressId: UUID, snapshot: Snapshot, options?: CloneOptions, onProgress?: CloneProgress) {
-    const opts = { menu: true, recipes: true, extras: true, ingredients: true, toppings: true, discounts: true, expenseCategories: true, ...options }
+async function applySnapshot(targetAddressId: UUID, snapshot: Snapshot, onProgress?: CloneProgress) {
     const emit = (phase: string, count: number) => { try { onProgress?.({ phase, count }) } catch { /* never let UI bug break clone */ } }
 
     const productIdMap = new Map<string, string>() // source product id → target product id
@@ -91,7 +85,7 @@ async function applySnapshot(targetAddressId: UUID, snapshot: Snapshot, options?
     }
 
     // ── 1. Menu = products (price + sort_order + count_as_cup live on this row) ─────
-    if (opts.menu) {
+    {
         const list = snapshot.products || []
         emit('menu', list.length)
 
@@ -121,7 +115,7 @@ async function applySnapshot(targetAddressId: UUID, snapshot: Snapshot, options?
     }
 
     // ── 2. Recipes (per-address overrides; globals are shared and inherited automatically) ──
-    if (opts.recipes && productIdMap.size > 0) {
+    if (productIdMap.size > 0) {
         const rows = (snapshot.recipes || [])
             .map(r => {
                 const newPid = productIdMap.get(r.product_id)
@@ -141,7 +135,7 @@ async function applySnapshot(targetAddressId: UUID, snapshot: Snapshot, options?
     }
 
     // ── 3. Extras = product_extras + extra_ingredients (need product idMap and extra idMap) ──
-    if (opts.extras && productIdMap.size > 0) {
+    if (productIdMap.size > 0) {
         const extraIdMap = new Map<string, string>()
         const extraRows: Row[] = []
         for (const e of snapshot.extras || []) {
@@ -175,7 +169,7 @@ async function applySnapshot(targetAddressId: UUID, snapshot: Snapshot, options?
     }
 
     // ── 4. Ingredients = nhóm + ingredient_costs (đủ cột) + ingredient_sort_order ───
-    if (opts.ingredients) {
+    {
         const costs = snapshot.costs || []
         emit('ingredients', costs.length)
 
@@ -204,7 +198,7 @@ async function applySnapshot(targetAddressId: UUID, snapshot: Snapshot, options?
     }
 
     // ── 5. Toppings = toppings + công thức (topping_ingredients) + món áp dụng (product_toppings) ──
-    if (opts.toppings) {
+    {
         const toppingIdMap = new Map<string, string>()
         const toppingRows = remapRows(snapshot.toppings, toppingIdMap, targetAddressId)
         emit('toppings', toppingRows.length)
@@ -222,7 +216,7 @@ async function applySnapshot(targetAddressId: UUID, snapshot: Snapshot, options?
     }
 
     // ── 6. Chương trình giảm giá = discount_programs (đủ cột, giữ nguyên bật/tắt) + món áp dụng ──
-    if (opts.discounts) {
+    {
         const programIdMap = new Map<string, string>()
         const programRows = remapRows(snapshot.discount_programs, programIdMap, targetAddressId)
         emit('discounts', programRows.length)
@@ -236,7 +230,7 @@ async function applySnapshot(targetAddressId: UUID, snapshot: Snapshot, options?
 
     // ── 7. Danh mục chi phí: thay bộ nhãn mặc định do trigger seed bằng bộ của nguồn ──────────
     // Địa chỉ mới chưa có khoản chi nào trỏ vào nhãn nên xoá được; nguồn rỗng thì giữ mặc định.
-    if (opts.expenseCategories && snapshot.expense_categories?.length) {
+    if (snapshot.expense_categories?.length) {
         emit('expenseCategories', snapshot.expense_categories.length)
         const { error: delErr } = await supabase.from('expense_categories').delete().eq('address_id', targetAddressId)
         if (delErr) throw new Error('Lỗi khi dọn danh mục chi phí mặc định: ' + delErr.message)
@@ -255,23 +249,23 @@ async function applySnapshot(targetAddressId: UUID, snapshot: Snapshot, options?
     return { productCount: productIdMap.size }
 }
 
-export async function cloneAddressConfig(sourceAddressId: UUID, targetAddressId: UUID, options: CloneOptions = {}, onProgress?: CloneProgress) {
+export async function cloneAddressConfig(sourceAddressId: UUID, targetAddressId: UUID, onProgress?: CloneProgress) {
     const { data, error } = await supabase.rpc('get_address_config', { p_address_id: sourceAddressId })
     if (error || !data) throw new Error('Lỗi khi đọc cấu hình nguồn: ' + (error?.message || 'không có dữ liệu'))
-    return applySnapshot(targetAddressId, data, options, onProgress)
+    return applySnapshot(targetAddressId, data, onProgress)
 }
 
 /**
  * Cross-account clone: read source config via share code (RPC bypasses RLS),
  * write into target (owned by caller), then record referral attribution.
  */
-export async function cloneFromShareCode(code: string, targetAddressId: UUID, onProgress?: CloneProgress) {
+export async function cloneFromShareCode(code: string, targetAddressId: UUID) {
 
     const { data, error } = await supabase.rpc('get_shared_config', { p_code: code })
     if (error) throw new Error(error.message || 'Mã không hợp lệ')
     if (!data) throw new Error('Mã không hợp lệ hoặc đã hết hạn')
 
-    const result = await applySnapshot(targetAddressId, data, {}, onProgress)
+    const result = await applySnapshot(targetAddressId, data)
 
     // Referral attribution (best-effort — clone already succeeded, don't fail on this).
     await markReferred(data.source_address_id, targetAddressId)

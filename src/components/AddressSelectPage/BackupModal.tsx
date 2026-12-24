@@ -107,7 +107,7 @@ export default function BackupModal({ sourceAddress, onClose, onBack }: { source
         try {
             const newAddr = await createNewAddress(cleanName)
             createdAddressId = newAddr.id
-            await cloneAddressConfig(sourceAddress.id, createdAddressId, {}, setProgress)
+            await cloneAddressConfig(sourceAddress.id, createdAddressId, setProgress)
             setDone(true)
         } catch (err) {
             // Best-effort cleanup: if clone failed midway, the new address is half-populated and useless.

@@ -1,9 +1,14 @@
 // Unified day + custom-range date control via DatePicker (range mode).
 import type { ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import HistoryTabsBar from './HistoryTabsBar'
+import MenuTabsBar from '../common/MenuTabsBar'
 import DatePicker, { type DateRange } from '../common/DatePicker'
 import { formatIsoShort, formatIsoDisplay, type PresetRange } from '../common/datePickerUtils'
+
+const TABS = [
+    { key: 'sales', label: 'Bán hàng' },
+    { key: 'expense', label: 'Chi phí', activeColor: 'bg-danger' },
+]
 
 interface DateRangePickerProps {
     scope: string
@@ -60,7 +65,7 @@ export default function HistoryHeader({
             </div>
 
             {belowTitle}
-            {activeTab && <HistoryTabsBar activeTab={activeTab} onSelect={onTabSelect} />}
+            {activeTab && <MenuTabsBar tabs={TABS} activeTab={activeTab} onSelect={onTabSelect} />}
             {belowTabs}
             </div>
         </header>

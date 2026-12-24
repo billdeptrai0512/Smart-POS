@@ -18,7 +18,6 @@ interface Props {
     onBlur?: FocusEventHandler<HTMLInputElement>
     placeholder?: string
     disabled?: boolean
-    autoFocus?: boolean
     inputRef?: Ref<HTMLInputElement>
     size?: 'sm' | 'md' | 'lg'
     align?: 'right' | 'left' | 'center'
@@ -34,7 +33,6 @@ export default function MoneyInput({
     onBlur,
     placeholder = '0',
     disabled = false,
-    autoFocus = false,
     inputRef,
     size = 'md',           // 'sm' (history row) | 'md' (default) | 'lg' (hero amount)
     align = 'right',       // 'right' (default) | 'left' | 'center'
@@ -63,7 +61,6 @@ export default function MoneyInput({
                 onBlur={onBlur}
                 placeholder={placeholder}
                 disabled={disabled}
-                autoFocus={autoFocus}
                 className={`w-full bg-transparent ${sizeCls} ${alignCls} ${weightCls} text-text tabular-nums placeholder:text-text-secondary/40 focus:outline-none disabled:opacity-50`}
             />
             {(value || alwaysUnit) && (

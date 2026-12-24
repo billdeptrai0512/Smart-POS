@@ -248,6 +248,21 @@ function FillRow({ ingredient, amount, unit, unitCost, canEdit, showCost, allowN
         </button>
     ))
 
+    const amountInput = (className: string) => (
+        <input
+            type="text"
+            inputMode="decimal"
+            autoFocus={autoFocus}
+            value={draft}
+            disabled={!canEdit}
+            onChange={e => setDraft(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
+            onBlur={commit}
+            placeholder="—"
+            className={className}
+        />
+    )
+
     return (
         // Hàng tùy chọn: 3 cột [tên + ✕ | ô nhập (giữa hàng) | kết quả (sát mép phải)] — cột kết quả cùng mép với định lượng chính phía trên.
         <div className={`${inExtra ? 'grid grid-cols-[1fr_auto_minmax(4.25rem,auto)] pl-0 pr-3 max-[329px]:pr-2' : 'flex px-3 max-[329px]:px-2'} items-center gap-2 max-[329px]:gap-1.5 py-2 rounded-[12px] bg-surface-light`}>
@@ -263,32 +278,10 @@ function FillRow({ ingredient, amount, unit, unitCost, canEdit, showCost, allowN
                 // ± + ô số gom 1 khối (bàn phím decimal trên mobile không có phím "-"). Dùng cho extra
                 // "bớt nguyên liệu". Nút dấu chặn mousedown để không blur→commit khi bấm.
                 <SignedBox negative={negative} onToggle={toggleSign} saved={saved} suffix={unit} className="w-[88px] max-[329px]:w-[80px]">
-                    <input
-                                type="text"
-                                inputMode="decimal"
-                                autoFocus={autoFocus}
-                                value={draft}
-                                disabled={!canEdit}
-                                onChange={e => setDraft(e.target.value)}
-                                onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
-                                onBlur={commit}
-                                placeholder="—"
-                                className={SIGNED_INPUT_CLASS}
-                            />
+                    {amountInput(SIGNED_INPUT_CLASS)}
                 </SignedBox>
             ) : (
-                <input
-                            type="text"
-                            inputMode="decimal"
-                            autoFocus={autoFocus}
-                            value={draft}
-                            disabled={!canEdit}
-                            onChange={e => setDraft(e.target.value)}
-                            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
-                            onBlur={commit}
-                            placeholder="—"
-                            className={`w-[60px] max-[329px]:w-11 bg-bg border ${saved ? 'border-success' : 'border-border/60'} rounded-lg px-2 py-1.5 text-[13px] text-text text-right focus:outline-none focus:border-primary disabled:opacity-60 no-spin`}
-                        />
+                amountInput(`w-[60px] max-[329px]:w-11 bg-bg border ${saved ? 'border-success' : 'border-border/60'} rounded-lg px-2 py-1.5 text-[13px] text-text text-right focus:outline-none focus:border-primary disabled:opacity-60 no-spin`)
             )}
             {baseAmount != null ? (
                 // Tổng thực pha = định mức gốc + mức lệch của tùy chọn. Chỉ hiện ở extra;

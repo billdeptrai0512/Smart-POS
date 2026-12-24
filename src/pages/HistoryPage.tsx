@@ -61,12 +61,7 @@ export default function HistoryPage() {
     // hook so /history and /report stay in lock-step. Seeded from nav state
     // so a window survives the Nhật ký ↔ Báo cáo tab switch.
     const date = useDateScope(location.state)
-    const {
-        scope, offset, customRange,
-        todayISO, dayInputValue, canGoForwardDay, canGoForwardPeriod,
-        goPrevDay, goNextDay, goOffsetPrev, goOffsetNext,
-        applyRange, shiftRange, canShiftRangeForward, applyPreset,
-    } = date
+    const { scope, offset, customRange, dayInputValue } = date
 
     // ─── Orders state ─────────────────────────────────────────────────
     const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -364,26 +359,13 @@ export default function HistoryPage() {
             <HistoryHeader
                 rangeLabel={rangeLabel}
                 totalCups={totalCups}
-                scope={scope}
+                {...date.pickerProps}
                 isReadOnly={isReadOnly}
-                canGoForward={canGoForwardPeriod}
                 activeTab={activeTab}
                 onTabSelect={setActiveTab}
-                onOffsetPrev={goOffsetPrev}
-                onOffsetNext={goOffsetNext}
                 rangeStartISO={rangeStart ? dateStringVN(rangeStart) : undefined}
                 rangeEndISO={rangeEnd ? dateStringVN(rangeEnd) : undefined}
                 belowTitle={tour.step === 'date' && tour.inlineBar}
-                dayInputValue={dayInputValue}
-                todayISO={todayISO}
-                canGoForwardDay={canGoForwardDay}
-                onPrevDay={goPrevDay}
-                onNextDay={goNextDay}
-                customRange={customRange}
-                onRangeChange={applyRange}
-                onShiftRange={shiftRange}
-                canShiftRangeForward={canShiftRangeForward}
-                onPresetSelect={applyPreset}
                 labelPrefix={activeTab === 'sales' && timeFiltered ? `${timeFrom} – ${timeTo} | ` : ''}
                 pickerExtra={activeTab === 'sales' && (
                     // Thứ tự trong lịch: ngày → khung giờ → Chọn nhanh; tiêu đề divider cùng kiểu "Chọn nhanh" (DatePicker).

@@ -147,7 +147,7 @@ export default function AdminReconciliationPage() {
         setError(null)
         try {
             if (item.intent_id) await resolvePaymentIntent(item.intent_id, grant)
-            else if (grant) await grantSubscription([item.address_id!], [ALL_TIER], 1, 0, 'trial')
+            else if (grant) await grantSubscription([item.address_id!], [ALL_TIER], 'trial')
             else await dismissAttention(item.address_id!, item.reason)
             setData((d) => d && (item.intent_id
                 ? { ...d, payment_issues: (d.payment_issues ?? []).filter((i) => i.intent_id !== item.intent_id) }

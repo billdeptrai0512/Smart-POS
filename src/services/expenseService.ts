@@ -172,12 +172,12 @@ export async function fetchExpenseCategories(addressId?: UUID | null): Promise<E
     })
 }
 
-export async function insertExpenseCategory(addressId: UUID | null | undefined, { name, group_section, sort_order = 100 }: { name: string; group_section: string; sort_order?: number }): Promise<ExpenseCategory> {
+export async function insertExpenseCategory(addressId: UUID | null | undefined, { name, group_section }: { name: string; group_section: string }): Promise<ExpenseCategory> {
     if (!addressId) throw new Error('addressId required')
     invalidateReportCache(addressId)
     const { data, error } = await supabase
         .from('expense_categories')
-        .insert({ address_id: addressId, name, group_section, sort_order })
+        .insert({ address_id: addressId, name, group_section, sort_order: 100 })
         .select()
         .single()
     if (error) throw error
