@@ -79,10 +79,6 @@ export interface CartItem {
     quantity: number
     extras: CartExtra[]
     toppings: CartTopping[]
-    /** Present only on enriched offline-queue items. */
-    unitCost?: number
-    extraIds?: string[]
-    toppingIds?: string[]
     /** Per-line discount, set via the cart list's per-item discount modal. */
     discount?: Discount
     /** Per-line kitchen note, set via CartListModal. */

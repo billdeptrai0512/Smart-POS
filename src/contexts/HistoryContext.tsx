@@ -20,7 +20,6 @@ export interface HistoryContextValue {
     handleUpdateExpense: (expenseId: UUID, updates: Row) => Promise<Row>
     handleDeleteExpense: (expenseId: UUID) => Promise<void>
     refreshTodayExpenses: () => Promise<void>
-    userRole: string
 }
 
 export const HistoryContext = createContext<HistoryContextValue | null>(null)

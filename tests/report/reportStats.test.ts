@@ -53,21 +53,20 @@ describe('splitExpenses (thực chi model)', () => {
         expect(refillNvl).toBe(0)
     })
 
-    it('refillTotal = refillNvl + refillFreeForm', () => {
+    it('tách nhập NVL và nhập tự do', () => {
         const expenses = [
             { amount: 1000, is_refill: true, metadata: { ingredient: 'sugar' } },
             { amount: 50, is_refill: true, metadata: { free_form: true } },
         ]
-        const { refillTotal } = splitExpenses(expenses)
-        expect(refillTotal).toBe(1050)
+        expect(splitExpenses(expenses)).toEqual({ dailyExpense: 0, refillNvl: 1000, refillFreeForm: 50 })
     })
 
     it('handles empty / null input', () => {
         expect(splitExpenses([])).toEqual({
-            dailyExpense: 0, refillNvl: 0, refillFreeForm: 0, refillTotal: 0,
+            dailyExpense: 0, refillNvl: 0, refillFreeForm: 0,
         })
         expect(splitExpenses(null)).toEqual({
-            dailyExpense: 0, refillNvl: 0, refillFreeForm: 0, refillTotal: 0,
+            dailyExpense: 0, refillNvl: 0, refillFreeForm: 0,
         })
     })
 })

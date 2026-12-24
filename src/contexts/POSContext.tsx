@@ -782,8 +782,6 @@ export function POSProvider() {
         }
     }
 
-    const userRole = profile?.role || 'staff'
-
     // ---- Memoized slices ----
     // Each useMemo's deps list only the state this slice exposes. A change to,
     // say, todayOrders won't recompute cartValue → useCart consumers don't
@@ -813,10 +811,9 @@ export function POSProvider() {
     const historyValue = useMemo<HistoryContextValue>(() => ({
         todayOrders, todayExpenses, isLoadingHistory, justArrivedIds,
         handleLoadHistory, handleDeleteOrder, handleUpdateOrderDiscount, handleAddExpense, handleUpdateExpense, handleDeleteExpense, refreshTodayExpenses,
-        userRole,
         // deliberately partial deps, see comment above
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }), [todayOrders, todayExpenses, isLoadingHistory, justArrivedIds, userRole])
+    }), [todayOrders, todayExpenses, isLoadingHistory, justArrivedIds])
 
     return (
         <CartContext.Provider value={cartValue}>

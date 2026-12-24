@@ -57,7 +57,7 @@ export function splitExpenses(expenses?: Row[] | null) {
             dailyExpense += e.amount
         }
     }
-    return { dailyExpense, refillNvl, refillFreeForm, refillTotal: refillNvl + refillFreeForm }
+    return { dailyExpense, refillNvl, refillFreeForm }
 }
 
 // Dòng tiền tiền-mặt phân theo cờ "trước/sau chốt ca tiền" lưu trên TỪNG phiếu.
