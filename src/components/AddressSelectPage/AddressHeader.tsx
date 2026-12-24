@@ -105,8 +105,8 @@ export default function AddressHeader({ isStaff, activeTab, setActiveTab, profil
                             <Stat label="Tổng thực thu:" value={actual != null ? formatVND(actual) : null} pct={actual != null && today ? deltaPct(actual, today.prevActual) : null} />
                             <Stat label="Tổng lợi nhuận:" value={profit != null ? formatVND(profit) : null} pct={profit != null && today ? deltaPct(profit, today.prevRevenue - today.prevCost) : null} />
                             <button type="button" aria-label="Xem tổng hợp toàn chuỗi" onClick={onOpenReport} className="absolute inset-0 rounded-[20px] cursor-pointer active:bg-border/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-                                <span className="absolute top-3 right-3 h-7 pl-3 pr-2 flex items-center gap-0.5 rounded-full bg-primary/10 text-primary text-[12px] font-bold">
-                                    Chi tiết <ChevronRight size={14} strokeWidth={2.5} />
+                                <span className="absolute top-3 right-3 w-7 h-7 flex items-center justify-center rounded-full bg-primary/10 text-primary">
+                                    <ChevronRight size={14} strokeWidth={2.5} />
                                 </span>
                             </button>
                         </div>
