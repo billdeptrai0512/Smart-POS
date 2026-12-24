@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabaseClient'
-import { computeSubscriptionStatus } from '../utils/subscriptionStatus'
 import type { UUID, Row } from '../types/domain'
 
 // Canonical login username: lowercase, only [a-z0-9_.-]. This is what the user
@@ -308,11 +307,11 @@ export async function fetchAddresses(managerId: UUID) {
     return { data, error: null }
 }
 
-// Trạng thái gói ('trial'|'paid'|'none') + rows thô cho từng address — 1 query
+// Rows gói thô (address_subscriptions) cho từng address — 1 query
 // duy nhất dùng chung cho sort BranchGrid, SubscriptionBadge (badge từng card) và
 // SubscriptionPanel (pill trạng thái từng dòng trong sheet chọn địa chỉ) — trước đây 3 nơi tự fetch riêng (N+1).
-export async function fetchSubscriptionStatuses(addressIds: UUID[]): Promise<{ statusMap: Record<string, string>; rowsMap: Record<string, Row[]> } | null> {
-    if (!addressIds.length) return { statusMap: {}, rowsMap: {} }
+export async function fetchSubscriptionStatuses(addressIds: UUID[]): Promise<Record<string, Row[]> | null> {
+    if (!addressIds.length) return {}
     const { data, error } = await supabase
         .from('address_subscriptions')
         .select('address_id, valid_from, valid_to, note, amount_paid')
@@ -326,12 +325,7 @@ export async function fetchSubscriptionStatuses(addressIds: UUID[]): Promise<{ s
     // Điền [] cho mọi địa chỉ: [] = chưa đăng ký, undefined = chưa tải (computeAccessGate phân biệt 2 ca này).
     const rowsMap: Record<string, Row[]> = Object.fromEntries(addressIds.map(id => [id, []]))
     ;(data || []).forEach(r => { rowsMap[r.address_id].push(r) })
-    const statusMap: Record<string, string> = {}
-    addressIds.forEach(id => {
-        // 0 row = chưa đăng ký (không còn free tạm từ 20261044) → computeSubscriptionStatus([]) = 'none'.
-        statusMap[id] = computeSubscriptionStatus(rowsMap[id]).status
-    })
-    return { statusMap, rowsMap }
+    return rowsMap
 }
 
 // Translate Postgres unique-violation (23505) into a user-facing message.

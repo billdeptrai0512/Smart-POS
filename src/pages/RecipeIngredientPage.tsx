@@ -26,6 +26,7 @@ import { sortIngredients, getIngredientUnit, makeCategoryOf, registerNewIngredie
 import { useToast } from '../hooks/useToast'
 import { useSavingAction } from '../hooks/useSavingAction'
 import { useToppingDetail } from '../hooks/useToppingDetail'
+import ToggleSwitch from '../components/common/ToggleSwitch'
 import MenuTabsBar from '../components/common/MenuTabsBar'
 import ToppingSourceSection from '../components/RecipeIngredientPage/ToppingSourceSection'
 import ProductLinksSection from '../components/common/ProductLinksSection'
@@ -476,15 +477,7 @@ export default function RecipeIngredientPage() {
                 {canEdit && onDetail && (<>
                     {!isBatch && <div className="bg-surface border border-border/60 rounded-[14px] p-3 flex items-center gap-3">
                         <p className="flex-1 min-w-0 text-[13px] font-black text-text">{countAsCup ? 'Món này cộng vào số ly bán' : 'Món này không cộng vào số ly bán'}</p>
-                        <button
-                            onClick={toggleCountAsCup}
-                            role="switch"
-                            aria-checked={countAsCup}
-                            aria-label="Cộng vào số ly bán"
-                            className={`relative w-12 h-7 rounded-full shrink-0 transition-colors duration-200 ease-out ${countAsCup ? 'bg-primary' : 'bg-border'}`}
-                        >
-                            <span className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ease-out ${countAsCup ? 'translate-x-5' : ''}`} />
-                        </button>
+                        <ToggleSwitch checked={countAsCup} onChange={toggleCountAsCup} label="Cộng vào số ly bán" />
                     </div>}
                     <button onClick={handleDeleteFromMenu} className="w-full h-11 flex items-center justify-center gap-2 rounded-[14px] border border-danger/30 text-danger text-[13px] font-black hover:bg-danger/10 active:scale-[0.98] transition-all">
                         <Trash2 size={16} /> {isBatch ? 'Xóa thành phẩm' : 'Xóa món'}

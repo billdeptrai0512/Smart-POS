@@ -14,20 +14,18 @@ interface Props {
     onBack?: () => void // không truyền = nút ← nằm ở hàng địa chỉ phía trên (posShell)
     onSaveName: (name: string) => void
     price?: number
-    cost?: number // có truyền = hiện "Giá vốn: … |" trước giá bán
     priceLabel?: ReactNode
     onSavePrice?: (price: number) => void
     /** Chữ thay cho dòng giá (vd. "2 tùy chọn thêm" khi đang ở tab Tùy chọn thêm). */
     subtitle?: string
     action?: ReactNode
-    backClassName?: string
     children?: ReactNode
 }
 
 export default function EditableEntityHeader({
     name, nameTransform, canEdit, onBack, onSaveName,
-    price, priceLabel, onSavePrice, subtitle, cost,
-    action, backClassName = '', children,
+    price, priceLabel, onSavePrice, subtitle,
+    action, children,
 }: Props) {
     return (
         <header className="shrink-0 pt-3 pb-3 bg-surface border-b border-border/60 shadow-sm relative z-20 flex flex-col px-4 gap-3">
@@ -35,7 +33,7 @@ export default function EditableEntityHeader({
                 {onBack && (
                     <button
                         onClick={onBack}
-                        className={`${ICON_BTN} ${backClassName}`}
+                        className={ICON_BTN}
                         title="Trở về"
                     >
                         <ArrowLeft size={20} strokeWidth={2.5} />
@@ -59,11 +57,6 @@ export default function EditableEntityHeader({
                             <div className="text-[12px] font-bold text-text-secondary leading-none mt-1 w-full">{subtitle}</div>
                         ) : onSavePrice && (
                             <div className="flex items-center justify-center gap-1.5 text-[12px] font-bold text-text-secondary leading-none mt-1 w-full">
-                                {cost !== undefined && <>
-                                    <span className="uppercase">Giá vốn:</span>
-                                    <span className="text-primary">{formatVND(cost)}</span>
-                                    <span className="text-border">|</span>
-                                </>}
                                 <span className="uppercase">{priceLabel}</span>
                                 <InlineEditor
                                     value={price}

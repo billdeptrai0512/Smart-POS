@@ -65,7 +65,6 @@ describe('getMonthGrid', () => {
         const grid = getMonthGrid(parseIsoDay('2026-05-15'))
         const firstOfMonth = grid.find(c => c.iso === '2026-05-01')
         expect(firstOfMonth).toBeDefined()
-        expect(firstOfMonth.weekday).toBe(4) // Friday in Mon-based index
         const idx = grid.indexOf(firstOfMonth)
         expect(idx).toBe(4) // 4 leading (outside) cells before it
         // Everything before the 1st is flagged outside (previous month).
@@ -98,7 +97,6 @@ describe('getMonthGrid', () => {
         const grid = getMonthGrid(parseIsoDay('2026-06-10'))
         expect(grid[0].iso).toBe('2026-06-01')
         expect(grid[0].outside).toBe(false)
-        expect(grid[0].weekday).toBe(0) // Monday
     })
 
     it('handles February (28 days) without drift', () => {

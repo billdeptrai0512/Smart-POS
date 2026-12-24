@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useNavigate, Navigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
@@ -172,22 +172,6 @@ function KpiRow({ stages, attentionCount }: { stages: Record<string, number> | n
                 onClick={() => navigate('/admin/reconciliation')}
             />
         </div>
-    )
-}
-
-function StatRow({ dotClass, label, value, onClick }: { dotClass?: string; label: string; value: ReactNode; onClick?: () => void }) {
-    const Tag = onClick ? 'button' : 'div'
-    return (
-        <Tag
-            onClick={onClick}
-            className={`flex items-center justify-between text-[12.5px] w-full ${onClick ? 'text-left hover:opacity-80 active:scale-[0.99] transition-all' : ''}`}
-        >
-            <span className={`flex items-center gap-2 ${onClick ? 'text-warning font-bold' : 'text-text-secondary'}`}>
-                {dotClass && <i className={`w-[7px] h-[7px] rounded-full inline-block ${dotClass}`} />}
-                {label}
-            </span>
-            <span className={`font-black tabular-nums ${onClick ? 'text-warning' : 'text-text'}`}>{value}</span>
-        </Tag>
     )
 }
 

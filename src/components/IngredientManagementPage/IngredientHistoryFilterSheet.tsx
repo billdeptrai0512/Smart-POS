@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react'
 import { X, Layers, type LucideIcon, PackagePlus, Scale, Store, Ban, FlaskConical, CircleDollarSign, CircleCheck } from 'lucide-react'
 import { BottomSheet, SHEET_PANEL } from '../common/ModalShell'
 import Dropdown from '../common/Dropdown'
-import type { Row } from '../../types/domain'
 import type { HistoryKind, DebtStatus } from '../../utils/ingredientHistory'
 
 const HISTORY_KINDS: [HistoryKind, string, LucideIcon][] = [

@@ -29,8 +29,6 @@ interface Props {
     packVerb: string
     // Card Mua: gộp 4 ô (lưới 2×2) thành 1 hàng 3 nhãn — Tồn kho | Tối thiểu | Cần rút ra quầy (số = `have`).
     threeFields?: boolean
-    // Không gom món đã mua đủ vào dòng "Đã mua đủ (N)" — khách dùng thử vừa nhập kho phải thấy lại từng món.
-    expandDone?: boolean
     // Card Soạn của /pos: tick = TRỪ kho dự trữ → kho = 0 thì không tick được (viên "Nhập kho" nếu có onOpen, không thì "Hết kho"), kho thiếu thì nhãn ghi số lấy được.
     stockGate?: boolean
 }
@@ -66,7 +64,6 @@ export default function ShiftPrepCard({
     // nếu có pack_size, không thì "<packVerb> X <đơn vị>".
     packVerb,
     threeFields = false,
-    expandDone = false,
     stockGate = false,
 }: Props) {
     // Có onToggle = dạng checklist "Lấy/Soạn" (Chuẩn bị hôm nay, Soạn cho ngày mai); có thêm onSkip thì mới có nút ✕ bỏ qua.
@@ -91,8 +88,7 @@ export default function ShiftPrepCard({
     const split = skipMode && ordered.some(isUrgent) && ordered.some(it => !isUrgent(it))
     // Card Mua: món đã mua đủ gom thành 1 dòng "Đã mua đủ (N)" ở đáy, mặc định đóng — vẫn nằm trong items nên mẫu số tiến độ
     // đứng yên suốt ngày, chỉ không chiếm ~155px mỗi món. Bấm dòng đó để xem lại từng món.
-    const [doneToggled, setDoneToggled] = useState(false)
-    const doneOpen = expandDone || doneToggled
+    const [doneOpen, setDoneOpen] = useState(false)
     const doneCount = skipMode ? 0 : ordered.filter(it => it.done).length
 
     return (
@@ -344,10 +340,10 @@ export default function ShiftPrepCard({
                         const firstDone = !!it.done && !ordered[i - 1]?.done
                         return (
                             <Fragment key={rowKey}>
-                            {firstDone && !expandDone && (
+                            {firstDone && (
                                 <button
                                     type="button"
-                                    onClick={() => setDoneToggled(o => !o)}
+                                    onClick={() => setDoneOpen(o => !o)}
                                     aria-expanded={doneOpen}
                                     className="w-full py-2.5 border-b border-border/20 last:border-0 flex items-center gap-2 text-success text-[12px] font-black uppercase tracking-wide active:scale-[0.99] transition"
                                 >

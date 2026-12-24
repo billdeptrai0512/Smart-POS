@@ -9,7 +9,6 @@ import { pack2Of, type UsageMap } from '../../utils/inventory'
 import { SheetBody } from '../common/NoticeSheet'
 import ShiftPrepCard from '../DailyReportPage/ShiftPrepCard'
 import RestockModal from './RestockModal'
-import type { Row } from '../../types/domain'
 
 export type Prep = ReturnType<typeof useGroupPrep>
 

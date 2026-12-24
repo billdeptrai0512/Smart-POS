@@ -24,12 +24,11 @@ function daysInMonth(viewDate: Date) {
 // Grid runs Mon → Sun. Leading/trailing cells come from neighbour months and are
 // flagged `outside` so the renderer can dim them.
 //
-// Returns: [{ iso, day, outside, weekday }] of length 42.
+// Returns: [{ iso, day, outside }] of length 42.
 //   iso     — "YYYY-MM-DD"
 //   day     — 1..31 (day-of-month number to render in the cell)
 //   outside — true when cell belongs to previous/next month
-//   weekday — 0=Mon..6=Sun
-interface MonthCell { iso: string; day: number; outside: boolean; weekday: number }
+interface MonthCell { iso: string; day: number; outside: boolean }
 
 export function getMonthGrid(viewDate: Date) {
     const monthStart = startOfMonthVN(viewDate)
@@ -48,7 +47,6 @@ export function getMonthGrid(viewDate: Date) {
             iso,
             day: dayNum,
             outside: !inThisMonth,
-            weekday: i % 7,
         })
     }
     return cells

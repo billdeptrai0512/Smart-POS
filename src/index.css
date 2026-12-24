@@ -48,9 +48,7 @@ img[src^="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP"] {
   /* Accent – KOPOS tag orange */
   --color-primary: #f4774b;
   --color-primary-hover: #f58d6a;
-  --color-primary-dark: #d9532a;
   --color-primary-glow: rgba(244, 119, 75, 0.25);
-  --color-primary-soft: rgba(244, 119, 75, 0.1);
 
   /* Text */
   --color-text: #fafaf9;

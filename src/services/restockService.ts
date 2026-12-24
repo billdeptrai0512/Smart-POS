@@ -251,7 +251,7 @@ export async function saveRestockEdit(addressId: UUID, expenseId: UUID, form: Ro
     const { newPayment, paidBefore, ...invoice } = form
     // edit_ingredient_restock hiểu số đã trả thấp hơn là "bớt tiền" và xoá lần trả — nên nếu máy khác vừa ghi
     // thêm một lần trả sau lúc mở form thì dừng lại, đừng lưu số cũ đè lên.
-    if (paidBefore != null && await fetchPaidTotal(addressId, expenseId) !== paidBefore) {
+    if (paidBefore != null && await fetchPaidTotal(expenseId) !== paidBefore) {
         throw new Error('Phiếu vừa có thay đổi về tiền đã trả. Hãy mở lại phiếu rồi sửa.')
     }
     if (!newPayment) return editIngredientRestock(addressId, expenseId, { ...invoice, staffName })
@@ -259,12 +259,10 @@ export async function saveRestockEdit(addressId: UUID, expenseId: UUID, form: Ro
     return recordInvoicePayment(addressId, expenseId, newPayment.amount, newPayment.method, staffName, newPayment.paidAt, newPayment.cashPhase)
 }
 
-async function fetchPaidTotal(addressId: UUID, expenseId: UUID) {
-    let payments: Row[]
+async function fetchPaidTotal(expenseId: UUID) {
     const { data, error } = await supabase.from('expense_payments').select('amount').eq('expense_id', expenseId)
     if (error) throw error
-    payments = data || []
-    return payments.reduce((s, p) => s + Number(p.amount || 0), 0)
+    return (data || []).reduce((s, p) => s + Number(p.amount || 0), 0)
 }
 
 // Ghi nhận 1 lần trả nợ cho invoice đã tồn tại (từ Tab Nhật ký của ingredient).

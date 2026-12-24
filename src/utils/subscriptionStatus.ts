@@ -6,7 +6,7 @@ const FREE_NOTES = ['trial', 'grace', 'gift']
 
 // Gói hiệu lực = dòng valid_to muộn nhất trong các dòng còn hạn hôm nay.
 // Paid nối tiếp trial → dòng muộn nhất là paid → status 'paid'.
-// Dùng chung giữa SubscriptionBadge (hiển thị) và fetchSubscriptionStatuses (sort danh sách).
+// Dùng chung giữa SubscriptionBadge (hiển thị), SubscriptionPanel và ReferralRewardRow.
 // Độ gấp theo số ngày còn lại — dùng chung chấm của SubscriptionBadge và pill trong sheet chọn địa chỉ.
 export const expiryTone = (daysLeft: number) => daysLeft <= 3 ? 'danger' : daysLeft <= RENEW_WARN_DAYS ? 'warning' : 'success'
 

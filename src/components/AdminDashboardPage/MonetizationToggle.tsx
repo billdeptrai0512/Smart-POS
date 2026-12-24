@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
-import { Power, Loader2 } from 'lucide-react'
+import { Power } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { fetchMonetizationEnabled, setMonetizationEnabled } from '../../services/adminService'
+import ToggleSwitch from '../common/ToggleSwitch'
 import { errorMessage } from '../../utils/errorMessage'
 
 /**
@@ -49,18 +50,7 @@ export default function MonetizationToggle() {
             <div className="flex-1 min-w-0">
                 <p className="text-text text-sm font-black">Tính tiền user</p>
             </div>
-            <button
-                onClick={handleToggle}
-                disabled={busy || on === null}
-                role="switch"
-                aria-checked={on ?? undefined}
-                title="Bật/tắt thu phí (server)"
-                className={`relative w-12 h-7 rounded-full shrink-0 transition-colors disabled:opacity-50 ${on ? 'bg-primary' : 'bg-border'}`}
-            >
-                {busy
-                    ? <Loader2 size={14} className="animate-spin text-bg absolute inset-0 m-auto" />
-                    : <span className={`absolute top-1 w-5 h-5 rounded-full bg-white shadow transition-all ${on ? 'left-6' : 'left-1'}`} />}
-            </button>
+            <ToggleSwitch checked={!!on} onChange={handleToggle} disabled={busy || on === null} label="Bật/tắt thu phí (server)" />
         </div>
     )
 }

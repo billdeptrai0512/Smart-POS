@@ -15,13 +15,13 @@ const rep = (o: Partial<ReportNumbers>): ReportNumbers => ({
 describe('sumReports', () => {
     it('cộng số và gộp danh sách theo nguyên liệu', () => {
         const s = sumReports([
-            rep({ totalRevenue: 100, netProfit: 40, actualCash: 70, cogsByCategory: { main: 30 }, lossByIngredient: [{ ingredient: 'sua', value: 5, days: [] }], nonRecipeUsageLines: [{ ingredient: 'ong_hut', label: 'Ống hút', value: 2 }] }),
-            rep({ totalRevenue: 50, netProfit: -10, actualCash: 20, cogsByCategory: { main: 10, packaging: 4 }, lossByIngredient: [{ ingredient: 'sua', value: 3, days: [] }], nonRecipeUsageLines: [{ ingredient: 'ong_hut', label: 'Ống hút', value: 1 }] }),
+            rep({ totalRevenue: 100, netProfit: 40, actualCash: 70, cogsByCategory: { main: 30, packaging: 0, tools: 0 }, lossByIngredient: [{ ingredient: 'sua', value: 5, days: [] }], nonRecipeUsageLines: [{ ingredient: 'ong_hut', label: 'Ống hút', value: 2 }] }),
+            rep({ totalRevenue: 50, netProfit: -10, actualCash: 20, cogsByCategory: { main: 10, packaging: 4, tools: 0 }, lossByIngredient: [{ ingredient: 'sua', value: 3, days: [] }], nonRecipeUsageLines: [{ ingredient: 'ong_hut', label: 'Ống hút', value: 1 }] }),
         ])
         expect(s.totalRevenue).toBe(150)
         expect(s.netProfit).toBe(30)
         expect(s.actualCash).toBe(90)
-        expect(s.cogsByCategory).toEqual({ main: 40, packaging: 4 })
+        expect(s.cogsByCategory).toEqual({ main: 40, packaging: 4, tools: 0 })
         expect(s.lossByIngredient).toEqual([{ ingredient: 'sua', value: 8, days: [] }])
         expect(s.nonRecipeUsageLines[0].value).toBe(3)
     })

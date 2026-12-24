@@ -21,14 +21,11 @@ interface AddressStatsContextValue {
     /** Giá vốn hôm nay / hôm qua (đến cùng giờ) của mọi địa chỉ cộng lại, cho dòng Tổng lợi nhuận */
     costTotals: { cost: number; prevCost: number } | null
     sessionsMap: Record<string, { name: string; role: string }[]>
-    /** addressId → 'trial' | 'paid' | 'none' */
-    subscriptionStatusMap: Record<string, string>
     subscriptionRowsMap: Record<string, Row[]>
     subscriptionLoading: boolean
     staffList: StaffMember[]
     statsLoading: boolean
     staffLoading: boolean
-    refreshStats: () => Promise<void>
     refreshStaff: () => Promise<void>
     refreshSubscriptionStatuses: () => Promise<void>
 }
@@ -59,7 +56,6 @@ export function AddressStatsProvider() {
     const [actualTotals, setActualTotals] = useState<BranchActualTotals>({ today: {}, prev: {} })
     const [costTotals, setCostTotals] = useState<AddressStatsContextValue['costTotals']>(null)
     const [sessionsMap, setSessionsMap] = useState<AddressStatsContextValue['sessionsMap']>({})
-    const [subscriptionStatusMap, setSubscriptionStatusMap] = useState<AddressStatsContextValue['subscriptionStatusMap']>({})
     const [subscriptionRowsMap, setSubscriptionRowsMap] = useState<AddressStatsContextValue['subscriptionRowsMap']>({})
     // true ngay từ đầu (giả định đang tải) — tránh badge render "Chưa đăng ký" sai
     // trong 1 frame trước khi effect bên dưới kịp chạy và set lại giá trị thật.
@@ -122,7 +118,6 @@ export function AddressStatsProvider() {
     // Không gọi khi monetization tắt — cột address_subscriptions vô nghĩa lúc đó.
     const loadSubscriptionStatuses = useCallback(async () => {
         if (!monetizationEnabled || !addresses.length) {
-            setSubscriptionStatusMap({})
             setSubscriptionRowsMap({})
             setSubscriptionLoading(false)
             return
@@ -132,14 +127,11 @@ export function AddressStatsProvider() {
         // thì badge gói trên mọi card ẩn vĩnh viễn (BranchGrid gate bằng loading).
         const clearValve = loadingValve(setSubscriptionLoading)
         try {
-            const result = await fetchSubscriptionStatuses(addresses.map(a => a.id))
+            const rows = await fetchSubscriptionStatuses(addresses.map(a => a.id))
             if (cancelRef.current) return
             // null = lỗi mạng/RLS thoáng qua → giữ nguyên map cũ (không đè badge tốt
             // thành sai); onTabReturn bên dưới sẽ tự thử lại lần quay về sau.
-            if (result) {
-                setSubscriptionStatusMap(result.statusMap)
-                setSubscriptionRowsMap(result.rowsMap)
-            }
+            if (rows) setSubscriptionRowsMap(rows)
         } finally {
             clearValve()
             setSubscriptionLoading(false)
@@ -215,16 +207,14 @@ export function AddressStatsProvider() {
         actualTotals,
         costTotals,
         sessionsMap,
-        subscriptionStatusMap,
         subscriptionRowsMap,
         subscriptionLoading,
         staffList,
         statsLoading,
         staffLoading,
-        refreshStats: loadStats,
         refreshStaff: loadStaff,
         refreshSubscriptionStatuses: loadSubscriptionStatuses,
-    }), [cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, costTotals, sessionsMap, subscriptionStatusMap, subscriptionRowsMap, subscriptionLoading, staffList, statsLoading, staffLoading, loadStats, loadStaff, loadSubscriptionStatuses])
+    }), [cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, costTotals, sessionsMap, subscriptionRowsMap, subscriptionLoading, staffList, statsLoading, staffLoading, loadStaff, loadSubscriptionStatuses])
 
     return (
         <AddressStatsContext.Provider value={value}>

@@ -3,7 +3,7 @@ import { withCounterEstimate, recipesBelongTo } from '../services/counterEstimat
 import { useCounterCalc } from '../hooks/useCounterCalc'
 import { useOnRestock } from '../hooks/useOnRestock'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Settings2, Search, ClipboardList } from 'lucide-react'
+import { Search, ClipboardList } from 'lucide-react'
 import { Dialog, SheetHeader, FORM_DIALOG_PANEL } from '../components/common/ModalShell'
 import { useProducts } from '../contexts/ProductContext'
 import { useAddress } from '../contexts/AddressContext'
