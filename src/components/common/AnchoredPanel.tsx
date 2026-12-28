@@ -5,24 +5,37 @@ import { createPortal } from 'react-dom'
 // lớp mờ nhẹ chỉ từ dưới hàng đó. Bấm ra ngoài — kể cả lại đúng nút — là đóng.
 interface Props {
     anchor: string          // selector của nút mở bảng
-    width: number           // trần bề ngang; màn hẹp hơn thì chừa 12px mỗi bên
+    width: number           // trần bề ngang; hàng chứa nút hẹp hơn thì theo hàng đó
     maxVh?: number
     onClose: () => void
     children: ReactNode     // tự cuộn bên trong (khung là flex cột, overflow-hidden)
 }
 
+// Đo nút (hàng địa chỉ mỗi trang cao thấp khác nhau nên không đặt cứng). Bảng nằm gọn trong hàng chứa nút (NavRow) nên
+// thẳng mép với nội dung trang, không tràn ra nền trống khi màn rộng; không thấy nút thì kẹp theo màn hình.
+function measure(anchor: string, maxWidth: number) {
+    const el = document.querySelector(anchor)
+    const rect = el?.getBoundingClientRect()
+    let min = 12, max = window.innerWidth - 12
+    if (el?.parentElement) {
+        const row = el.parentElement.getBoundingClientRect(), css = getComputedStyle(el.parentElement)
+        min = row.left + parseFloat(css.paddingLeft)
+        max = row.right - parseFloat(css.paddingRight)
+    }
+    const width = Math.min(max - min, maxWidth)
+    // Mép phải bảng thẳng mép phải nút, kẹp trong hàng.
+    const left = Math.max(min, (rect?.right ?? max) - width)
+    return { rect, width, left, top: (rect?.bottom ?? 52) + 12 }
+}
+
 export default function AnchoredPanel({ anchor, width: maxWidth, maxVh = 100, onClose, children }: Props) {
-    // Đo nút (hàng địa chỉ mỗi trang cao thấp khác nhau nên không đặt cứng).
-    // ponytail: đo 1 lần lúc mở; xoay máy giữa chừng thì đóng mở lại.
-    const [pos] = useState(() => {
-        const rect = document.querySelector(anchor)?.getBoundingClientRect()
-        const vw = window.innerWidth
-        const width = Math.min(vw - 24, maxWidth)
-        const right = rect?.right ?? vw - 12
-        // Mép phải bảng thẳng mép phải nút, kẹp trong màn hình.
-        const left = Math.max(12, Math.min(right - width, vw - width - 12))
-        return { rect, width, left, top: (rect?.bottom ?? 52) + 12 }
-    })
+    const [pos, setPos] = useState(() => measure(anchor, maxWidth))
+    // Kéo giãn cửa sổ / xoay máy lúc bảng đang mở → đo lại.
+    useEffect(() => {
+        const onResize = () => setPos(measure(anchor, maxWidth))
+        window.addEventListener('resize', onResize)
+        return () => window.removeEventListener('resize', onResize)
+    }, [anchor, maxWidth])
     const { rect, width, left, top } = pos
     // Viền cam đặt lên CHÍNH nút (index.css) để huy hiệu số vẫn nằm trên viền.
     useEffect(() => {
