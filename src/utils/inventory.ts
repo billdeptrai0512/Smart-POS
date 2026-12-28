@@ -407,6 +407,7 @@ export function sinceCountNote(row: Row | null | undefined, unit: string) {
         used > 0 && `Đã dùng ${used} ${unit}`,
         used < 0 && `Làm thêm ${-used} ${unit}`,
         restock > 0 && `Lấy thêm ${restock} ${unit}`,
+        restock < 0 && `Trả lại kho ${-restock} ${unit}`, // số "Lấy ra quầy" bị giảm sau giờ kiểm kê (bỏ tick / sửa lại)
     ].filter(Boolean)
     return parts.join(' · ') || 'Chưa dùng'
 }

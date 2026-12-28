@@ -79,6 +79,7 @@ describe('sinceCountNote', () => {
         expect(sinceCountNote(row(313), 'g')).toBe('Đã dùng 120 g')
         expect(sinceCountNote(row(1597, 1284), 'g')).toBe('Đã dùng 120 g · Lấy thêm 1284 g')
         expect(sinceCountNote(row(533), 'g')).toBe('Làm thêm 100 g')
+        expect(sinceCountNote(row(-851, -1284), 'g')).toBe('Trả lại kho 1284 g')
         expect(sinceCountNote({ counter_stock: 433 }, 'g')).toBeNull()
     })
 })

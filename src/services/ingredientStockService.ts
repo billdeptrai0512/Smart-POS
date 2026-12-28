@@ -107,13 +107,12 @@ export async function fetchIngredientDailyContext(addressId: UUID | null) {
 
 // Lượt "rút từ kho ra quầy" của 1 nguyên liệu trong khoảng thời gian — chính là số
 // "Nhập thêm" (restock) ghi trong phiếu chốt ca (shift_closings.inventory_report).
-// Nhật ký NVL hiển thị mỗi phiếu có restock > 0 thành 1 card riêng (chuyển kho nội
-// bộ, không có tiền).
+// Nhật ký NVL hiển thị mỗi lần số đó đổi thành 1 dòng riêng (restock_log, 20261225; qty âm = trả lại kho);
+// phiếu cũ chưa có sổ → 1 dòng tổng. Chuyển kho nội bộ, không có tiền.
 //
 // Replay (neo after_stock, nhóm kho cộng dồn) chạy trong RPC get_ingredient_withdrawals — migration 20261039.
 //
-// staff_name = người TẠO phiếu chốt ca (closed_by) — phiếu được người khác sửa
-// sau đó thì không có dấu vết, đành chịu (DB không ghi ai update).
+// staff_name = người bấm lần đó; phiếu cũ thiếu tên → người tạo phiếu chốt ca (closed_by).
 // Trả về [{ id, created_at, qty, before_stock, after_stock, staff_name }] DESC.
 // addressIds: mảng — 1 phần tử cho địa chỉ độc lập, nhiều phần tử khi thuộc 1 nhóm kho tổng.
 export async function fetchIngredientWithdrawals(addressIds: UUID[] | UUID | null, ingredient: string, fromDate: string | Date, toDate: string | Date) {

@@ -18,14 +18,14 @@ export const debtOf = (e: Row): DebtStatus | null => {
 // "Tồn X → Y" được tính theo mốc calc_at (giờ tạo phiếu chốt ca / phiếu nhập), còn card xếp theo giờ hiện created_at
 // ("Nhập thêm" sửa lúc nào). Đoạn nào hai thứ tự lệch nhau thì nối lại số theo giờ hiện; đoạn khớp giữ nguyên.
 // Lượt rút thiếu calc_at (server chưa migrate, hoặc người xem không thấy hết lượt rút của nhóm kho) → không đụng.
-// ponytail: created_at của lượt rút là giờ SỬA cuối; muốn đúng giờ lấy hàng phải lưu thêm giờ nhập lần đầu.
+// Các lần lấy / trả trong cùng một phiếu có chung calc_at → xếp theo giờ hiện.
 export function rechain(entries: Row[]): Row[] {
     if (entries.some(e => e.is_withdrawal && !e.calc_at)) return entries
     const ms = (v: string) => new Date(v).getTime()
     const chain = entries.filter(e => Number.isFinite(e.metadata?.before_stock) && Number.isFinite(e.metadata?.after_stock))
     const shown = [...chain].sort((a, b) => ms(a.created_at) - ms(b.created_at))
     // Cùng mốc: phiếu nhập trước lượt rút — như RPC.
-    const calc = [...chain].sort((a, b) => ms(a.calc_at ?? a.created_at) - ms(b.calc_at ?? b.created_at) || Number(!!a.is_withdrawal) - Number(!!b.is_withdrawal))
+    const calc = [...chain].sort((a, b) => ms(a.calc_at ?? a.created_at) - ms(b.calc_at ?? b.created_at) || Number(!!a.is_withdrawal) - Number(!!b.is_withdrawal) || ms(a.created_at) - ms(b.created_at))
     const rank = new Map(calc.map((e, i) => [e, i]))
     const fixed = new Map<Row, Row>()
     let start = 0, max = 0

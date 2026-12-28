@@ -61,6 +61,13 @@ describe('rechain', () => {
     it('nối lại chuỗi theo giờ hiện, không còn số âm', () => {
         expect(chainOf(rechain(log))).toEqual([[9000, 8000], [11000, 9000], [1000, 11000], [4000, 1000]])
     })
+    it('lấy 4 hộp rồi trả 1 hộp trong cùng phiếu (chung calc_at) → nối theo giờ từng lần', () => {
+        const day = [
+            wd('2026-12-28T12:15', '2026-12-28T05:47', 12840, 14124),
+            wd('2026-12-28T05:50', '2026-12-28T05:47', 17976, 12840),
+        ]
+        expect(chainOf(rechain(day))).toEqual([[12840, 14124], [17976, 12840]])
+    })
     it('thiếu calc_at thì giữ nguyên', () => {
         const hidden = [wd('2026-12-15T10:37', null, 1000, -1000), log[2]]
         expect(rechain(hidden)).toBe(hidden)

@@ -226,7 +226,7 @@ export function IngredientCounterPanel({
                 {/* Kết quả của phép trừ: số cân − bì. Chỉ hiện khi đã có bì và đã có số tồn quầy. */}
                 {counterReal != null && (
                     <QtyRow
-                        label="Tồn quầy thực" value={counterReal} unit={unit}
+                        label="Tồn quầy thực" value={counterReal} unit={unit} note="Tồn quầy hiện có − khối lượng bao bì"
                         hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                         canEdit={false} editable={false}
                     />

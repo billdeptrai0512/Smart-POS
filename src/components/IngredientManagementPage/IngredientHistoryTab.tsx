@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChevronDown, ChevronRight, Download, Factory, PackageMinus, SlidersHorizontal, Trash2, User } from 'lucide-react'
+import { ChevronDown, ChevronRight, Download, Factory, PackageMinus, PackagePlus, SlidersHorizontal, Trash2, User } from 'lucide-react'
 import IngredientLogChip from '../common/IngredientLogChip'
 import { ROUND_ICON_BTN } from '../common/ModalShell'
 import { formatVND } from '../../utils'
@@ -221,7 +221,7 @@ function TrashButton({ label, onClick }: { label: string; onClick: () => void })
 // ── Nhập / rút / hiệu chỉnh ───────────────────────────────────────────────────
 //   • restock    — phiếu mua: số lượng + công nợ + hình thức trả.
 //   • adjustment — sửa tồn tay (amount 0), hủy được.
-//   • withdrawal — "Rút ra quầy": số "Nhập thêm" trong phiếu chốt ca; sửa ở báo cáo ca.
+//   • withdrawal — "Rút ra quầy": mỗi lần "Nhập thêm" đổi là 1 dòng; qty âm = "Trả lại kho"; sửa ở báo cáo ca.
 //   • cancelled  — phiếu đã hủy bị zero trong DB; số GỐC nằm ở metadata.cancelled_qty/_amount, hiện mờ + gạch.
 function HistoryRow({ entry, unit, pack, onOpenPayment, onCancelRestock, onEditRestock, addressName }: { entry: Row; unit: string; pack: Omit<PackProps, 'unit'>; onOpenPayment?: (entry: Row) => void; onCancelRestock?: (entry: Row) => void; onEditRestock?: (entry: Row) => void; addressName?: string }) {
     const cancelled = !!entry.metadata?.cancelled
@@ -252,9 +252,9 @@ function HistoryRow({ entry, unit, pack, onOpenPayment, onCancelRestock, onEditR
 
     return (
         <LogRow
-            Icon={isWithdrawal ? PackageMinus : isAdjust ? SlidersHorizontal : Download}
+            Icon={isWithdrawal ? (qty < 0 ? PackagePlus : PackageMinus) : isAdjust ? SlidersHorizontal : Download}
             tone={cancelled ? 'dim' : isAdjust ? 'warning' : delta < 0 ? 'danger' : 'success'}
-            title={isWithdrawal ? 'Rút ra quầy' : isAdjust ? 'Hiệu chỉnh tồn' : 'Nhập kho'}
+            title={isWithdrawal ? (qty < 0 ? 'Trả lại kho' : 'Rút ra quầy') : isAdjust ? 'Hiệu chỉnh tồn' : 'Nhập kho'}
             // Còn nợ: thế chỗ quy cách + hình thức trả ở dòng phụ (vừa 1 hàng); bấm mở sheet thanh toán, không mở modal Sửa.
             sub={owing > 0 ? <>{sub} · <button type="button" onClick={(e) => { e.stopPropagation(); onOpenPayment?.(entry) }} className="font-bold text-warning whitespace-nowrap active:scale-95">Nợ {formatVND(owing)}</button></> : sub}
             delta={delta}

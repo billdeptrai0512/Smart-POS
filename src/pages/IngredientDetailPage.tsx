@@ -192,7 +192,7 @@ export default function IngredientDetailPage() {
             metadata: {
                 qty: w.qty, before_stock: w.before_stock, after_stock: w.after_stock,
                 // Soạn cho ngày này = phiếu "Soạn cho ngày mai" của hôm trước (for_date = ngày rút); staff_name = người nhận.
-                packed_by: packedBy.get(`${w.address_id}|${dateStringVN(new Date(w.created_at))}`),
+                packed_by: w.qty < 0 ? undefined : packedBy.get(`${w.address_id}|${dateStringVN(new Date(w.created_at))}`),
             },
         }))
         return rechain([...hist, ...withdrawalEntries, ...productionEntries] as Row[])
