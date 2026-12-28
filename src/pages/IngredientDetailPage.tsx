@@ -16,7 +16,7 @@ import {
     processIngredientRestock, setIngredientsGroup,
 } from '../services/orderService'
 import { formatVND } from '../utils'
-import { pack2Of } from '../utils/inventory'
+import { pack2Of, sinceCountNote } from '../utils/inventory'
 import {
     ingredientLabel, getIngredientUnit,
     normalizeIngredientCategory, normalizeIngredientKey,
@@ -563,6 +563,7 @@ export default function IngredientDetailPage() {
                             counterCountedOn={stockData === undefined ? undefined : counted?.counter_counted_on ?? null}
                             counterCountedAt={counted?.counter_counted_at ?? null}
                             counterCountedValue={counted?.counter_counted_value ?? (counted?.counter_counted_on ? counted.counter_stock : null)}
+                            counterNote={sinceCountNote(stockData, unit)}
                             currentStock={currentStock}
                             canEdit={canEdit}
                             onSaveCounter={saveCounter}

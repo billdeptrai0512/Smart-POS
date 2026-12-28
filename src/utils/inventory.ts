@@ -397,6 +397,20 @@ export function estimateCounterRow(row: Row, usedByDay: Record<string, UsageMap>
     return { ...row, counter_stock: counter, counter_counted_value: row.counter_stock, current_stock: r1(row.warehouse_stock + counter), counter_estimated: true }
 }
 
+// Chú thích "Tồn quầy hiện có": vì sao lệch số kiểm kê. null = số chưa được ước tính (đang là số đếm thô) hoặc không có lần kiểm kê thật.
+// Đã dùng suy ngược từ công thức ở estimateCounterRow; âm = mẻ sản xuất làm thêm nhiều hơn phần đã dùng.
+export function sinceCountNote(row: Row | null | undefined, unit: string) {
+    if (!row?.counter_estimated || row.from_production) return null
+    const restock = r1(row.restock_since_count)
+    const used = r1(row.counter_counted_value + restock - row.counter_stock)
+    const parts = [
+        used > 0 && `Đã dùng ${used} ${unit}`,
+        used < 0 && `Làm thêm ${-used} ${unit}`,
+        restock > 0 && `Lấy thêm ${restock} ${unit}`,
+    ].filter(Boolean)
+    return parts.join(' · ') || 'Chưa dùng'
+}
+
 /**
  * Đầu kỳ của closing ĐẦU TIÊN trong window cho walkDailyIngredientDiff (làm `openingOverrideMap`): như mặc định của
  * walk — remaining của phiếu gần nhất trước đó, NVL không đếm = 0 — nhưng số ƯỚC TÍNH (estimateOpening) thắng

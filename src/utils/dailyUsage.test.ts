@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { missingUsageDays, usageAfterCount, usageByDay } from './dailyUsage'
-import { estimateCounterRow } from './inventory'
+import { estimateCounterRow, sinceCountNote } from './inventory'
 import { countedLabelVN } from './dateVN'
 
 describe('missingUsageDays', () => {
@@ -69,6 +69,17 @@ describe('đếm giữa ngày: trừ đơn SAU giờ đếm', () => {
         const r = row({ counter_counted_on: '2026-10-11', counter_counted_at: '2026-10-11T15:00:00+07:00' })
         const e = estimateCounterRow(r, { '2026-10-11': { ly: 99 }, '2026-10-12': { ly: 4 } }, { today: '2026-10-12', fromDay: '2026-10-12', afterCount: { ly: 2 } })
         expect(e.counter_stock).toBe(14) // 20 − 2 (hôm qua sau 15h) − 4 (hôm nay); 99 là cả ngày hôm qua, không được trừ
+    })
+})
+
+describe('sinceCountNote', () => {
+    const row = (counter_stock: number, restock_since_count = 0) => ({ counter_estimated: true, counter_counted_value: 433, counter_stock, restock_since_count })
+    it('tách đã dùng / lấy thêm từ lần kiểm kê', () => {
+        expect(sinceCountNote(row(433), 'g')).toBe('Chưa dùng')
+        expect(sinceCountNote(row(313), 'g')).toBe('Đã dùng 120 g')
+        expect(sinceCountNote(row(1597, 1284), 'g')).toBe('Đã dùng 120 g · Lấy thêm 1284 g')
+        expect(sinceCountNote(row(533), 'g')).toBe('Làm thêm 100 g')
+        expect(sinceCountNote({ counter_stock: 433 }, 'g')).toBeNull()
     })
 })
 

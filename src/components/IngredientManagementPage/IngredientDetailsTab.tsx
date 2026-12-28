@@ -170,6 +170,7 @@ interface CounterPanelProps extends PackProps {
     counterCountedOn?: string | null
     counterCountedAt?: string | null
     counterCountedValue?: number | null
+    counterNote?: string | null
     canEdit?: boolean
     onSaveCounter?: SaveNumber
     onSaveTareWeight?: SaveNumber
@@ -186,6 +187,7 @@ export function IngredientCounterPanel({
     counterCountedOn,       // 'YYYY-MM-DD' | null — ngày kiểm kê gần nhất của tồn quầy
     counterCountedAt,       // ISO | null — giờ kiểm kê đó (null ở entry cũ chưa có dấu giờ)
     counterCountedValue,    // số đã đếm lần đó (counterStock là số HIỆN CÓ = đếm + nhập − bán từ lúc đếm)
+    counterNote,            // đã dùng / lấy thêm bao nhiêu từ lần kiểm kê đó (sinceCountNote)
     canEdit,
     onSaveCounter,      // (newCounter: number)    => Promise  (Tồn quầy → ghi remaining ca mới nhất)
     onSaveTareWeight,   // (newTare: number)       => Promise  (0 = xoá bì)
@@ -216,7 +218,7 @@ export function IngredientCounterPanel({
                     label="Tồn quầy hiện có"
                     value={counterStock} unit={unit}
                     hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
-                    canEdit={canEdit} editable onSave={onSaveCounter}
+                    canEdit={canEdit} editable onSave={onSaveCounter} note={counterNote}
                 />
                 {showTare && (
                     <TareRow tareWeight={tareWeight} unit={unit} canEdit={canEdit} onSave={onSaveTareWeight} />
@@ -241,8 +243,7 @@ export function IngredientCounterPanel({
                 <QtyRow label="Tổng cộng" value={netStockOf({ current_stock: currentStock, counter_stock: counterStock }, tareWeight, unit)} unit={unit} hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2} canEdit={false} editable={false} />
                 {(minStock != null || canEdit) && (
                     <MinStockRow
-                        label={hubGroup ? 'Tồn kho ít nhất' : 'Tổng tồn ít nhất'}
-                        sub={hubGroup ? 'So với tồn kho' : 'So với tồn kho + tồn quầy'}
+                        label={hubGroup ? 'Tồn kho cần ít nhất' : 'Tổng cộng cần ít nhất'}
                         minStock={minStock} unit={unit}
                         hasPack={hasPack} packSize={packSize} packUnit={packUnit} pack2={pack2}
                         canEdit={canEdit} onSave={onSaveMinStock}
@@ -495,7 +496,7 @@ function PackRow({ hasPack, packSize, packUnit, pack2, unit, canEdit, onConfigur
 }
 
 // ── Min stock ───────────────────────────────────────────────────────────────
-function MinStockRow({ label, sub, minStock, unit, hasPack, packSize, packUnit, pack2, canEdit, onSave }: QtyPackProps & { label: string; sub?: string; minStock?: number | null; canEdit?: boolean; onSave?: SaveNumber }) {
+function MinStockRow({ label, minStock, unit, hasPack, packSize, packUnit, pack2, canEdit, onSave }: QtyPackProps & { label: string; minStock?: number | null; canEdit?: boolean; onSave?: SaveNumber }) {
     const [editing, setEditing] = useState(false)
     const [input, setInput] = useState('')
     const start = () => {
@@ -514,7 +515,7 @@ function MinStockRow({ label, sub, minStock, unit, hasPack, packSize, packUnit, 
         onSave?.(raw ? Number(raw) : 0)
     }
     return (
-        <Row label={label} sub={sub}>
+        <Row label={label}>
             {editing && canEdit ? (
                 <div className="flex items-center gap-1">
                     <NumberInput value={input} onChange={setInput} onCommit={commit} onCancel={() => setEditing(false)} />
