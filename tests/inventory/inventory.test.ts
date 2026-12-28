@@ -409,7 +409,9 @@ describe('stockStatusOf (tách tồn kho / tồn quầy)', () => {
     const st = (warehouse_stock: number, counter_stock: number) => ({ warehouse_stock, counter_stock })
     it('hết / sắp hết theo từng nơi chứa', () => {
         expect(stockStatusOf(st(1500, 300), cfg, 'g')).toEqual({ warehouse: null, counter: null })
-        expect(stockStatusOf(st(900, 150), cfg, 'g')).toEqual({ warehouse: 'low', counter: 'low' })
+        expect(stockStatusOf(st(900, 150), cfg, 'g')).toEqual({ warehouse: null, counter: 'low' }) // 900 + 150 ≥ 1000
+        expect(stockStatusOf(st(900, 150), { ...cfg, hubGroup: true }, 'g')).toEqual({ warehouse: 'low', counter: 'low' })
+        expect(stockStatusOf(st(900, 150), { ...cfg, tareWeight: 70 }, 'g')).toEqual({ warehouse: 'low', counter: 'low' }) // quầy thật 80
         expect(stockStatusOf(st(-100, 120), {}, 'g')).toEqual({ warehouse: 'out', counter: null })
         expect(stockStatusOf(st(1500, 70), { ...cfg, tareWeight: 70 }, 'g')).toEqual({ warehouse: null, counter: 'out' })
         expect(stockStatusOf(undefined, cfg, 'g')).toEqual({ warehouse: null, counter: null })

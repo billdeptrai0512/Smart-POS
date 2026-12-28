@@ -60,7 +60,8 @@ export default function IngredientManagementPage() {
         productExtras: contextProductExtras, extraIngredients: contextExtraIngs,
         ingredientGroups, refreshProducts,
     } = useProducts()
-    const { addressId, selectedAddress } = useAddress()
+    const { addressId, selectedAddress, warehouseRole } = useAddress()
+    const hubGroup = warehouseRole === 'hub' || warehouseRole === 'member'
     const { isManager, isAdmin } = useAuth()
     const { toast, showToast, showError } = useToast()
     const confirm = useConfirm()
@@ -279,11 +280,11 @@ export default function IngredientManagementPage() {
         const cfg = configByIngredient.get(ing)
         const stockRow = stockByIngredient.get(ing)
         const unit = getIngredientUnit(ing, ingredientUnits[ing])
-        const { warehouse, counter } = stockStatusOf(stockRow, { tareWeight: cfg?.tare_weight, minStock: cfg?.min_stock, minCounterStock: cfg?.min_counter_stock }, unit)
+        const { warehouse, counter } = stockStatusOf(stockRow, { tareWeight: cfg?.tare_weight, minStock: cfg?.min_stock, minCounterStock: cfg?.min_counter_stock, hubGroup }, unit)
         if (warehouse === 'out' || counter === 'out') return 0   // hết
         if (warehouse || counter) return 1                       // sắp hết
         return 2                                                 // bình thường
-    }, [stockByIngredient, configByIngredient, ingredientUnits])
+    }, [stockByIngredient, configByIngredient, ingredientUnits, hubGroup])
 
     // Một danh sách chung cho cả nguyên liệu chính và bao bì; nhóm của cả hai section nằm chung dropdown.
     // Trigger sync_ingredient_group_category giữ group_id luôn cùng section với category, nên group_id null ⇔ chưa phân nhóm.
@@ -502,6 +503,7 @@ export default function IngredientManagementPage() {
                                 tareWeight={cfg?.tare_weight}
                                 minStock={cfg?.min_stock}
                                 minCounterStock={cfg?.min_counter_stock}
+                                hubGroup={hubGroup}
                                 stockData={stockByIngredient.get(ingredient)}
                                 dailyContext={dailyContext[ingredient]}
                                 onOpen={openIngredient}

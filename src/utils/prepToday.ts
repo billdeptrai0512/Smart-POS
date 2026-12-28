@@ -30,6 +30,7 @@ export interface PrepItem {
     done?: boolean
     forecast?: number
     minStock?: number
+    counter?: number // tồn quầy thật (đã trừ bì) — chỉ có ở địa chỉ lẻ, nơi mức ít nhất so với kho + quầy
     boughtToday?: number
     // buildPrepTodayList: kho tổng đã chốt chia cho chi nhánh này hôm nay (+ đã tick "soạn xong" chưa)
     sent?: number
@@ -261,14 +262,21 @@ interface GroupPrepRow {
     ingredient: string
     unit: string
     minStock: number
+    counter: number // Σ tồn quầy thật của các chi nhánh
     branches: { id: string; name: string; qty: number; packs: number; packUnit?: string | null; sampleDays?: number }[]
     pool: number
     totalPull: number
     buy: number
 }
-// minAsFloor (địa chỉ lẻ, không có kho tổng): min_stock là sàn của kho chứ không cộng chồng lên phần rút mai — cần mua =
-// max(min_stock, Σ rút) − pool, cùng công thức cho địa chỉ lẻ và kho tổng. Mặc định (kho tổng của nhóm):
-// min_stock + Σ rút − pool, vì rút ra quầy xong kho vẫn phải còn ≥ min_stock.
+// Lượng phải có sẵn trong KHO (trước khi trừ kho hiện có).
+// minAsFloor (địa chỉ lẻ, không có kho tổng): min_stock là mức ít nhất của TỔNG kho + quầy thật — đem hàng từ kho ra quầy không
+// làm phát sinh cần mua; vẫn phải đủ phần rút mai → max(min_stock − quầy, Σ rút). Mặc định (kho tổng của nhóm):
+// min_stock + Σ rút, vì rút ra quầy xong kho vẫn phải còn ≥ min_stock.
+export const warehouseTarget = (minStock: number, pull: number, counter: number, minAsFloor: boolean) =>
+    minAsFloor ? Math.max(minStock - counter, pull) : minStock + pull
+// Tồn quầy thật = số cân − bì, kẹp ≥ 0.
+export const counterRealOf = (ing: Row, counterStock?: UsageMap | null) =>
+    Math.max(0, r1(r1(lookupByLabel(ing.ingredient, counterStock || {})) - r1(ing.tare_weight)))
 export function buildGroupPrepPlan({ branches, pool, minAsFloor = false }: { branches: GroupPrepBranch[]; pool?: UsageMap | null; minAsFloor?: boolean }): GroupPrepRow[] {
     const byIng = new Map<string, Omit<GroupPrepRow, 'pool' | 'totalPull' | 'buy'>>()
     for (const b of branches) {
@@ -279,10 +287,11 @@ export function buildGroupPrepPlan({ branches, pool, minAsFloor = false }: { bra
             const packs = item?.needPacks ?? 0
             let row = byIng.get(ing.ingredient)
             if (!row) {
-                row = { ingredient: ing.ingredient, unit: ing.unit, minStock: 0, branches: [] }
+                row = { ingredient: ing.ingredient, unit: ing.unit, minStock: 0, counter: 0, branches: [] }
                 byIng.set(ing.ingredient, row)
             }
             row.minStock = Math.max(row.minStock, r1(ing.min_stock))
+            row.counter = r1(row.counter + counterRealOf(ing, b.counterStock))
             row.branches.push({ id: b.id, name: b.name, qty, packs, packUnit: ing.pack_unit, sampleDays: b.sampleDays })
         }
     }
@@ -290,7 +299,7 @@ export function buildGroupPrepPlan({ branches, pool, minAsFloor = false }: { bra
     for (const row of byIng.values()) {
         const poolNow = poolOf(row.ingredient, pool)
         const totalPull = r1(row.branches.reduce((s, x) => s + x.qty, 0))
-        const buy = Math.max(0, r1((minAsFloor ? Math.max(row.minStock, totalPull) : row.minStock + totalPull) - poolNow))
+        const buy = Math.max(0, r1(warehouseTarget(row.minStock, totalPull, row.counter, minAsFloor) - poolNow))
         if (totalPull > 0 || buy > 0) out.push({ ...row, pool: poolNow, totalPull, buy })
     }
     return out.sort((a, c) => c.buy - a.buy || c.totalPull - a.totalPull)
@@ -298,10 +307,8 @@ export function buildGroupPrepPlan({ branches, pool, minAsFloor = false }: { bra
 
 // "Soạn cho ngày mai" của MỘT địa chỉ trong nhóm kho chung: cùng công thức "Soạn cho hôm nay" nhưng theo dự báo MAI —
 // rút mai = max(dự báo mai, min_counter_stock) − tồn quầy cuối ca (đã trừ bì). warehouse = kho tổng chung còn lại.
-const tomorrowItem = (ing: Row, counterStock: UsageMap, forecast: UsageMap) => {
-    const counterReal = Math.max(0, r1(r1(lookupByLabel(ing.ingredient, counterStock || {})) - r1(ing.tare_weight)))
-    return toPrepItem(ing, counterReal, Math.max(r1(lookupByLabel(ing.ingredient, forecast || {})), r1(ing.min_counter_stock)))
-}
+const tomorrowItem = (ing: Row, counterStock: UsageMap, forecast: UsageMap) =>
+    toPrepItem(ing, counterRealOf(ing, counterStock), Math.max(r1(lookupByLabel(ing.ingredient, forecast || {})), r1(ing.min_counter_stock)))
 export function buildTomorrowPrepList({ ingredientsList, counterStock, forecast, pool }: {
     ingredientsList?: Row[] | null; counterStock: UsageMap; forecast: UsageMap; pool?: UsageMap | null
 }) {

@@ -1,6 +1,6 @@
 import { useMemo, useState, useRef, useEffect, memo, type ReactNode, type SyntheticEvent } from 'react'
 import { X } from 'lucide-react'
-import { formatVND } from '../../utils'
+import { formatVND, toggleIn } from '../../utils'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useProducts } from '../../contexts/ProductContext'
@@ -214,11 +214,7 @@ export default function MenuGrid({ products, cart, activeItem, onAddItem, onRemo
     const canSetup = isManager || isAdmin
     // ponytail: chỉ nhớ trong phiên; lưu localStorage nếu cần nhớ giữa các lần mở.
     const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set())
-    const toggleCollapsed = (id: string) => setCollapsedIds(prev => {
-        const next = new Set(prev)
-        if (!next.delete(id)) next.add(id)
-        return next
-    })
+    const toggleCollapsed = (id: string) => setCollapsedIds(prev => toggleIn(prev, id))
 
     // PERF: index cart qty by productId once per cart change.
     // Was: cart.filter().reduce() called per product per render — O(N×M).

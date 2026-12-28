@@ -78,7 +78,7 @@ export default function ShiftPrepCard({
     const [handledOnOpen] = useState(() => new Set(
         rows.filter(it => checked[it.ingredient] || skipped[it.ingredient] || it.done).map(it => it.ingredient)))
     // Card Mua: trong nhóm còn việc, hết hẳn (kho = 0) lên trước, rồi dưới tối thiểu, rồi còn lại — mắt đọc từ gấp nhất xuống.
-    const low = (it: Item) => it.warehouse != null && it.warehouse < it.minStock
+    const low = (it: Item) => it.warehouse != null && it.warehouse + (it.counter ?? 0) < it.minStock
     const tier = (it: Item) => skipMode ? 0 : it.warehouse === 0 ? 0 : low(it) ? 1 : 2
     const ordered = [...rows].sort((a, b) => Number(isUrgent(a)) - Number(isUrgent(b)) || Number(!!a.locked || handledOnOpen.has(a.ingredient)) - Number(!!b.locked || handledOnOpen.has(b.ingredient)) || tier(a) - tier(b))
     const [groupToggled, setGroupToggled] = useState<Record<string, boolean>>({}) // nhóm nào đã được người dùng bấm mở/thu (khoá = isUrgent)
@@ -376,6 +376,7 @@ export default function ShiftPrepCard({
                                                 ? <><span className="font-bold">{it.warehouse === it.boughtToday ? 0 : fmt(it.warehouse - it.boughtToday)}</span> + <span className="font-bold text-success">{fmt(it.boughtToday)}</span></>
                                                 : <span className={`font-bold ${warehouseCls}`}>{fmt(it.warehouse)}</span>}</span>
                                         )}
+                                        {it.counter != null && <span className="block">Tồn quầy: {fmt(it.counter)}</span>}
                                         {it.minStock > 0 && <span className="block">{threeFields ? 'Cần tối thiểu' : 'Tồn kho tối thiểu'}: {fmt(it.minStock)}</span>}
                                         {/* Số rút = 0 thì dòng này chỉ gây khó hiểu cạnh nút Mua (mua vì kho dưới tối thiểu, không phải vì quầy sẽ lấy). */}
                                         {(it.have > 0 || it.tare > 0) && <span className="block">{threeFields ? 'Cần rút ra quầy' : haveLabel}: {it.tare > 0 && <>{it.tare} + </>}{fmt(it.have)}</span>}

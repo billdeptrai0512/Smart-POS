@@ -14,7 +14,7 @@ import { useProducts } from '../contexts/ProductContext'
 import { useAddress } from '../contexts/AddressContext'
 import { useAuth } from '../contexts/AuthContext'
 import { upsertProductPrice, insertProduct, updateProductSortOrder, updateProductName, removeProductFromAddress, upsertIngredientCost, setIngredientsGroup, upsertRecipes } from '../services/orderService'
-import { parseVNDInput } from '../utils'
+import { parseVNDInput, toggleIn } from '../utils'
 import { useToast } from '../hooks/useToast'
 import { useSavingAction } from '../hooks/useSavingAction'
 import { useConfirm } from '../contexts/ConfirmContext'
@@ -138,11 +138,7 @@ export default function RecipeMenuPage() {
     const [newCategory, setNewCategory] = useState('')
     // ponytail: trạng thái thu gọn chỉ trong phiên, không lưu; lưu localStorage nếu cần nhớ.
     const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set())
-    const toggleCollapsed = (id: string) => setCollapsedIds(prev => {
-        const next = new Set(prev)
-        if (!next.delete(id)) next.add(id)
-        return next
-    })
+    const toggleCollapsed = (id: string) => setCollapsedIds(prev => toggleIn(prev, id))
 
     const mainRef = useRef<HTMLElement>(null)
 

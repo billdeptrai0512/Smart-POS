@@ -268,24 +268,6 @@ body {
 .guide-swap-r { animation: guide-swap-r 2.4s ease-in-out infinite; }
 .guide-swap-l { animation: guide-swap-l 2.4s ease-in-out infinite; }
 
-/* Vẫy tay chào (icon pill "Đầu tiên, bạn cần chuẩn bị" của khách dùng thử): lắc qua lại quanh cổ tay. */
-@keyframes wave-hand {
-  0%, 100% { transform: rotate(-14deg); }
-  50% { transform: rotate(14deg); }
-}
-.wave-hand {
-  transform-origin: 50% 85%;
-  animation: wave-hand 0.8s ease-in-out infinite;
-}
-
-.order-item-btn {
-  transition: transform 50ms ease-out, background-color 50ms ease-out;
-}
-
-.order-item-btn:active {
-  transform: scale(0.98);
-}
-
 /* ====== Badge bounce ====== */
 @keyframes badge-pop {
   0% {
@@ -462,25 +444,6 @@ body {
   transform: scale(0.96);
 }
 
-.pwa-dismiss-btn {
-  flex: 1;
-  padding: 10px;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  color: var(--color-text);
-  background: var(--color-surface-light);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background 150ms;
-  text-align: center;
-}
-
-.pwa-dismiss-btn:active {
-  background: var(--color-surface-hover);
-  transform: scale(0.96);
-}
-
 /* ====== PWA Install Banner ====== */
 /* ponytail: chỉ hiện ở /addresses (xem PWAInstallPrompt.tsx), trang đó luôn có thanh
    hành động dính đáy (Đăng xuất / Tạo địa chỉ) cao ~66px + safe-area. Đẩy banner lên
@@ -547,16 +510,14 @@ body.pwa-banner-open .address-scroll-list {
     line-height: 1.3;
   }
 }
-/* Dải Bổ sung tồn kho trượt xuống vào chỗ (onboarding, sau khi cuộn xong) */
-@keyframes restock-slide-in { from { opacity: 0; grid-template-rows: 0fr; } to { opacity: 1; grid-template-rows: 1fr; } }
-.restock-slide-in { animation: restock-slide-in 0.45s ease-out both; }
+@keyframes row-slide-in { from { opacity: 0; grid-template-rows: 0fr; } to { opacity: 1; grid-template-rows: 1fr; } }
 
 /* Chuyển trang/chuyển tab: crossfade trang cũ → mới (View Transitions, bật ở main.tsx).
    Phần giống hệt nhau giữa hai trang (header, thanh tab, dải guide) không chớp vì ảnh cũ + mới
    cộng sáng (plus-lighter mặc định) ra đúng pixel gốc. Trình duyệt không hỗ trợ → cắt cảnh tức thì. */
 ::view-transition-group(root) { animation-duration: 180ms; }
 /* Dòng mới trong sheet Quản lý danh mục bung ra + hiện dần */
-.category-row-enter { animation: restock-slide-in 0.25s ease-out backwards; }
+.category-row-enter { animation: row-slide-in 0.25s ease-out backwards; }
 
 /* Màn mừng nhận quà (SetupChecklistSheet): nền mờ hiện dần, hộp quà bật ra rồi lắc, tia sáng xoay, pháo giấy (mỗi mảnh có --dx/--dy riêng). */
 @keyframes gift-fade { from { opacity: 0; } to { opacity: 1; } }

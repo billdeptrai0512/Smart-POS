@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { toggleIn } from '../utils'
 
 /** Tập món đang tick vs đã lưu — dùng cho tick-list "Áp dụng cho món" (topping, chương trình giảm giá). */
 export function useProductLinks() {
@@ -11,11 +12,7 @@ export function useProductLinks() {
     return {
         selected,
         dirty: selected.size !== saved.size || [...selected].some(id => !saved.has(id)),
-        toggle: (id: string) => setSelected(prev => {
-            const next = new Set(prev)
-            if (!next.delete(id)) next.add(id)
-            return next
-        }),
+        toggle: (id: string) => setSelected(prev => toggleIn(prev, id)),
         // Chọn / bỏ chọn cả một nhóm món.
         setMany: (ids: string[], on: boolean) => setSelected(prev => {
             const next = new Set(prev)

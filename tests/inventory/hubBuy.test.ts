@@ -40,4 +40,9 @@ describe('buildHubBuyItems', () => {
         expect(buildHubBuyItems(p, { sữa: 2000 }, false)).toHaveLength(1) // 1000 + 1500 − 2000 = 500 > 0
         expect(buildHubBuyItems(p, { sữa: 2000 }, true)).toEqual([])      // max(1000, 1500) − 2000 < 0
     })
+    it('minAsFloor: dòng "đã mua đủ" tính cả tồn quầy', () => {
+        const at = (counter: number) => buildHubBuyItems({ ...prep([], { sữa: 2500 }), branches: [{ counterStock: { sữa: counter } }] } as unknown as HubPrep, { sữa: 2000 }, true)
+        expect(at(600)).toEqual([])                                        // trước mua: 500 + 600 ≥ 1000 → vốn không thiếu
+        expect(at(200)[0]).toMatchObject({ done: true, counter: 200 })     // 500 + 200 < 1000
+    })
 })

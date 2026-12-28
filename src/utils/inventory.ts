@@ -614,14 +614,16 @@ export function netStockOf(stock: Row | null | undefined, tareWeight: number | n
 
 // Trạng thái tách theo nơi chứa: tồn KHO và tồn QUẦY thật (đã trừ bì). 'out' = ≤ 0; 'low' = dưới
 // mức ít nhất (min_stock / min_counter_stock, null/0 = không đặt). null = ổn hoặc chưa có số.
+// min_stock so với TỔNG kho + quầy thật; địa chỉ thuộc nhóm có kho tổng (hubGroup) thì chỉ so với kho.
 type StockLevel = 'out' | 'low' | null
-export function stockStatusOf(stock: Row | null | undefined, { tareWeight, minStock, minCounterStock }: { tareWeight?: number | null; minStock?: number | null; minCounterStock?: number | null }, unit: string): { warehouse: StockLevel; counter: StockLevel } {
+export function stockStatusOf(stock: Row | null | undefined, { tareWeight, minStock, minCounterStock, hubGroup }: { tareWeight?: number | null; minStock?: number | null; minCounterStock?: number | null; hubGroup?: boolean }, unit: string): { warehouse: StockLevel; counter: StockLevel } {
     const level = (v: number | null | undefined, min: number | null | undefined): StockLevel =>
         v == null ? null : v <= 0 ? 'out' : (min ?? 0) > 0 && v < min! ? 'low' : null
-    const counter = stock?.counter_stock
+    const gross = stock?.counter_stock
+    const counter = gross != null ? r1(gross - tareCutOf(gross, tareWeight, unit)) : null
     return {
-        warehouse: level(stock?.warehouse_stock, minStock),
-        counter: level(counter != null ? r1(counter - tareCutOf(counter, tareWeight, unit)) : null, minCounterStock),
+        warehouse: level(stock?.warehouse_stock, (minStock ?? 0) - (hubGroup ? 0 : Math.max(0, counter ?? 0))),
+        counter: level(counter, minCounterStock),
     }
 }
 

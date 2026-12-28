@@ -7,7 +7,7 @@ import { CSS } from '@dnd-kit/utilities'
 import type { CartExtra } from '../../types/domain'
 import type { ExtraIngredients } from '../../utils/inventory'
 import ExtraCard from './ExtraCard'
-import { parseSignedVNDInput } from '../../utils'
+import { parseSignedVNDInput, toggleIn } from '../../utils'
 import SignedMoneyInput from './SignedMoneyInput'
 import type { CustomIngredient } from './FastIngredientFill'
 import type { ExtraSuggestion } from '../../utils/suggestExtras'
@@ -60,7 +60,7 @@ export default function ExtrasSection({
     const baseItems = Object.entries(baseAmounts ?? {})
         .filter(([, a]) => a > 0)
         .map(([ingredient, amount]) => ({ ingredient, amount, unit: getIngredientUnit(ingredient, undefined, ingredientUnits) }))
-    const togglePicked = (k: string) => setPicked(prev => { const n = new Set(prev); if (!n.delete(k)) n.add(k); return n })
+    const togglePicked = (k: string) => setPicked(prev => toggleIn(prev, k))
 
     // Kéo-thả bằng tay nắm ở đầu mỗi card; thả tay là lưu ngay (hiện thứ tự mới trong lúc chờ lưu).
     const [localIds, setLocalIds] = useState<string[] | null>(null)

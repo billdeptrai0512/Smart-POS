@@ -68,7 +68,8 @@ export default function IngredientDetailPage() {
     const { ingredientKey } = useParams() as { ingredientKey: string }
     const { ingredientCosts, ingredientUnits, ingredientConfigs, ingredientGroups, refreshProducts, refreshProduction, recipes, productionRows } = useProducts()
     const calcRef = useCounterCalc()
-    const { addressId, selectedAddress, siblingsByAddress } = useAddress()
+    const { addressId, selectedAddress, siblingsByAddress, warehouseRole } = useAddress()
+    const hubGroup = warehouseRole === 'hub' || warehouseRole === 'member'
     const warehouseSiblings = addressId ? siblingsByAddress[addressId] : null
     const warehouseGroupNote = warehouseSiblings?.length
         ? `Dùng chung với: ${warehouseSiblings.map(a => a.name).join(', ')}`
@@ -129,7 +130,7 @@ export default function IngredientDetailPage() {
     // `??` so an explicit 0 round-trips faithfully (DB column NULL stays as null;
     // a stored 0 stays as 0). See ingredientCostService.upsertIngredientCost for the
     // matching write-side rule.
-    const minStock = config.min_stock ?? null          // tồn KHO ít nhất
+    const minStock = config.min_stock ?? null          // tồn ít nhất (kho + quầy; nhóm có kho tổng: chỉ kho)
     const minCounterStock = config.min_counter_stock ?? null   // tồn QUẦY ít nhất
     // Khối lượng bì của hộp/chai đựng tại quầy — null/0 = không có bì.
     const tareWeight = config.tare_weight ?? null
@@ -493,6 +494,8 @@ export default function IngredientDetailPage() {
         ? `1 ${packUnit} = ${formatVND(cost * packSize)}`
         : `1 ${unit} = ${formatVND(cost)}`
 
+    const restockProps = { ingredient: ingredientKey, unit, packSize, packUnit, pack2, cashClosedToday }
+
     return (
         <div className="flex flex-col h-full max-w-lg lg:max-w-4xl mx-auto bg-bg relative">
             <Toast toast={toast} />
@@ -540,11 +543,9 @@ export default function IngredientDetailPage() {
                             pack2={pack2}
                             warehouseStock={stockData?.warehouse_stock ?? null}
                             warehouseGroupNote={warehouseGroupNote}
-                            minStock={minStock}
                             dailyContext={dailyContext}
                             canEdit={canEdit}
                             onSaveWarehouse={saveWarehouse}
-                            onSaveMinStock={saveMinStock}
                         />
                         <IngredientCounterPanel
                             unit={unit}
@@ -555,6 +556,9 @@ export default function IngredientDetailPage() {
                             onSaveTareWeight={saveTareWeight}
                             minCounterStock={minCounterStock}
                             onSaveMinCounter={saveMinCounter}
+                            minStock={minStock}
+                            hubGroup={hubGroup}
+                            onSaveMinStock={saveMinStock}
                             counterStock={stockData?.counter_stock ?? null}
                             counterCountedOn={stockData === undefined ? undefined : counted?.counter_counted_on ?? null}
                             counterCountedAt={counted?.counter_counted_at ?? null}
@@ -634,12 +638,7 @@ export default function IngredientDetailPage() {
 
             {restockOpen && (
                 <RestockModal
-                    ingredient={ingredientKey}
-                    unit={unit}
-                    packSize={packSize}
-                    packUnit={packUnit}
-                    pack2={pack2}
-                    cashClosedToday={cashClosedToday}
+                    {...restockProps}
                     onClose={() => setRestockOpen(false)}
                     onConfirm={handleRestock}
                 />
@@ -647,12 +646,7 @@ export default function IngredientDetailPage() {
 
             {editingEntry && (
                 <RestockModal
-                    ingredient={ingredientKey}
-                    unit={unit}
-                    packSize={packSize}
-                    packUnit={packUnit}
-                    pack2={pack2}
-                    cashClosedToday={cashClosedToday}
+                    {...restockProps}
                     mode="edit"
                     initial={restockInitialFrom(editingEntry)}
                     onConfirm={(form) => handleEditRestock(editingEntry, form)}

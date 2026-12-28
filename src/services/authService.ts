@@ -92,17 +92,18 @@ export async function linkAnonymousAccount(username: string, password: string, e
     return data.user
 }
 
+// FunctionsHttpError wraps a non-2xx response; dig out our JSON message.
+async function functionError(error: { message: string; context?: Response }) {
+    const ctx = await error.context?.json().catch(() => null)
+    return new Error(ctx?.error || error.message)
+}
+
 // Create a team member directly via Edge Function
 export async function createTeamMember(name: string, username: string, password: string, role: string) {
     const { data, error } = await supabase.functions.invoke('create-team-member', {
         body: { name, username, password, role },
     })
-    if (error) {
-        // FunctionsHttpError wraps the response; dig out our JSON message.
-        let msg = error.message
-        try { const ctx = await error.context?.json(); if (ctx?.error) msg = ctx.error } catch { /* keep msg */ }
-        throw new Error(msg)
-    }
+    if (error) throw await functionError(error)
     // Edge Function trả { error: "..." } với status 4xx/5xx nhưng supabase-js
     // vẫn có thể đặt vào data thay vì error tuỳ phiên bản SDK.
     if (data?.error) {
@@ -201,12 +202,7 @@ export async function setStaffPassword(userId: UUID, password: string) {
     const { data, error } = await supabase.functions.invoke('set-staff-password', {
         body: { user_id: userId, password },
     })
-    if (error) {
-        // functions.invoke wraps a non-2xx response in FunctionsHttpError; dig out our JSON message.
-        let msg = error.message
-        try { const ctx = await error.context?.json(); if (ctx?.error) msg = ctx.error } catch { /* keep msg */ }
-        throw new Error(msg)
-    }
+    if (error) throw await functionError(error)
     return data
 }
 
@@ -223,9 +219,7 @@ export async function requestPasswordReset(username: string) {
         // Không gọi tới được function (mạng rớt / chưa deploy) → SDK trả message
         // tiếng Anh, đừng dội thẳng vào mặt chủ quán.
         if (error.name === 'FunctionsFetchError') throw new Error('Mất kết nối, thử lại')
-        let msg = error.message
-        try { const ctx = await error.context?.json(); if (ctx?.error) msg = ctx.error } catch { /* keep msg */ }
-        throw new Error(msg)
+        throw await functionError(error)
     }
     if (data?.error) throw new Error(data.error)
     return data
@@ -384,31 +378,20 @@ export async function updateAddress(addressId: UUID, name: string) {
     return data
 }
 
-// Danh sách bàn cố định của địa chỉ (mảng tên, giữ nguyên thứ tự). Tách khỏi
-// updateAddress vì hàm đó map lỗi unique-name theo `name`.
-export async function setAddressTables(addressId: UUID, tables: string[]) {
-    const { data, error } = await supabase
-        .from('addresses')
-        .update({ tables })
-        .eq('id', addressId)
-        .select()
-        .single()
+async function patchAddress(addressId: UUID, patch: Record<string, unknown>) {
+    const { data, error } = await supabase.from('addresses').update(patch).eq('id', addressId).select().single()
     if (error) throw error
     return data
 }
 
+// Danh sách bàn cố định của địa chỉ (mảng tên, giữ nguyên thứ tự). Tách khỏi
+// updateAddress vì hàm đó map lỗi unique-name theo `name`.
+export const setAddressTables = (addressId: UUID, tables: string[]) => patchAddress(addressId, { tables })
+
 // IP máy in ESC/POS (quầy + bếp) — app native (Capacitor) in bitmap thẳng qua mạng
 // bằng IP này thay vì window.print(). NULL = chưa cấu hình, fallback về window.print().
-export async function setAddressPrinters(addressId: UUID, { counterPrinterIp, kitchenPrinterIp }: { counterPrinterIp?: string | null; kitchenPrinterIp?: string | null }) {
-    const { data, error } = await supabase
-        .from('addresses')
-        .update({ counter_printer_ip: counterPrinterIp || null, kitchen_printer_ip: kitchenPrinterIp || null })
-        .eq('id', addressId)
-        .select()
-        .single()
-    if (error) throw error
-    return data
-}
+export const setAddressPrinters = (addressId: UUID, { counterPrinterIp, kitchenPrinterIp }: { counterPrinterIp?: string | null; kitchenPrinterIp?: string | null }) =>
+    patchAddress(addressId, { counter_printer_ip: counterPrinterIp || null, kitchen_printer_ip: kitchenPrinterIp || null })
 
 // Poll nhẹ cho IP máy in (xem AddressContext) — đổi trên máy A phải thấy trên máy B
 // trong lúc app đang mở, không đợi khởi động lại. Chỉ chọn 3 cột, rẻ hơn hẳn

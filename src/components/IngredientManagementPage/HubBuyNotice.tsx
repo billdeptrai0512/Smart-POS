@@ -15,10 +15,10 @@ export type Prep = ReturnType<typeof useGroupPrep>
 // Phần danh sách "Mua" + phiếu Nhập kho, không kèm khung sheet — nhúng được vào chỗ khác (vd. dòng mở rộng ở /addresses).
 export function HubBuyBody({ addressId, prep, bought, minAsFloor, skipped, onSkip, onOpenIngredient, onAfterRestock }: { addressId: string; prep: Prep; bought?: UsageMap; minAsFloor?: boolean; skipped?: Record<string, boolean>; onSkip?: (ingredient: string) => void; onOpenIngredient?: (ingredient: string) => void; onAfterRestock?: (bought: string[]) => unknown }) {
     const { profile } = useAuth()
-    const { plan, pool, cfgOf, error, reload } = prep
+    const { plan, pool, cfgOf, branches, error, reload } = prep
     const [restock, setRestock] = useState<{ ingredient: string; qty: number | null } | null>(null)
     const cashClosedToday = useCashClosedToday(addressId, !!restock)
-    const items = useMemo(() => buildHubBuyItems({ plan, cfgOf, pool }, bought, minAsFloor), [plan, cfgOf, pool, bought, minAsFloor])
+    const items = useMemo(() => buildHubBuyItems({ plan, cfgOf, pool, branches }, bought, minAsFloor), [plan, cfgOf, pool, branches, bought, minAsFloor])
     const cfg = restock ? cfgOf[restock.ingredient] : undefined
 
     return (

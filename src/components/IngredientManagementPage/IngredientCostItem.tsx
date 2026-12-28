@@ -10,6 +10,7 @@ interface Props {
     canEdit?: boolean
     minStock?: number | null
     minCounterStock?: number | null
+    hubGroup?: boolean
     packSize?: number | null
     packUnit?: string | null
     pack2?: Pack2 | null
@@ -39,7 +40,7 @@ export default function IngredientCostItem({
     ingredient,
     storedUnit,
     canEdit = true,
-    minStock, minCounterStock,
+    minStock, minCounterStock, hubGroup,
     // Pack config (quy cách đóng gói) — edit moved to detail page;
     // packSize/packUnit kept for the inline "= X bịch + Y g" display.
     packSize, packUnit, pack2,
@@ -54,7 +55,7 @@ export default function IngredientCostItem({
     const displayUnit = getIngredientUnit(ingredient, storedUnit)
 
     const shownStock = netStockOf(stockData, tareWeight, displayUnit)
-    const status = stockStatusOf(stockData, { tareWeight, minStock, minCounterStock }, displayUnit)
+    const status = stockStatusOf(stockData, { tareWeight, minStock, minCounterStock, hubGroup }, displayUnit)
     const badges = [
         status.warehouse && (status.warehouse === 'out' ? 'Hết tồn kho' : 'Sắp hết tồn kho'),
         status.counter && (status.counter === 'out' ? 'Hết tồn quầy' : 'Sắp hết tồn quầy'),

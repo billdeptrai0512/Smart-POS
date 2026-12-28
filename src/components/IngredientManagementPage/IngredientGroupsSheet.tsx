@@ -5,6 +5,7 @@ import { createIngredientGroup, renameIngredientGroup, deleteIngredientGroup, se
 import { useConfirm } from '../../contexts/ConfirmContext'
 import { useSavingAction } from '../../hooks/useSavingAction'
 import { ingredientLabel, normalizeSearchText } from '../../utils/ingredients'
+import { toggleIn } from '../../utils'
 import type { IngredientGroup, UUID } from '../../types/domain'
 
 interface Props {
@@ -158,12 +159,7 @@ function GroupPicker({ group, ingredients, groupOf, busy, inputClass, onBack, on
     const shown = ingredients.filter(ing => (groupOf(ing) === 'none' || groupOf(ing) === group.id)
         && (!q || normalizeSearchText(ingredientLabel(ing)).includes(q)))
 
-    const toggle = (ing: string) => setChecked(prev => {
-        const next = new Set(prev)
-        if (next.has(ing)) next.delete(ing)
-        else next.add(ing)
-        return next
-    })
+    const toggle = (ing: string) => setChecked(prev => toggleIn(prev, ing))
 
     const save = () => {
         const before = initial()
