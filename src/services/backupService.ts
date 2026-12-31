@@ -24,9 +24,7 @@ type CloneProgress = (p: { phase: string; count: number }) => void
  * everything in one round-trip per table. Avoids the per-row INSERT...RETURNING dance and the fact
  * that PostgreSQL doesn't guarantee RETURNING preserves input order.
  *
- * Two entry points share the same READ (address_config_snapshot, SQL) and WRITE (`applySnapshot`) path:
- *   - cloneAddressConfig — same-account: get_address_config RPC (ownership guard).
- *   - cloneFromShareCode — cross-account: get_shared_config RPC (authorized by share code).
+ * Entry point: cloneAddressConfig — same-account only, get_address_config RPC (ownership guard).
  *
  * onProgress = ({ phase, count }) => void   (phase: menu, recipes, extras, ingredients, toppings, discounts, expenseCategories)
  */
@@ -255,41 +253,12 @@ export async function cloneAddressConfig(sourceAddressId: UUID, targetAddressId:
     return applySnapshot(targetAddressId, data, onProgress)
 }
 
-/**
- * Cross-account clone: read source config via share code (RPC bypasses RLS),
- * write into target (owned by caller), then record referral attribution.
- */
-export async function cloneFromShareCode(code: string, targetAddressId: UUID) {
-
-    const { data, error } = await supabase.rpc('get_shared_config', { p_code: code })
-    if (error) throw new Error(error.message || 'Mã không hợp lệ')
-    if (!data) throw new Error('Mã không hợp lệ hoặc đã hết hạn')
-
-    const result = await applySnapshot(targetAddressId, data)
-
-    // Referral attribution (best-effort — clone already succeeded, don't fail on this).
-    await markReferred(data.source_address_id, targetAddressId)
-
-    return result
-}
-
 // Ghi nguồn giới thiệu (referred_from_address_id) cho địa chỉ mới. Best-effort: lỗi / thiếu nguồn thì bỏ qua.
 async function markReferred(sourceAddressId: UUID | undefined, targetAddressId: UUID) {
     if (!sourceAddressId) return
     try {
         await supabase.from('addresses').update({ referred_from_address_id: sourceAddressId }).eq('id', targetAddressId)
     } catch { /* attribution is non-critical */ }
-}
-
-/**
- * Read-only peek at a share code's config — for the "what will I copy" preview.
- * Returns the snapshot data, or null if the code is invalid/expired.
- */
-export async function getSharedConfig(code?: string | null) {
-    if (!code) return null
-    const { data, error } = await supabase.rpc('get_shared_config', { p_code: code })
-    if (error || !data) return null
-    return data
 }
 
 /**
@@ -301,7 +270,7 @@ export async function attributeReferral(code: string, targetAddressId: UUID) {
     await markReferred(data ?? undefined, targetAddressId)
 }
 
-/** Generate (or reuse) a share code for an address the caller owns. */
+/** Tạo (hoặc dùng lại) mã mời của địa chỉ mình. */
 export async function createAddressShareCode(addressId: UUID) {
     const { data, error } = await supabase.rpc('create_address_share_code', { p_address_id: addressId })
     if (error) throw new Error(error.message || 'Không thể tạo mã')

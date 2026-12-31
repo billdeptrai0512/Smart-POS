@@ -41,9 +41,9 @@ CREATE TABLE IF NOT EXISTS user_address_revoked (
   PRIMARY KEY (user_id, address_id)
 );
 
--- Mã chia sẻ cấu hình: chủ địa chỉ phát mã → manager khác clone xuyên tài khoản.
+-- Mã mời: chủ địa chỉ phát mã → tính giới thiệu (không chép cấu hình, 20270101).
 -- Dùng lại được, hết hạn 30 ngày. Truy cập qua RPC create_address_share_code /
--- get_shared_config (SECURITY DEFINER). RLS bật, không policy = client không đụng trực tiếp.
+-- resolve_share_code (SECURITY DEFINER). RLS bật, không policy = client không đụng trực tiếp.
 CREATE TABLE IF NOT EXISTS address_share_codes (
   code TEXT PRIMARY KEY,
   source_address_id UUID NOT NULL REFERENCES addresses(id) ON DELETE CASCADE,

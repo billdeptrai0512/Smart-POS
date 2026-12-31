@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { Check, Gift } from 'lucide-react'
 import NoticeSheet, { SECTION_BAND } from './NoticeSheet'
 import SaveAccountModal from './SaveAccountModal'
-import { markSetupStep, restartSetupGift, setSetupDemo, SETUP_DAYS, SETUP_ORDERS, type useSetupChecklist } from '../../utils/setupChecklist'
+import { markSetupStep, restartSetupGift, setSetupDemo, type useSetupChecklist } from '../../utils/setupChecklist'
 import { supabase } from '../../lib/supabaseClient'
 import { errorMessage } from '../../utils/errorMessage'
 
@@ -42,7 +42,7 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
         if (error) return setClaimError(errorMessage(error, 'Không nhận được quà, thử lại sau'))
         setClaimed(true) // màn mừng che cả trang, bấm Sử dụng mới xong hẳn
     }
-    // Lỡ quà → Chơi lại: server mở vòng 3 ngày mới; đồng bộ xong bảng tự về 0 ở các việc mỗi ngày.
+    // Lỡ quà → Chơi lại: server mở vòng 3 ngày mới; đồng bộ xong bảng tự về 0 ở tồn quầy / đơn / thực thu.
     const retry = async () => {
         setClaiming(true)
         setClaimError('')
@@ -69,10 +69,9 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
         void import('../../pages/POSPage'); void import('../../pages/DailyReportPage')
     }, [])
     const goTo = (path: string) => { onClose(); beforeGo?.(); navigate(path) }
-    const D = SETUP_DAYS
     // Mỗi việc: dòng tiêu đề (x/y) + các mục con thụt vào viền trái — cùng khuôn danh sách kho (AddressNotice).
-    // Bấm mục con → sang trang làm việc đó. Việc mỗi ngày (today = đã làm hôm nay chưa) hiện 3 ô Ngày 1·2·3 của dùng thử.
-    const rows: { label: string; daily?: boolean; items: { hint: string; n: number; of: number; today?: boolean; go: () => void }[] }[] = [
+    // Bấm mục con → sang trang làm việc đó.
+    const rows: { label: string; items: { hint: string; n: number; of: number; go: () => void }[] }[] = [
         { label: 'Tạo tài khoản', items: [
             { hint: 'Lưu tên đăng nhập', n: +setup.account, of: 1, go: () => setSaveOpen(true) },
             { hint: 'Lưu mật khẩu', n: +setup.account, of: 1, go: () => setSaveOpen(true) },
@@ -87,21 +86,22 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
         ] },
         { label: 'Kiểm kê tồn kho', items: [
             { hint: 'Đếm tồn kho', n: +setup.warehouse, of: 1, go: () => goTo('/inventory/warehouse') },
-            { hint: 'Đếm tồn quầy', n: Math.min(setup.counterDays, D), of: D, today: setup.doneToday.counter, go: () => goTo('/inventory/management') },
+            { hint: 'Đếm tồn quầy', n: +setup.counter, of: 1, go: () => goTo('/inventory/management') },
         ] },
         { label: 'Bán đơn', items: [
-            { hint: `Tạo ${SETUP_ORDERS} đơn`, n: Math.min(setup.orders, SETUP_ORDERS), of: SETUP_ORDERS, go: () => goTo('/pos') },
+            { hint: `Tạo ${setup.orderGoal} đơn`, n: Math.min(setup.orders, setup.orderGoal), of: setup.orderGoal, go: () => goTo('/pos') },
         ] },
-        { label: 'Nhập thực thu', daily: true, items: [
-            { hint: 'Lưu thực thu', n: Math.min(setup.cashInDays, D), of: D, today: setup.doneToday.cashIn, go: () => goTo('/report/cashflow') },
+        { label: 'Nhập thực thu', items: [
+            { hint: 'Lưu tiền mặt', n: +setup.cash, of: 1, go: () => goTo('/report/cashflow') },
+            { hint: 'Lưu chuyển khoản', n: +setup.transfer, of: 1, go: () => goTo('/report/cashflow') },
         ] },
     ]
     const sum = (r: typeof rows[number]) => r.items.reduce((a, it) => [a[0] + it.n, a[1] + it.of], [0, 0])
     // Số x/y chỉ ở dòng tiêu đề mỗi việc (đỏ chưa làm, cam dở dang, xanh xong); mục con xong thì chỉ có ✓ xanh.
     const tone = (n: number, of: number) => n >= of ? 'text-success' : n > 0 ? 'text-warning' : 'text-danger'
-    // Tiến độ thanh quà = mục con đã làm / tổng (việc mỗi ngày tính từng ngày). Đầy = đủ 6 việc.
-    // Mỗi mục nặng tối đa 3 phần: 50 đơn không được nuốt cả thanh.
-    const [doneN, totalN] = rows.flatMap(r => r.items).reduce((a, it) => { const w = Math.min(it.of, D); return [a[0] + w * it.n / it.of, a[1] + w] }, [0, 0])
+    // Tiến độ thanh quà = mục con đã làm / tổng. Đầy = đủ 6 việc.
+    // Mỗi mục nặng tối đa 3 phần: 20–27 đơn không được nuốt cả thanh.
+    const [doneN, totalN] = rows.flatMap(r => r.items).reduce((a, it) => { const w = Math.min(it.of, 3); return [a[0] + w * it.n / it.of, a[1] + w] }, [0, 0])
     const ready = setup.tasksLeft === 0
     const pct = Math.round((doneN / totalN) * 100)
     return (
@@ -119,9 +119,7 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
                         // Mỗi việc là một khối: tiêu đề + mục con ngay dưới (không kẻ giữa) → đọc thành 1 cụm; đường kẻ nằm GIỮA các việc.
                         <div key={r.label} className={i > 0 ? 'border-t border-border/40' : ''}>
                             <div className={`${SECTION_BAND} pb-1.5 ${n >= of ? 'text-text-dim' : 'text-text'}`}>
-                                <span className={`flex-1 min-w-0 truncate ${n >= of ? 'line-through' : ''}`}>
-                                    {r.label}{r.daily && <span className="ml-1.5 text-[11px] font-bold text-text-dim normal-case">· mỗi ngày</span>}
-                                </span>
+                                <span className={`flex-1 min-w-0 truncate ${n >= of ? 'line-through' : ''}`}>{r.label}</span>
                                 <span className={`shrink-0 tabular-nums ${tone(n, of)}`}>{n}/{of}</span>
                             </div>
                             <div className="ml-1.5 mb-3 pl-3.5 border-l-2 border-primary/50">
@@ -131,13 +129,7 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
                                         <button key={it.hint} type="button" disabled={done} onClick={it.go}
                                             className="w-full py-1.5 flex items-center gap-4 text-left active:scale-[0.99] transition">
                                             <span className={`flex-1 min-w-0 text-[13px] truncate ${done ? 'text-text-dim line-through' : 'text-text-secondary'}`}>{it.hint}</span>
-                                            {/* Việc mỗi ngày: 3 ô ngày — ✓ xanh ngày đã làm, ô viền cam = hôm nay còn phải làm, ô mờ = ngày sau. */}
-                                            {it.today !== undefined && !done ? Array.from({ length: it.of }, (_, k) => (
-                                                <span key={k} className={`-ml-2.5 shrink-0 w-6 h-6 rounded-md grid place-items-center text-[11px] font-black tabular-nums ${
-                                                    k < it.n ? 'bg-success/15 text-success' : k === it.n && !it.today ? 'border-2 border-primary text-primary' : 'bg-surface-light text-text-dim'}`}>
-                                                    {k < it.n ? <Check size={14} /> : k + 1}
-                                                </span>
-                                            )) : done && <Check size={16} className="shrink-0 text-success" />}
+                                            {done && <Check size={16} className="shrink-0 text-success" />}
                                         </button>
                                     )
                                 })}
@@ -148,7 +140,7 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
             </div>
             {/* Quà = thanh tiến độ: nền cam đầy dần theo việc đã làm; đầy (đủ 6 việc) → thành nút bấm nhận 1 tháng (nối sau dùng thử).
                 Nhận xong: màn mừng phủ cả trang (hộp quà lớn nảy + pháo giấy) → Tiếp tục → bảng biến mất. */}
-            {/* Lỡ (không còn đủ ngày): còn lượt → nút Chơi lại; hết lượt → dòng xám. */}
+            {/* Lỡ (hết dùng thử): còn lượt → nút Chơi lại; hết lượt → dòng xám. */}
             {setup.missed ? (
                 <button type="button" disabled={!setup.canRetry || claiming} onClick={retry}
                     className={`${SECTION_BAND} mt-2 justify-center ${setup.canRetry ? 'bg-primary text-white active:brightness-95' : 'bg-surface-light text-text-dim'}`}>

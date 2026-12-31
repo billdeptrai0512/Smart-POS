@@ -17,9 +17,6 @@ export default function SignUpPage() {
     const navigate = useNavigate()
     // Khách dùng thử đã nhập tên quán ở bước đầu → điền sẵn, vẫn cho sửa.
     const [branch, setBranch] = useState('')
-    // Có link ?clone=MÃ → chi nhánh đầu tiên do modal "Tạo địa chỉ" ở /addresses lo (chép cấu hình
-    // từ mã), nên ở đây không hỏi tên quán.
-    const hasCloneCode = !!sessionStorage.getItem('pending_clone_code')
     const [email, setEmail] = useState('')
     const [username, setUsername] = useState('')
     const [password, setPassword] = useState('')
@@ -30,7 +27,7 @@ export default function SignUpPage() {
 
     async function handleSubmit(e: FormEvent) {
         e.preventDefault()
-        if (!hasCloneCode && !branch.trim()) return setError({ msg: 'Vui lòng nhập tên quán', field: 'branch' })
+        if (!branch.trim()) return setError({ msg: 'Vui lòng nhập tên quán', field: 'branch' })
         // ponytail: format email để type="email" + regex trong signUp lo, không lặp lại ở đây.
         if (!email.trim()) return setError({ msg: 'Vui lòng nhập email', field: 'email' })
         if (!username.trim()) return setError({ msg: 'Vui lòng nhập tài khoản', field: 'username' })
@@ -40,7 +37,7 @@ export default function SignUpPage() {
         setLoading(true)
         try {
             // Không hỏi họ tên: users.name tạm = tên đăng nhập, đổi sau ở dialog Tài khoản (/addresses).
-            const { address } = await signUp(username.trim(), password, username.trim(), email.trim(), hasCloneCode ? '' : branch)
+            const { address } = await signUp(username.trim(), password, username.trim(), email.trim(), branch)
             // Có chi nhánh → y như tạo địa chỉ ở /addresses (AddressSelectPage.handleCreate): địa chỉ mới chưa có gói nên qua
             // cổng gói trước rồi vào Danh mục — vào thẳng /category thì SubscriptionGuard đá ngược về /addresses.
             // Không tự quyết theo cờ thu phí ở đây: trang này đọc cờ lúc còn là khách (anon → RLS trả [] → "tắt" sai);
@@ -74,18 +71,16 @@ export default function SignUpPage() {
                 <form onSubmit={handleSubmit} onChange={() => error?.field && setError({ msg: error.msg })} className="bg-surface border border-border/60 rounded-[20px] p-6 shadow-sm space-y-4">
                     <ErrorBanner message={error?.msg} />
 
-                    {!hasCloneCode && (
-                        <FloatingLabelInput
-                            id="signup-branch"
+                    <FloatingLabelInput
+                        id="signup-branch"
                         aria-invalid={error?.field === 'branch'}
-                            label="Tên quán / chi nhánh"
-                            autoCapitalize="words"
-                            value={branch}
-                            onChange={e => setBranch(e.target.value)}
-                            required
-                            autoComplete="organization"
-                        />
-                    )}
+                        label="Tên quán / chi nhánh"
+                        autoCapitalize="words"
+                        value={branch}
+                        onChange={e => setBranch(e.target.value)}
+                        required
+                        autoComplete="organization"
+                    />
 
                     <FloatingLabelInput
                         id="signup-username"

@@ -656,6 +656,8 @@ Gắn referral lên cơ chế **share-code nhân bản chi nhánh** (chủ hệ 
 
 Mục tiêu: chủ quán tự chia sẻ cho chủ quán khác, không cần mình ra tay. Nguyên tắc: **1 link + thưởng bằng thời gian dùng**, không điểm, không hoa hồng, không tiền mặt.
 
+**Cập nhật 2026-12-31 (`20270101_drop_shared_config.sql`):** gộp còn 1 link mời `/login?ref=MÃ`. Người mời bấm nút hộp quà cạnh ô tìm ở `/addresses` (hoặc thẻ ở `/subscription`), người nhận tạo quán với menu mẫu. Bỏ hẳn chép cấu hình xuyên tài khoản (`get_shared_config`). Đã gỡ `/signup?clone=`, tab "Khác tài khoản" ở Nhân bản và ô nhập mã ở Tạo địa chỉ; các đoạn dưới nhắc tới chúng là lịch sử.
+
 **Đã có sẵn (không làm lại):** link `/signup?clone=CODE` (tạo ở BackupModal, tab "sang tài khoản khác"), ghi nguồn `referred_from_address_id`, thưởng +1 tháng cho địa chỉ nguồn khi người được mời trả tiền lần đầu (`confirm_payment`).
 
 **Làm thêm, theo thứ tự rẻ → đắt:**

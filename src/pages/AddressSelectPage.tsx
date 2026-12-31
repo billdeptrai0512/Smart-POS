@@ -6,7 +6,6 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { fetchDefaultIngredientSort, softDeleteOwnAddresses } from '../services/authService'
 import { fetchProducts, fetchAllRecipes, fetchIngredientCostsAndUnits, fetchProductExtras, fetchExtraIngredients } from '../services/orderService'
 import { fetchRangeTotals, type RangeTotals } from '../services/branchCashService'
-import { cloneFromShareCode, getSharedConfig } from '../services/backupService'
 import { Loader } from 'lucide-react'
 import type { DateRange } from '../components/common/DatePicker'
 import Skeleton from '../components/common/Skeleton'
@@ -16,6 +15,7 @@ import AddressHeader from '../components/AddressSelectPage/AddressHeader'
 import BranchGrid from '../components/AddressSelectPage/BranchGrid'
 import StaffTab from '../components/AddressSelectPage/StaffTab'
 import CreateStaffModal from '../components/AddressSelectPage/CreateStaffModal'
+import ReferralCard from '../components/common/ReferralCard'
 import SupportModal from '../components/common/SupportModal'
 import { BottomSheet, SheetHeader, SHEET_PANEL } from '../components/common/ModalShell'
 import { cacheKey as buildCacheKey, STORAGE_KEYS } from '../constants/storageKeys'
@@ -30,9 +30,9 @@ import type { Address, Row, UUID } from '../types/domain'
 const prefetchedIds = new Set<string>()
 
 export default function AddressSelectPage() {
-    const { addresses, setSelectedAddress, createNewAddress, removeAddress, loading } = useAddress()
+    const { addresses, setSelectedAddress, createNewAddress, loading } = useAddress()
     const { cupsMap, revenueMap, prevCupsMap, prevRevenueMap, actualTotals, costTotals, subscriptionRowsMap, staffList, staffLoading, refreshStaff } = useAddressStats()
-    const { signOut, profile, isStaff, isManager, isAdmin, isAnonymous } = useAuth()
+    const { signOut, profile, isStaff, isAdmin, isAnonymous } = useAuth()
     const { enabled: monetization, loading: flagLoading } = useMonetizationEnabled()
     const navigate = useNavigate()
 
@@ -42,10 +42,6 @@ export default function AddressSelectPage() {
     const [showCreateStaffModal, setShowCreateStaffModal] = useState(false)
     const [error, setError] = useState('')
     const [newAddressName, setNewAddressName] = useState('')
-    const [newShareCode, setNewShareCode] = useState('')
-    const [clonePreview, setClonePreview] = useState<
-        { status: 'loading' | 'invalid' } | { status: 'valid'; counts: { products: number; recipes: number; costs: number } } | null
-    >(null)
     const [creating, setCreating] = useState(false)
     const [showCreateModal, setShowCreateModal] = useState(false)
     const [showSupportModal, setShowSupportModal] = useState(false)
@@ -134,44 +130,6 @@ export default function AddressSelectPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [addressIdsKey])
 
-    // Smart clone link: a ?clone=CODE captured at app load (App.CloneCapture) lands here
-    // → open "Tạo địa chỉ" with the code pre-filled. Survives login/signup via sessionStorage.
-    useEffect(() => {
-        const pending = sessionStorage.getItem('pending_clone_code')
-        // Chỉ mở cho người TẠO được địa chỉ (manager/admin) — check dương, tránh
-        // mở nhầm cho staff lúc profile chưa load xong (isStaff thoáng = false).
-        if (pending && (isManager || isAdmin)) {
-            setNewShareCode(pending)
-            setShowCreateModal(true)
-            sessionStorage.removeItem('pending_clone_code')
-        }
-    }, [isManager, isAdmin])
-
-    // Live preview: when a code is entered, show what it will copy (debounced, read-only).
-    useEffect(() => {
-        const code = newShareCode.trim()
-        if (!code) { setClonePreview(null); return }
-        setClonePreview({ status: 'loading' })
-        let cancelled = false
-        const t = setTimeout(async () => {
-            const cfg = await getSharedConfig(code)
-            if (cancelled) return
-            if (!cfg) {
-                setClonePreview({ status: 'invalid' })
-            } else {
-                setClonePreview({
-                    status: 'valid',
-                    counts: {
-                        products: (cfg.products || []).length,
-                        recipes: (cfg.recipes || []).length,
-                        costs: (cfg.costs || []).length,
-                    },
-                })
-            }
-        }, 400)
-        return () => { cancelled = true; clearTimeout(t) }
-    }, [newShareCode])
-
     // Cổng gói: sắp/đã hết hạn → mở /subscription của địa chỉ (SubscriptionPage lo nút Bỏ qua; admin luôn bỏ qua được). Guest không qua cổng.
     // rowsOverride: địa chỉ vừa tạo chưa có trong subscriptionRowsMap → truyền [] (chưa đăng ký).
     function enter(addr: Address, path: string, state?: { from: string }, rowsOverride?: Row[]) {
@@ -195,23 +153,13 @@ export default function AddressSelectPage() {
         createGuardRef.current = true
         setCreating(true)
         setError('')
-        const code = newShareCode.trim()
-        let createdId: UUID | null = null
         try {
             const addr = await createNewAddress(newAddressName.trim().toUpperCase())
-            createdId = addr.id
-            // Nếu có mã hệ thống → chép toàn bộ cấu hình từ địa chỉ nguồn (xuyên tài khoản).
-            if (code) await cloneFromShareCode(code, addr.id)
             setNewAddressName('')
-            setNewShareCode('')
             setShowCreateModal(false)
             // Địa chỉ mới (menu chép từ mẫu) → qua cổng gói rồi vào thẳng Danh mục để chỉnh menu/định lượng của quán.
             enter(addr, '/category/overall', { from: '/addresses' }, [])
         } catch (err) {
-            // Clone lỗi sau khi đã tạo địa chỉ → xoá địa chỉ nửa vời (mirror BackupModal).
-            if (createdId && code) {
-                try { await removeAddress(createdId) } catch { /* keep original error */ }
-            }
             setError(errorMessage(err, 'Không thể tạo địa chỉ'))
         } finally {
             setCreating(false)
@@ -278,6 +226,8 @@ export default function AddressSelectPage() {
                         setError={setError}
                         onSelect={handleSelect}
                         onCreate={showCreate ? () => setShowCreateModal(true) : undefined}
+                        // Mời bạn — chỗ cố định để quán đang dùng bình thường cũng thấy. Admin không đứng tên quán nào → không có.
+                        referral={showCreate && monetization && teamAddresses[0] && <ReferralCard address={teamAddresses[0]} compact />}
                         onDefaultTemplate={async () => {
                             // Load persisted ingredient sort so /inventory respects admin's saved order.
                             const ingredient_sort_order = await fetchDefaultIngredientSort()
@@ -326,40 +276,12 @@ export default function AddressSelectPage() {
                                 onKeyDown={(e) => { if (e.key === 'Enter') handleCreate() }}
                                 className="w-full bg-surface-light border border-border/60 rounded-[12px] px-3 py-2.5 text-[14px] font-medium text-text placeholder:text-text-secondary/50 focus:outline-none focus:border-primary/40 transition-colors"
                             />
-                            <div className="flex flex-col gap-1.5">
-                                <input
-                                    type="text"
-                                    placeholder="Mã giới thiệu (nếu có)"
-                                    value={newShareCode}
-                                    onChange={e => setNewShareCode(e.target.value)}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') handleCreate() }}
-                                    className="w-full bg-surface-light border border-border/60 rounded-[12px] px-3 py-2.5 text-[14px] font-bold uppercase tracking-wider text-text placeholder:text-text-secondary/50 placeholder:normal-case placeholder:tracking-normal placeholder:font-medium focus:outline-none focus:border-primary/40 transition-colors"
-                                />
-                                {clonePreview?.status === 'loading' && (
-                                    <p className="text-text-secondary text-[11px] px-1 flex items-center gap-1.5">
-                                        <Loader size={11} className="animate-spin" /> Đang kiểm tra mã...
-                                    </p>
-                                )}
-                                {clonePreview?.status === 'valid' && (
-                                    <p className="text-success text-[11px] font-bold px-1">
-                                        ✓ Sẽ chép <span className="tabular-nums">{clonePreview.counts.products}</span> món · <span className="tabular-nums">{clonePreview.counts.recipes}</span> công thức · <span className="tabular-nums">{clonePreview.counts.costs}</span> nguyên liệu
-                                    </p>
-                                )}
-                                {clonePreview?.status === 'invalid' && (
-                                    <p className="text-danger text-[11px] font-medium px-1">✗ Mã không đúng hoặc đã hết hạn</p>
-                                )}
-                                {!clonePreview && (
-                                    <p className="text-text-secondary text-[11px] px-1">
-                                        Dán mã giới thiệu để <span className="font-bold text-text">chép sẵn menu + công thức + định lượng</span>.
-                                    </p>
-                                )}
-                            </div>
                             <button
                                 onClick={handleCreate}
                                 disabled={!newAddressName.trim() || creating}
                                 className="w-full py-3 rounded-[12px] bg-primary text-bg text-[14px] font-black hover:bg-primary/90 active:bg-primary/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed uppercase flex items-center justify-center gap-1.5"
                             >
-                                {creating ? <><Loader size={13} className="animate-spin" /> {newShareCode.trim() ? 'Đang chép cấu hình...' : 'Đang tạo...'}</> : 'Tạo địa chỉ'}
+                                {creating ? <><Loader size={13} className="animate-spin" /> Đang tạo...</> : 'Tạo địa chỉ'}
                             </button>
                         </div>
                 </BottomSheet>

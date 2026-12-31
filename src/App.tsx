@@ -67,24 +67,6 @@ function TabGuard({ base, tabs, children }: { base: string; tabs: string[]; chil
   return tab && tabs.includes(tab) ? children : <Navigate to={{ pathname: `${base}/${tabs[0]}`, search }} replace state={state} />
 }
 
-// Capture a ?clone=CODE share link the moment the app loads (before any auth
-// redirect can drop it). Stash in sessionStorage so it survives login/signup;
-// AddressSelectPage picks it up and pre-fills "Tạo địa chỉ". Then strip the
-// param so a refresh doesn't re-trigger.
-function CloneCapture() {
-  const [params, setParams] = useSearchParams()
-  useEffect(() => {
-    const code = params.get('clone')
-    if (!code) return
-    sessionStorage.setItem('pending_clone_code', code.trim().toUpperCase())
-    const next = new URLSearchParams(params)
-    next.delete('clone')
-    setParams(next, { replace: true })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  return null
-}
-
 // Protected route: authenticated users only
 function ProtectedRoute() {
   const { user, loading } = useAuth()
@@ -111,7 +93,6 @@ export default function App() {
       <AuthProvider>
         <ConfirmProvider>
         <Suspense fallback={<PageLoading />}>
-          <CloneCapture />
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignUpPage />} />

@@ -136,7 +136,7 @@ export default function ShiftPrepCard({
                         const qty = it.done ? '' : it.sent ? fmt(it.sent) : short && it.warehouse! > 0 ? fmt(it.warehouse!) : it.needPacks > 0 ? formatPackCount(it.needPacks, it.packUnit, it.pack2) : `${it.need} ${it.unit}`
                         const ctaLabel = `${packVerb}${it.kind === 'depleted' ? ' thêm' : ''} ${qty}`
 
-                        // Card Soạn (skipMode): ✎ và ✕/↩ nằm góc phải dòng tên; viên thuốc ở đáy, hết chiều ngang,
+                        // Card Soạn (skipMode): ✎ và ✕/↩ nằm góc phải dòng tên; viên thuốc bên phải các dòng tồn,
                         // vừa là CTA "Lấy N …" vừa là trạng thái tick (cam → xanh "✓ Đã lấy N …" → xám "Bỏ qua"). Viên là span
                         // (không phải button) để tránh lồng button trong button; bấm cả dòng vẫn tick/bỏ tick.
                         if (skipMode) {
@@ -178,6 +178,7 @@ export default function ShiftPrepCard({
                             const target = pending && it.kind !== 'depleted' && it.sent == null && it.minCounter !== undefined
                                 ? Math.round((it.need + Math.max(0, it.have ?? 0)) * 10) / 10 : null
                             const forecast = target != null && target > it.minCounter! ? target : null
+                            const offPlan = it.kind !== 'depleted' && it.fillQty != null && (it.taken ?? it.restock) !== it.fillQty
                             return (
                                 <Fragment key={rowKey}>
                                 {heading}
@@ -211,7 +212,8 @@ export default function ShiftPrepCard({
                                                 </span>
                                             )}
                                         </div>
-                                        <div className="text-[11px] text-text-dim mt-0.5">
+                                        <div className="mt-1 flex items-center gap-2">
+                                        <div className="flex-1 min-w-0 text-[11px] text-text-dim">
                                             {/* Tồn kho luôn hiện: trước khi lấy để biết đủ hàng không, lấy xong để thấy kho vơi đi. */}
                                             {it.warehouse != null && (
                                                 <span className="block">
@@ -228,32 +230,47 @@ export default function ShiftPrepCard({
                                                 </span>
                                             )}
                                             {meta?.over && <span className="block text-danger font-bold">Vượt kho — chỉ lấy tối đa {fmt(meta.out)}</span>}
-                                            {it.minCounter > 0 && !isDone && !belowMin && forecast == null && <span className="block">Tồn quầy cần tối thiểu: {fmt(it.minCounter)}</span>}
+                                            {it.minCounter > 0 && !isDone && !belowMin && forecast == null && it.sent == null && <span className="block">Tồn quầy cần tối thiểu: {fmt(it.minCounter)}</span>}
                                             {/* Đã lấy thêm → "đầu kỳ + phần vừa lấy" trên một dòng. */}
                                             {forecast != null ? (
                                                 <>
-                                                    <span className="block">Tồn quầy hiện có: {fmt(it.have)}{it.tare > 0 && <> + ({it.tare} {it.unit} bao bì)</>}</span>
+                                                    <span className="block">Tồn quầy hiện có: {fmt(it.have)}{tareTail}</span>
                                                     <span className="block">Dự báo sử dụng hôm nay: {fmt(forecast)}</span>
                                                 </>
                                             ) : belowMin ? (
                                                 <>
-                                                    <span className="block">{it.haveLabel || 'Tồn quầy hiện có'}: {fmt(it.have)}{it.tare > 0 && <> + ({it.tare} {it.unit} bao bì)</>}</span>
-                                                    <span className="block">Tồn quầy cần tối thiểu: {fmt(it.minCounter)}</span>
+                                                    <span className="block">{it.haveLabel || 'Tồn quầy hiện có'}: {fmt(it.have)}{tareTail}</span>
+                                                    {/* Kho tổng đã chia số thì lấy theo số đó, khỏi kể mức tối thiểu. */}
+                                                    {it.sent == null && <span className="block">Tồn quầy cần tối thiểu: {fmt(it.minCounter)}</span>}
                                                 </>
                                             ) : muted && it.restock > 0 ? (
                                                 <span className="block">Tồn quầy: {fmt(it.have)}{tareTail} + <span className="text-success font-bold">{fmt(it.restock)}</span></span>
                                             ) : (
                                                 <span className="block">{it.haveLabel || haveLabel}: {fmt(it.have)}{tareTail}</span>
                                             )}
-                                            {isDone && it.kind !== 'depleted' && it.sent == null && it.fillQty != null && (it.taken ?? it.restock) !== it.fillQty && (
-                                                <span className="block text-warning font-bold">Nên chuẩn bị: {fmt(it.fillQty)}</span>
+                                            {/* Lệch gợi ý + người soạn chung một dòng: mỗi món tối đa 3 dòng nhỏ. */}
+                                            {isDone && it.sent == null && (offPlan || it.by) && (
+                                                <span className="block">
+                                                    {offPlan && <span className="text-warning font-bold">Nên chuẩn bị: {fmt(it.fillQty!)}</span>}
+                                                    {offPlan && it.by && ' · '}{it.by && `Đã soạn bởi ${it.by}`}
+                                                </span>
                                             )}
-                                            {/* Món đã xử lý → kể tiếp hành trình trong ca (mỗi số một dòng) để số cuối ca không đứng một mình.
-                                                Món còn chờ lấy chỉ có dòng đầu ca (đã đếm 0 mà nút vẫn "Lấy" thì "cuối ca" gây mâu thuẫn). */}
-                                            {isDone && it.by && it.sent == null && <span className="block">Đã soạn bởi {it.by}</span>}
+                                        </div>
+                                        {/* relative: nằm trên vùng chạm nới rộng của ✎/✕ ngay phía trên, bấm mép nút không dính "bỏ qua". */}
+                                        {!ed && <span
+                                            className={`relative ${PILL} !min-w-[104px] !px-2.5 max-w-[55%] text-center ${
+                                            isDone ? 'bg-success/15 text-success'
+                                                : isSkipped ? 'bg-border/30 text-text-dim'
+                                                    : noStock ? 'bg-danger/10 text-danger'
+                                                        : 'bg-primary/10 text-primary'}`}>
+                                            {isDone && <Check size={13} strokeWidth={3} />}
+                                            <span>
+                                                {isDone ? `Đã ${packVerb.toLowerCase()} ${fmt(it.taken ?? it.restock)}` : isSkipped ? 'Bỏ qua' : noStock ? (onOpen ? 'Nhập kho' : 'Hết kho') : ctaLabel}
+                                            </span>
+                                        </span>}
                                         </div>
                                     </div>
-                                    {ed && meta ? (
+                                    {ed && meta && (
                                         // Cùng kích thước viên Lấy. Chạm ra ngoài / Esc = đóng, chưa ✓ thì chưa ghi gì.
                                         <div
                                             className={`mt-2 flex items-stretch w-full h-11 overflow-hidden rounded-xl bg-surface border ${meta.over ? 'border-danger' : 'border-border/60 focus-within:border-primary/60'}`}
@@ -299,19 +316,7 @@ export default function ShiftPrepCard({
                                                 <Check size={20} strokeWidth={3} />
                                             </button>
                                         </div>
-                                    ) : <>
-                                    <span
-                                        className={`mt-2 w-full ${PILL} ${
-                                        isDone ? 'bg-success/15 text-success'
-                                            : isSkipped ? 'bg-border/30 text-text-dim'
-                                                : noStock ? 'bg-danger/10 text-danger'
-                                                    : 'bg-primary/10 text-primary'}`}>
-                                        {isDone && <Check size={13} strokeWidth={3} />}
-                                        <span>
-                                            {isDone ? `Đã ${packVerb.toLowerCase()} ${fmt(it.taken ?? it.restock)}` : isSkipped ? 'Bỏ qua' : noStock ? (onOpen ? 'Nhập kho' : 'Hết kho') : ctaLabel}
-                                        </span>
-                                    </span>
-                                    </>}
+                                    )}
                                 </Row>
                                 </Fragment>
                             )

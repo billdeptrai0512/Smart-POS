@@ -52,9 +52,10 @@ interface Props {
     onSelect: (addr: Address) => void
     onDefaultTemplate?: () => void
     onCreate?: () => void
+    referral?: ReactNode // nút mời bạn, bên phải ô tìm
 }
 
-export default function BranchGrid({ addresses, error, setError, onSelect, onDefaultTemplate, onCreate }: Props) {
+export default function BranchGrid({ addresses, error, setError, onSelect, onDefaultTemplate, onCreate, referral }: Props) {
     const {
         fetchError, renameAddress, removeAddress, setPrinters,
         warehouseGroups, createWarehouseGroup, renameWarehouseGroup, removeWarehouseGroup, setAddressGroup, setGroupHub,
@@ -82,7 +83,8 @@ export default function BranchGrid({ addresses, error, setError, onSelect, onDef
     return (
         <>
             <div className="grid grid-cols-1 gap-3 mb-4">
-                <div className="relative">
+                <div className="flex gap-2">
+                <div className="relative flex-1 min-w-0">
                     <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-dim pointer-events-none" />
                     <input
                         type="search"
@@ -101,6 +103,8 @@ export default function BranchGrid({ addresses, error, setError, onSelect, onDef
                             <Plus size={22} />
                         </button>
                     )}
+                </div>
+                {referral}
                 </div>
                 {addresses.length === 0 && (
                     fetchError ? (
