@@ -1,3 +1,4 @@
+import { paidOf } from '../utils/money'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import Fab from '../components/common/Fab'
@@ -238,7 +239,7 @@ export default function IngredientDetailPage() {
             if (kind === 'production') { if (e.metadata?.role === 'output') madeQty += e.metadata?.qty || 0; else usedQty += e.metadata?.qty || 0; return }
             if (kind === 'restock') totalQty += e.metadata?.qty || 0
             totalSpent += e.amount || 0
-            const paid = (e.payments || []).reduce((s: number, p: Row) => s + (p.amount || 0), 0)
+            const paid = paidOf(e)
             totalOwing += Math.max(0, (e.amount || 0) - paid)
         })
         // Rút ra quầy không có tiền thật → trị giá = lượng × giá vốn hiện tại của nguyên liệu (ước tính).

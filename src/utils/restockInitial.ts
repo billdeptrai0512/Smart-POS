@@ -1,3 +1,4 @@
+import { paidOf } from './money'
 import { dateStringVN, timeStringVN } from './dateVN'
 import type { RestockInitial } from '../components/IngredientManagementPage/RestockModal'
 import type { Row } from '../types/domain'
@@ -9,7 +10,7 @@ export function restockInitialFrom(entry: Row): RestockInitial {
         subtotal: entry.metadata?.subtotal ?? entry.amount ?? 0,
         discount: entry.discount_amount ?? 0,
         extraCost: entry.extra_cost ?? 0,
-        paid: (entry.payments || []).reduce((s: number, p: Row) => s + (p.amount || 0), 0),
+        paid: paidOf(entry),
         paymentMethod: entry.payment_method || 'cash',
         cashPhase: entry.metadata?.cash_phase || 'post_close',
         purchaseDate: dateStringVN(new Date(entry.created_at)),

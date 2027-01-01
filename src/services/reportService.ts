@@ -1,6 +1,8 @@
+import { rpc } from './rpc'
 import { supabase } from '../lib/supabaseClient'
-import { startOfDayVN, endOfDayVN, dateStringVN } from '../utils/dateVN'
+import { startOfDayVN, endOfDayVN, dateStringVN, addDaysVN } from '../utils/dateVN'
 import { reportCache, historicalCache, invalidateReportCache, invalidateInflight } from './cache'
+import { fetchAllPages } from './fetchAllPages'
 import type { UUID, Row, SupabaseError } from '../types/domain'
 
 // ---- Shift Closing CRUD ----
@@ -111,13 +113,12 @@ export async function updateShiftClosing(id: UUID, data: Row) {
 // (và skipped = false) ⇒ xoá NVL khỏi report.
 export async function mergeShiftClosingInventory(addressId: UUID | null, patches: Row[], closedBy: string | null | undefined, systemTotalRevenue = 0) {
     invalidateReportCache(addressId)
-    const { data, error } = await supabase.rpc('merge_shift_closing_inventory', {
+    const data = await rpc('merge_shift_closing_inventory', {
         p_address_id: addressId,
         p_patches: patches,
         p_closed_by: closedBy || null,
         p_system_total_revenue: systemTotalRevenue || 0,
     })
-    if (error) throw error
     // Đọc tồn kho đang bay lúc RPC chạy có thể là số TRƯỚC khi ghi — đừng để reload ngay sau đó nhập vào nó.
     invalidateInflight(addressId)
     // RETURNS shift_closings (composite) → PostgREST may give the object or a 1-element array.
@@ -127,8 +128,7 @@ export async function mergeShiftClosingInventory(addressId: UUID | null, patches
 // Xác nhận kiểm kê lần cuối hôm nay (RPC set_inventory_confirm): số Cuối kỳ thành Tồn quầy đang có, đơn sau giờ xác nhận trừ tiếp vào đó.
 export async function confirmInventory(addressId: UUID | null) {
     invalidateReportCache(addressId)
-    const { data, error } = await supabase.rpc('set_inventory_confirm', { p_address_id: addressId })
-    if (error) throw error
+    const data = await rpc('set_inventory_confirm', { p_address_id: addressId })
     invalidateInflight(addressId)
     return Array.isArray(data) ? data[0] : data
 }
@@ -191,15 +191,8 @@ export async function fetchYesterdayShiftClosing(addressId: UUID | null) {
 //   daysAgo = 6 → same weekday as TOMORROW → dự báo "Chuẩn bị ngày mai".
 export async function fetchLastWeekSameDayOrderItems(addressId: UUID | null, daysAgo = 6) {
     return historicalCache.through([addressId, 'lastWeekSameDay', daysAgo, dateStringVN()], async () => {
-        const today = startOfDayVN()
-
-        const targetDate = new Date(today)
-        targetDate.setDate(targetDate.getDate() - daysAgo)
-
-        const nextDate = new Date(targetDate)
-        nextDate.setDate(nextDate.getDate() + 1)
-
-
+        const targetDate = addDaysVN(startOfDayVN(), -daysAgo)
+        const nextDate = addDaysVN(targetDate, 1)
 
         let query = supabase
             .from('orders')
@@ -222,13 +215,7 @@ export async function fetchLastWeekSameDayOrderItems(addressId: UUID | null, day
         // historicalCache còn nhớ luôn kết quả rỗng giả đó cả ngày. through() không cache lời ném.
         if (error) throw error
 
-        const allItems: Row[] = []
-        data.forEach((o: Row) => {
-            if (o.order_items) {
-                o.order_items.forEach((i: Row) => allItems.push(i))
-            }
-        })
-        return allItems
+        return data.flatMap((o: Row): Row[] => o.order_items || [])
     })
 }
 
@@ -249,9 +236,7 @@ export async function fetchOrdersSince(addressId: UUID, fromDay: string, toDay?:
     return reportCache.through([addressId, 'ordersSince', fromDay, toDay], async () => {
         const start = new Date(`${fromDay}T00:00:00+07:00`)
         const end = toDay ? new Date(`${toDay}T00:00:00+07:00`) : null
-        const PAGE = 1000
-        const out: Row[] = []
-        for (let from = 0; ; from += PAGE) {
+        return fetchAllPages((from, to) => {
             let q = supabase
                 .from('orders')
                 .select('id, created_at, order_items(quantity, product_id, extra_ids, topping_ids)')
@@ -259,50 +244,40 @@ export async function fetchOrdersSince(addressId: UUID, fromDay: string, toDay?:
                 .is('deleted_at', null)
                 .gte('created_at', start.toISOString())
             if (end) q = q.lt('created_at', end.toISOString())
-            const { data, error } = await q.order('created_at').order('id').range(from, from + PAGE - 1)
-            if (error) throw error
-            out.push(...(data as Row[]))
-            if (data.length < PAGE) return out
-        }
+            return q.order('created_at').order('id').range(from, to)
+        })
     })
 }
 
 // ---- Reports (Daily / Range) ----
 // Backed by the shared reportCache so toggling between Báo cáo / Nhật ký tabs
 // feels instant. Cache invalidates on any write to the underlying tables via
-// invalidateReportCache(). Existing call sites use invalidateDailyContext() as
-// the public API; it forwards to invalidateReportCache.
-export function invalidateDailyContext(addressId: UUID | null) {
-    invalidateReportCache(addressId)
-}
+// invalidateReportCache().
 
 export async function fetchDailyReportContext(addressId: UUID | null) {
     if (!addressId) return {}
     return reportCache.through([addressId, 'dailyReportContext'], async () => {
-        const { data, error } = await supabase.rpc('get_daily_report_context', { p_address_id: addressId })
-        if (error) throw error
+        const data = await rpc('get_daily_report_context', { p_address_id: addressId })
         return data || {}
     })
 }
 
 export async function fetchReportByDate(addressId: UUID | null, dateStr: string) {
     return reportCache.through([addressId, 'reportByDate', dateStr], async () => {
-        const { data, error } = await supabase.rpc('get_report_by_date', { p_address_id: addressId, p_date: dateStr })
-        if (error) throw error
+        const data = await rpc('get_report_by_date', { p_address_id: addressId, p_date: dateStr })
         return data || {}
     })
 }
 
 export async function fetchReportByRange(addressId: UUID | null, targetStart: string | Date, targetEnd: string | Date, prevStart: string | Date, prevEnd: string | Date) {
     return reportCache.through([addressId, 'reportByRange', targetStart, targetEnd, prevStart, prevEnd], async () => {
-        const { data, error } = await supabase.rpc('get_report_by_range', {
+        const data = await rpc('get_report_by_range', {
             p_address_id: addressId,
             p_target_start: targetStart,
             p_target_end: targetEnd,
             p_prev_start: prevStart,
             p_prev_end: prevEnd
         })
-        if (error) throw error
         return data || {}
     })
 }

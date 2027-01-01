@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { STORAGE_KEYS } from '../../constants/storageKeys'
-import { fireAndForget } from '../../services/rpcFireAndForget'
+import { fireAndForget } from '../../services/rpc'
 
 // Chrome-only event, chưa có trong lib.dom.
 interface BeforeInstallPromptEvent extends Event {

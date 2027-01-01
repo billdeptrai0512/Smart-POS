@@ -1,3 +1,4 @@
+import { paidOf } from './money'
 import type { Row } from '../types/domain'
 
 export type HistoryKind = 'restock' | 'adjustment' | 'withdrawal' | 'production' | 'cancelled'
@@ -11,7 +12,7 @@ export type DebtStatus = 'owing' | 'paid'
 // Chỉ phiếu nhập còn hiệu lực mới có công nợ; các loại thẻ khác → null (bị loại khi lọc theo công nợ).
 export const debtOf = (e: Row): DebtStatus | null => {
     if (kindOf(e) !== 'restock') return null
-    const paid = (e.payments || []).reduce((s: number, p: Row) => s + (p.amount || 0), 0)
+    const paid = paidOf(e)
     return (e.amount || 0) - paid > 0 ? 'owing' : 'paid'
 }
 

@@ -1,3 +1,4 @@
+import { paidOf } from '../../utils/money'
 import { useState } from 'react'
 import MoneyInput from '../common/MoneyInput'
 import { formatVND, formatVNDInput, parseVNDInput } from '../../utils'
@@ -24,7 +25,7 @@ export default function InvoicePaymentSheet({ invoice, saving, onClose, onConfir
     const today = dateStringVN()
     // Không cho chọn ngày trả trước ngày nhập hàng (RPC cũng chặn theo ngày VN).
     const invoiceDate = invoice.created_at ? dateStringVN(new Date(invoice.created_at)) : undefined
-    const paidPrev = (invoice.payments || []).reduce((s: number, p: Row) => s + (p.amount || 0), 0)
+    const paidPrev = paidOf(invoice)
     const owing = Math.max(0, (invoice.amount || 0) - paidPrev)
     const [amountInput, setAmountInput] = useState(formatVNDInput(owing))
     const [paymentMethod, setPaymentMethod] = useState<PayMethod>('cash')

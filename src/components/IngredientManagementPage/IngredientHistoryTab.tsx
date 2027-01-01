@@ -1,3 +1,4 @@
+import { paidOf } from '../../utils/money'
 import type { ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Download, Factory, PackageMinus, PackagePlus, SlidersHorizontal, Trash2, User } from 'lucide-react'
 import IngredientLogChip from '../common/IngredientLogChip'
@@ -238,7 +239,7 @@ function HistoryRow({ entry, unit, pack, onOpenPayment, onCancelRestock, onEditR
     const delta = hasSnapshot ? after - before : isWithdrawal ? -qty : qty
 
     const liveRestock = isRestock && !cancelled
-    const paid = (entry.payments || []).reduce((sum: number, p: Row) => sum + (p.amount || 0), 0)
+    const paid = paidOf(entry)
     const owing = liveRestock ? Math.max(0, (entry.amount || 0) - paid) : 0
 
     const hint = packHint(Math.abs(delta), pack.packSize, pack.packUnit, unit, pack.pack2)

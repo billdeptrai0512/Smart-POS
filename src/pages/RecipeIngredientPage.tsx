@@ -15,7 +15,7 @@ import {
     updateProductExtraPrice,
     updateExtrasSortOrder,
     deleteProductExtra,
-    removeProductFromAddress,
+    removeProduct,
     upsertExtraIngredient,
     deleteExtraIngredient,
     upsertIngredientCost,
@@ -230,7 +230,7 @@ export default function RecipeIngredientPage() {
         const targetName = addrId ? 'của chi nhánh này' : 'mặc định của hệ thống'
         if (!await confirm({ title: `Xóa "${product!.name}" khỏi menu ${targetName}?`, danger: true, confirmLabel: 'Xóa' })) return
         await withSaving('Xóa món khỏi menu', async () => {
-            await removeProductFromAddress(productId, addrId)
+            await removeProduct(productId)
             refreshProducts?.()
             navigate(backUrl, { state: location.state })
         })

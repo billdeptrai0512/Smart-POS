@@ -1,3 +1,4 @@
+import { rpc } from './rpc'
 import * as XLSX from 'xlsx'
 import { normalizeIngredientKey } from '../utils/ingredients'
 import { updateToppingSource } from './toppingService'
@@ -622,8 +623,7 @@ export function buildBulkPayload(plan: ImportPlan, existing: ExistingData) {
 // Ghi cả plan bằng 1 RPC (1 transaction — lỗi thì không ghi gì).
 export async function commitImportPlan(plan: ImportPlan, addressId: UUID | null, existing: ExistingData) {
     const payload = buildBulkPayload(plan, existing)
-    const { error } = await supabase.rpc('bulk_import_menu', { p_address_id: addressId, p_plan: payload })
-    if (error) throw error
+    await rpc('bulk_import_menu', { p_address_id: addressId, p_plan: payload })
     await commitIngredientAttrs(plan, addressId)
     await commitIngredientDisplayNames(plan, addressId)
     await commitDiscounts(plan, addressId, existing, payload.discountLinks)

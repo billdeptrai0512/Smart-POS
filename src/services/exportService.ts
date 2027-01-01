@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx'
 import { ingredientLabel, normalizeIngredientKey } from '../utils/ingredients'
 import { fetchToppingIngredients } from './toppingService'
+import { dateStringVN } from '../utils/dateVN'
 import type { CartExtra, CartTopping, IngredientConfig, IngredientGroup, Product, UUID } from '../types/domain'
 import type { ExtraIngredients, RecipeRow } from '../utils/inventory'
 import type { DiscountProgram } from '../utils/discountPrograms'
@@ -152,7 +153,7 @@ export async function downloadCurrentDataExcel(input: ExportInput) {
     }
     addSheet('Giảm giá áp dụng món', discountLinkRows)
 
-    const datePart = new Date().toISOString().slice(0, 10)
+    const datePart = dateStringVN()
     const addressPart = input.addressName ? `-${input.addressName.trim().toLowerCase().replace(/\s+/g, '-')}` : ''
     XLSX.writeFile(wb, `du-lieu${addressPart}-${datePart}.xlsx`)
 }

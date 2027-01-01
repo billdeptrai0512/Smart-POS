@@ -1,3 +1,4 @@
+import { rpc } from './rpc'
 import { supabase } from '../lib/supabaseClient'
 import type { UUID, Row, CartExtra, Product } from '../types/domain'
 import type { ExtraIngredients, ExtraIngRow } from '../utils/inventory'
@@ -14,31 +15,16 @@ export async function fetchBatchKeys(addressId: UUID): Promise<Set<string>> {
 
 // Fetch all products for the menu (purely branch isolated)
 export async function fetchProducts(addressId: UUID | null): Promise<Product[]> {
-
-    const baseCols = 'id, name, price, is_active, owner_address_id, sort_order, count_as_cup, is_divider'
-    const run = (cols: string) => {
-        const q = supabase.from('products').select<string, Product>(cols).eq('is_active', true)
-        return addressId ? q.eq('owner_address_id', addressId) : q.is('owner_address_id', null)
-    }
-    let { data: prods, error } = await run(`${baseCols}, is_batch, batch_yield`)
-    // Cột thành phẩm (20261026) chưa migrate → đọc lại không có chúng, đừng làm trống menu.
-    if (error && /is_batch|batch_yield/.test(error.message || '')) ({ data: prods, error } = await run(baseCols))
-
+    const q = supabase.from('products')
+        .select<string, Product>('id, name, price, is_active, owner_address_id, sort_order, count_as_cup, is_divider, is_batch, batch_yield')
+        .eq('is_active', true)
+    const { data, error } = await (addressId ? q.eq('owner_address_id', addressId) : q.is('owner_address_id', null))
     if (error) {
         console.error('fetchProducts error:', error)
         return []
     }
 
-    let products = prods || []
-
-    products.sort((a, b) => {
-        const aSort = a.sort_order ?? 999999;
-        const bSort = b.sort_order ?? 999999;
-        if (aSort !== bSort) return aSort - bSort;
-        return a.name.localeCompare(b.name);
-    })
-
-    return products
+    return (data || []).sort((a, b) => (a.sort_order ?? 999999) - (b.sort_order ?? 999999) || a.name.localeCompare(b.name))
 }
 
 // Update product price directly (isolated clone architecture)
@@ -108,13 +94,10 @@ export async function insertProduct(name: string, price: number, addressId: UUID
     return data
 }
 
-// Remove a product from an address (soft delete).
-// addressId kept for call-site clarity / future RLS scoping; today it's not
-// used because each address owns its own product rows.
-export async function removeProductFromAddress(productId: UUID, _addressId?: UUID | null) {
+// Soft delete — mỗi địa chỉ có dòng products riêng nên chỉ cần id.
+export async function removeProduct(productId: UUID) {
     const { error } = await supabase.from('products').update({ is_active: false }).eq('id', productId)
     if (error) throw error
-    return true
 }
 
 // Update sort order for products at an address.
@@ -123,8 +106,7 @@ export async function removeProductFromAddress(productId: UUID, _addressId?: UUI
 export async function updateProductSortOrder(orderedProductIds: UUID[]) {
     if (!orderedProductIds?.length) return
 
-    const { error } = await supabase.rpc('update_products_sort_order', { p_ids: orderedProductIds })
-    if (error) throw error
+    await rpc('update_products_sort_order', { p_ids: orderedProductIds })
 }
 
 // ---- Product Extras CRUD ----
@@ -202,8 +184,7 @@ export async function updateProductExtraPrice(extraId: UUID, price: number) {
 export async function updateExtrasSortOrder(orderedExtraIds: UUID[]) {
     if (!orderedExtraIds?.length) return
 
-    const { error } = await supabase.rpc('update_extras_sort_order', { p_ids: orderedExtraIds })
-    if (error) throw error
+    await rpc('update_extras_sort_order', { p_ids: orderedExtraIds })
 }
 
 export async function deleteProductExtra(extraId: UUID) {
@@ -212,7 +193,6 @@ export async function deleteProductExtra(extraId: UUID) {
         .delete()
         .eq('id', extraId)
     if (error) throw error
-    return true
 }
 
 // ---- Extra Ingredients CRUD ----
@@ -267,5 +247,4 @@ export async function deleteExtraIngredient(extraId: UUID, ingredient: string) {
         .eq('extra_id', extraId)
         .eq('ingredient', ingredient)
     if (error) throw error
-    return true
 }

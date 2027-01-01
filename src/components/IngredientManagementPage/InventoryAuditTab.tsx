@@ -5,7 +5,8 @@ import { useProducts } from '../../contexts/ProductContext'
 import { useAddress } from '../../contexts/AddressContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { useConfirm } from '../../contexts/ConfirmContext'
-import { fetchDailyReportContext, invalidateDailyContext, updateShiftClosing } from '../../services/orderService'
+import { fetchDailyReportContext, updateShiftClosing } from '../../services/orderService'
+import { invalidateReportCache } from '../../services/cache'
 import { confirmInventory } from '../../services/reportService'
 import { useShiftInventoryState } from '../../hooks/useShiftInventoryState'
 import { useDailyReportData } from '../../hooks/useDailyReportData'
@@ -265,7 +266,7 @@ export default function InventoryAuditTab({ dateScope, onUnsavedChange, showToas
         setIsSaving(true)
         try {
             const saved = await updateShiftClosing(shiftClosing.id, { address_id: addressId, inventory_report: newReport })
-            invalidateDailyContext(addressId)
+            invalidateReportCache(addressId)
             setShiftClosing(saved || { ...shiftClosing, inventory_report: newReport })
             showToast('Đã cập nhật tồn cuối kỳ', 'success')
             return true

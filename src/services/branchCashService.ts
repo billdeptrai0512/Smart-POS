@@ -1,3 +1,4 @@
+import { rpc } from './rpc'
 import { supabase } from '../lib/supabaseClient'
 import { startOfDayVN, addDaysVN, rangeDayCount } from '../utils/dateVN'
 import { computeCashFlowTotals } from '../utils/reportStats'
@@ -9,8 +10,7 @@ export interface RangeTotals { cups: number; revenue: number; prevCups: number; 
 
 // Giá vốn (orders.total_cost) của [startISO, endISO] và kỳ liền trước cùng độ dài; hôm nay = startISO = endISO = hôm nay.
 export async function fetchCostTotals(addressIds: UUID[], startISO: string, endISO: string) {
-    const { data, error } = await supabase.rpc('get_range_cost_totals', { p_address_ids: addressIds, p_start: startISO, p_end: endISO })
-    if (error) throw error
+    const data = await rpc('get_range_cost_totals', { p_address_ids: addressIds, p_start: startISO, p_end: endISO })
     return { cost: Number(data?.[0]?.cost) || 0, prevCost: Number(data?.[0]?.prev_cost) || 0 }
 }
 

@@ -4,7 +4,7 @@
 //
 // Dùng các instance bên dưới: reads qua cache.through([...key], fetch); ghi xong gọi invalidateReportCache/invalidateInflight.
 
-function createCache(ttlMs: number) {
+export function createCache(ttlMs: number) {
     // Map<string, { data, t }>
     const store = new Map<string, { data: unknown; t: number }>()
     // Map<string, Promise> — lần đọc đang bay, dùng chung cho mọi caller cùng key (StrictMode

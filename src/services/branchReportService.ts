@@ -6,7 +6,7 @@ import { fetchIngredientCostsAndUnits } from './ingredientCostService'
 import { fetchToppings, toppingSourcesOf } from './toppingService'
 import { fetchExpenseCategories } from './expenseService'
 import { fetchProduction } from './productionService'
-import { invalidateReportCache } from './cache'
+import { createCache, invalidateReportCache } from './cache'
 import { computeReport, type ReportNumbers } from '../utils/branchReport'
 import { dedupeShiftClosingsByDay } from '../utils/reportStats'
 import { addDaysVN, dateStringVN } from '../utils/dateVN'
@@ -15,8 +15,7 @@ export interface BranchReport { numbers: ReportNumbers; expenses: Row[]; payment
 
 // Dữ liệu không phụ thuộc ngày (thực đơn, công thức, giá vốn, nhãn chi phí): cache trong bộ nhớ vài phút —
 // đổi ngày / tuần / tháng chỉ tải lại báo cáo, không tải lại 8 request/chi nhánh.
-const CATALOG_TTL = 5 * 60_000
-const catalogCache = new Map<UUID, { at: number; data: Promise<Awaited<ReturnType<typeof loadCatalog>>> }>()
+const catalogCache = createCache(5 * 60_000)
 async function loadCatalog(addressId: UUID) {
     const [products, recipes, costs, productExtras, toppings, categories] = await Promise.all([
         fetchProducts(addressId), fetchAllRecipes(addressId), fetchIngredientCostsAndUnits(addressId),
@@ -25,14 +24,7 @@ async function loadCatalog(addressId: UUID) {
     const extraIngredients = { ...await fetchExtraIngredients(Object.values(productExtras).flat().map(e => e.id)), ...toppingSourcesOf(toppings) }
     return { products: products.filter(p => !p.is_batch), recipes, costs, productExtras, extraIngredients, categories }
 }
-function catalogOf(addressId: UUID) {
-    const hit = catalogCache.get(addressId)
-    if (hit && Date.now() - hit.at < CATALOG_TTL) return hit.data
-    const data = loadCatalog(addressId)
-    catalogCache.set(addressId, { at: Date.now(), data })
-    data.catch(() => catalogCache.delete(addressId)) // lỗi thì không cache
-    return data
-}
+const catalogOf = (addressId: UUID) => catalogCache.through([addressId], () => loadCatalog(addressId))
 
 // Nút Tải lại / sau khi nhập kho: bỏ mọi cache để đọc số mới.
 export function clearBranchReportCache() {

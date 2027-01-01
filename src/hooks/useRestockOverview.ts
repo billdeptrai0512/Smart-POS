@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAddress } from '../contexts/AddressContext'
 import { useAddressStats } from '../contexts/AddressStatsContext'
 import { fetchRestockSkips, setRestockSkip } from '../services/restockSkipService'
+import { dateStringVN } from '../utils/dateVN'
 import { readJSON, writeJSON } from '../utils/storage'
 import type { UsageMap } from '../utils/inventory'
 import type { Prep } from '../components/IngredientManagementPage/HubBuyNotice'
@@ -9,7 +10,6 @@ import type { Address } from '../types/domain'
 
 const STOCK_CACHE_KEY = 'notice_restock_stats_v4' // { date, byUnit } — số của ngày cũ coi như chưa có
 const SKIP_KEY = 'notice_restock_skipped' // { date, byUnit: { [unitKey]: { [ingredient]: true } } } — "bỏ qua" chỉ có hiệu lực trong ngày
-const todayKey = () => new Date().toLocaleDateString('en-CA')
 
 export type Skips = Record<string, Record<string, boolean>>
 // need = nguyên liệu còn phải mua (không tính đã mua đủ / bỏ qua); total = tất cả dòng của kho (đứng yên suốt ngày).
@@ -24,10 +24,10 @@ export const restockCacheKey = (hub: boolean, addressId: string, groupId?: strin
 
 export function readStockStats(): Record<string, StockStat> {
     const saved = readJSON<{ date?: string; byUnit?: Record<string, StockStat> }>(STOCK_CACHE_KEY, {})
-    return saved.date === todayKey() ? saved.byUnit ?? {} : {}
+    return saved.date === dateStringVN() ? saved.byUnit ?? {} : {}
 }
 export const writeStockStat = (key: string, stat: StockStat) =>
-    writeJSON(STOCK_CACHE_KEY, { date: todayKey(), byUnit: { ...readStockStats(), [key]: stat } })
+    writeJSON(STOCK_CACHE_KEY, { date: dateStringVN(), byUnit: { ...readStockStats(), [key]: stat } })
 
 // Dữ liệu của "Việc cần làm" trên /addresses: danh sách kho, tiến độ từng kho (cache localStorage → có số cũ ngay),
 // "bỏ qua" đồng bộ server, thứ tự dòng. Việc tải số liệu từng kho do StockLoader (cần hook theo cụm địa chỉ) báo về qua onStock.
@@ -37,7 +37,7 @@ export function useRestockOverview(reopenKey: string | null, sheetOpen: boolean)
     const [stats, setStats] = useState<Record<string, StockStat>>(readStockStats)
     const [skips, setSkips] = useState<Skips>(() => {
         const saved = readJSON<{ date?: string; byUnit?: Skips }>(SKIP_KEY, {})
-        return saved.date === todayKey() ? saved.byUnit ?? {} : {}
+        return saved.date === dateStringVN() ? saved.byUnit ?? {} : {}
     })
     const [loaded, setLoaded] = useState<Record<string, Loaded>>({}) // số liệu chi tiết từng kho — dòng mở rộng đọc lại, khỏi tải lần 2
 
@@ -70,7 +70,7 @@ export function useRestockOverview(reopenKey: string | null, sheetOpen: boolean)
     function saveSkips(update: (sk: Skips) => Skips) {
         setSkips(sk => {
             const next = update(sk)
-            writeJSON(SKIP_KEY, { date: todayKey(), byUnit: next })
+            writeJSON(SKIP_KEY, { date: dateStringVN(), byUnit: next })
             return next
         })
     }

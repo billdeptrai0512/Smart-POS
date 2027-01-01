@@ -253,21 +253,13 @@ export async function cloneAddressConfig(sourceAddressId: UUID, targetAddressId:
     return applySnapshot(targetAddressId, data, onProgress)
 }
 
-// Ghi nguồn giới thiệu (referred_from_address_id) cho địa chỉ mới. Best-effort: lỗi / thiếu nguồn thì bỏ qua.
-async function markReferred(sourceAddressId: UUID | undefined, targetAddressId: UUID) {
-    if (!sourceAddressId) return
-    try {
-        await supabase.from('addresses').update({ referred_from_address_id: sourceAddressId }).eq('id', targetAddressId)
-    } catch { /* attribution is non-critical */ }
-}
-
 /**
  * Ghi nguồn giới thiệu cho địa chỉ mới (link /login?ref=MÃ) — KHÔNG chép cấu hình. Best-effort: mã sai thì bỏ qua.
  * resolve_share_code (20261223) không xét hạn 30 ngày: link đã gửi đi vẫn tính cho người mời.
  */
 export async function attributeReferral(code: string, targetAddressId: UUID) {
     const { data } = await supabase.rpc('resolve_share_code', { p_code: code })
-    await markReferred(data ?? undefined, targetAddressId)
+    if (data) await supabase.from('addresses').update({ referred_from_address_id: data }).eq('id', targetAddressId)
 }
 
 /** Tạo (hoặc dùng lại) mã mời của địa chỉ mình. */

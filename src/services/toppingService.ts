@@ -50,7 +50,6 @@ export async function updateToppingPrice(toppingId: UUID, price: number) {
 export async function deleteTopping(toppingId: UUID) {
     const { error } = await supabase.from('toppings').delete().eq('id', toppingId)
     if (error) throw error
-    return true
 }
 
 // Nguồn tồn kho của topping (toppings.source_*) ở dạng ExtraIngredients { [toppingId]: [{ ingredient, amount }] }: topping

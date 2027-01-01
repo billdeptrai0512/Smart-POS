@@ -34,7 +34,6 @@ export async function updateDiscountProgram(programId: UUID, patch: Row) {
 export async function deleteDiscountProgram(programId: UUID) {
     const { error } = await supabase.from('discount_programs').delete().eq('id', programId)
     if (error) throw error
-    return true
 }
 
 // ---- Discount program <-> product links (nhiều-nhiều, mirrors product_toppings) ----

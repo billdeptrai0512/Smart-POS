@@ -1,3 +1,4 @@
+import { rpc } from './rpc'
 import { supabase } from '../lib/supabaseClient'
 import type { UUID, Row } from '../types/domain'
 
@@ -17,17 +18,9 @@ export async function signIn(username: string, password: string) {
 }
 
 // Sign up: creates manager Auth user + profile row.
-// Email tuỳ chọn — đăng nhập dùng username (→ email giả), chưa có flow reset
-// password qua email. Chỉ validate khi có nhập.
-export async function signUp(username: string, password: string, name: string, email?: string | null) {
-
-    const trimmedEmail = (email || '').trim()
-    if (trimmedEmail) {
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-        if (!emailRegex.test(trimmedEmail)) {
-            throw new Error('Email không hợp lệ')
-        }
-    }
+// Đăng nhập dùng username (→ email giả); email thật chỉ để khôi phục mật khẩu.
+export async function signUp(username: string, password: string, name: string, email: string) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Email không hợp lệ')
 
     const authEmail = formatUsernameToEmail(username)
 
@@ -49,7 +42,7 @@ export async function signUp(username: string, password: string, name: string, e
     // 2. Create profile row linked to auth user
     const { data: profile, error: profileError } = await supabase
         .from('users')
-        .insert({ auth_id: authUser.id, name, role: 'manager', manager_id: null, email: trimmedEmail || null, username: sanitizeUsername(username) })
+        .insert({ auth_id: authUser.id, name, role: 'manager', manager_id: null, email, username: sanitizeUsername(username) })
         .select()
         .single()
 
@@ -143,21 +136,18 @@ export async function fetchStaffLastLogins(userIds: UUID[]) {
 // Promote (staff → manager) or demote (manager → staff) a team member.
 // Authorization is enforced server-side by the set_team_member_role RPC.
 export async function setTeamMemberRole(userId: UUID, role: string) {
-    const { error } = await supabase.rpc('set_team_member_role', { p_user_id: userId, p_role: role })
-    if (error) throw error
+    await rpc('set_team_member_role', { p_user_id: userId, p_role: role })
 }
 
 // Hard-delete a team member's profile. Authorization is enforced server-side
 // by the remove_team_member RPC.
 export async function removeTeamMember(userId: UUID) {
-    const { error } = await supabase.rpc('remove_team_member', { p_user_id: userId })
-    if (error) throw error
+    await rpc('remove_team_member', { p_user_id: userId })
 }
 
 // Rename a team member. Authorization enforced server-side by set_team_member_name RPC.
 export async function setTeamMemberName(userId: UUID, name: string) {
-    const { error } = await supabase.rpc('set_team_member_name', { p_user_id: userId, p_name: name })
-    if (error) throw error
+    await rpc('set_team_member_name', { p_user_id: userId, p_name: name })
 }
 
 // Prefetch the whole team's revoked rows in one query so opening a member panel is
@@ -190,10 +180,9 @@ export async function fetchStaffRevokedAddresses(userId: UUID) {
 
 // Toggle one branch's visibility for one staff member (p_allowed: true = can see).
 export async function setStaffAddressAccess(userId: UUID, addressId: UUID, allowed: boolean) {
-    const { error } = await supabase.rpc('set_staff_address_access', {
+    await rpc('set_staff_address_access', {
         p_user_id: userId, p_address_id: addressId, p_allowed: allowed,
     })
-    if (error) throw error
 }
 
 // Reset a team member's login password — manager-only, via Edge Function (needs
@@ -258,15 +247,11 @@ export async function signOut() {
 
 // Lưu email cho tài khoản đang đăng nhập — đường duy nhất để đặt lại mật khẩu.
 export async function setMyName(name: string) {
-    const { data, error } = await supabase.rpc('set_my_name', { p_name: name })
-    if (error) throw error
-    return data as string
+    return rpc<string>('set_my_name', { p_name: name })
 }
 
 export async function setMyEmail(email: string) {
-    const { data, error } = await supabase.rpc('set_my_email', { p_email: email })
-    if (error) throw error
-    return data
+    return rpc('set_my_email', { p_email: email })
 }
 
 // Fetch user profile by Supabase Auth user ID
@@ -416,7 +401,6 @@ export async function fetchAddressPrinters(addressId: UUID) {
 export async function deleteAddress(id: UUID) {
     const { error } = await supabase.from('addresses').update({ deleted_at: new Date().toISOString() }).eq('id', id)
     if (error) throw error
-    return true
 }
 
 // "Bỏ quán" của quán chưa lưu tài khoản (SignUpPage): xoá mềm mọi chi nhánh của chủ trước khi đăng xuất —
@@ -441,43 +425,27 @@ export async function fetchWarehouseGroups(managerId: UUID | 'ALL') {
 
 // Đổi tên nhóm (tạo nhóm mới đi qua createWarehouseGroupAndJoin). Trả về group id.
 export async function upsertWarehouseGroup(groupId: UUID | null, name: string) {
-    const { data, error } = await supabase.rpc('upsert_warehouse_group', { p_group_id: groupId, p_name: name })
-    if (error) throw error
-    return data
+    return rpc('upsert_warehouse_group', { p_group_id: groupId, p_name: name })
 }
 
 // Tạo nhóm + gộp địa chỉ vào đó, 1 transaction; chủ nhóm = chủ của địa chỉ. Trả về group id.
 export async function createWarehouseGroupAndJoin(addressId: UUID, name: string) {
-    const { data, error } = await supabase.rpc('create_warehouse_group_and_join', { p_address_id: addressId, p_name: name })
-    if (error) throw error
-    return data
+    return rpc('create_warehouse_group_and_join', { p_address_id: addressId, p_name: name })
 }
 
 export async function deleteWarehouseGroup(groupId: UUID) {
-    const { error } = await supabase.rpc('delete_warehouse_group', { p_group_id: groupId })
-    if (error) throw error
-    return true
+    await rpc('delete_warehouse_group', { p_group_id: groupId })
 }
 
 // Đặt địa chỉ giữ hàng thật của nhóm (kho tổng); addressId null → bỏ đặt.
 export async function setWarehouseGroupHub(groupId: UUID, addressId: UUID | null) {
-    const { error } = await supabase.rpc('set_warehouse_group_hub', { p_group_id: groupId, p_address_id: addressId })
-    if (error) throw error
-    return true
+    await rpc('set_warehouse_group_hub', { p_group_id: groupId, p_address_id: addressId })
 }
 
 // p_group_id null → rời nhóm (kho tổng độc lập trở lại).
 export async function setAddressWarehouseGroup(addressId: UUID, groupId: UUID | null) {
-    const { error } = await supabase.rpc('set_address_warehouse_group', { p_address_id: addressId, p_group_id: groupId })
-    if (error) throw error
-    return true
+    await rpc('set_address_warehouse_group', { p_address_id: addressId, p_group_id: groupId })
 }
-
-// updateAddressIngredientSort đã xoá cùng AddressContext.updateSortOrder — không màn nào
-// gọi tới nó, và nó chưa từng chạy được: AddressContext gọi qua alias
-// `apiUpdateAddressIngredientSort` mà quên import (eslint no-undef). Sắp xếp nguyên liệu
-// hiện đọc `addresses.ingredient_sort_order` do backupService/DB ghi. Cần lại thì dựng
-// kèm UI, đừng để hàm ghi nằm không.
 
 // Fetch the default-template ingredient sort order (publicly readable). Returns [] when missing.
 export async function fetchDefaultIngredientSort() {
@@ -486,13 +454,7 @@ export async function fetchDefaultIngredientSort() {
         .select('value')
         .eq('key', 'default_ingredient_sort_order')
         .maybeSingle()
-    if (error) {
-        // Table may not exist yet (migration not deployed) — fail open.
-        if (error.code !== '42P01' && error.code !== 'PGRST116') {
-            console.warn('fetchDefaultIngredientSort:', error)
-        }
-        return []
-    }
+    if (error) console.warn('fetchDefaultIngredientSort:', error)
     return Array.isArray(data?.value) ? data.value : []
 }
 
@@ -520,10 +482,6 @@ export async function removeSession(userId: UUID) {
     if (error) console.error('removeSession error:', error)
 }
 
-// fetchActiveSessions đã xoá (không còn nơi nào gọi — "ai đang online" giờ tính
-// trong fetchBranchesTodayStats/sessionsMap bên dưới, cùng cutoff 10 phút).
-// countActiveSessions đã xoá (đếm sai, cả 2 cổng dùng nó đã gỡ) — xem MONETIZATION §7.1.
-
 interface BranchesTodayStats {
     cupsMap: Record<string, number>; revenueMap: Record<string, number>; prevRevenueMap: Record<string, number>
     prevCupsMap: Record<string, number>; sessionsMap: Record<string, { name: string; role: string }[]>
@@ -531,17 +489,11 @@ interface BranchesTodayStats {
 
 // Fetch today's cup count + revenue + active sessions (kèm tên/role) for multiple
 // addresses in ONE RPC round-trip (was 3 sequential queries at login).
-//
-// KHÔNG còn nhánh dự phòng "RPC chưa deploy" (get_branches_today_stats + cột sessions,
-// migration 20260703): đây là một Supabase project duy nhất, migration hoặc đã apply
-// hoặc app hỏng ở chỗ khác trước. Nhánh đó là ~45 dòng đường chết, và nó còn âm thầm
-// nuốt lỗi RPC thật thành "quán không có đơn nào hôm nay".
 export async function fetchBranchesTodayStats(addressIds: UUID[] | null | undefined) {
     const empty: BranchesTodayStats = { cupsMap: {}, revenueMap: {}, prevRevenueMap: {}, prevCupsMap: {}, sessionsMap: {} }
     if (!addressIds?.length) return empty
 
-    const { data, error } = await supabase.rpc('get_branches_today_stats', { p_address_ids: addressIds })
-    if (error) throw error
+    const data = await rpc('get_branches_today_stats', { p_address_ids: addressIds })
     if (!Array.isArray(data)) return empty
 
     const cupsMap: Record<string, number> = {}, revenueMap: Record<string, number> = {}, prevRevenueMap: Record<string, number> = {}, prevCupsMap: Record<string, number> = {}

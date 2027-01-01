@@ -1,3 +1,4 @@
+import { rpc } from './rpc'
 import { supabase } from '../lib/supabaseClient'
 import type { UUID, Row } from '../types/domain'
 
@@ -124,13 +125,11 @@ export async function upsertIngredientCost(ingredient: string, unitCost: number,
 export async function syncIngredientKey(addressId: UUID, oldKey: string, newKey: string) {
     if (!addressId) throw new Error('addressId required for syncIngredientKey')
     if (oldKey === newKey) return { recipes_updated: 0, closings_updated: 0, expenses_updated: 0, costs_action: 'noop' }
-    const { data, error } = await supabase.rpc('sync_ingredient_key', {
+    return rpc('sync_ingredient_key', {
         p_address_id: addressId,
         p_old_key: oldKey,
         p_new_key: newKey
     })
-    if (error) throw error
-    return data
 }
 
 // Delete an ingredient cost entry — also cleans recipes + extra_ingredients for this address.
@@ -139,11 +138,10 @@ export async function deleteIngredientCost(ingredient: string, addressId: UUID |
 
     if (addressId) {
         // Use RPC for full cleanup (ingredient_costs + recipes + extra_ingredients)
-        const { error } = await supabase.rpc('delete_ingredient', {
+        await rpc('delete_ingredient', {
             p_address_id: addressId,
             p_ingredient: ingredient
         })
-        if (error) throw error
     } else {
         // Fallback: global default row only (no address scoping available)
         await supabase.from('ingredient_costs').delete()

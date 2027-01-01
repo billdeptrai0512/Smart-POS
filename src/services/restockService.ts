@@ -1,3 +1,4 @@
+import { rpc } from './rpc'
 import { supabase } from '../lib/supabaseClient'
 import { insertExpense } from './expenseService'
 import { invalidateReportCache } from './cache'
@@ -45,13 +46,9 @@ export async function setCounterStock(addressId: UUID | null, ingredient: string
     const remaining = roundStock(newRemaining)
     const applyToReport = (report: Row[] | null) => {
         const arr = Array.isArray(report) ? report : []
-        let found = false
-        const next = arr.map((item: Row) => {
-            if (item?.ingredient === ingredient) { found = true; return { ...item, remaining } }
-            return item
-        })
-        if (!found) next.push({ ingredient, remaining })
-        return next
+        return arr.some(item => item?.ingredient === ingredient)
+            ? arr.map(item => item?.ingredient === ingredient ? { ...item, remaining } : item)
+            : [...arr, { ingredient, remaining }]
     }
 
     if (addressId) {
@@ -113,6 +110,17 @@ export async function setCounterStock(addressId: UUID | null, ingredient: string
     return row
 }
 
+// Cờ phân loại dòng tiền lưu cố định trên phiếu: chỉ 'in_shift' (tiền mặt mua trước chốt ca tiền) mới cộng vào
+// Thực thu; mọi giá trị khác → 'post_close'. Không truyền paid = trả đủ.
+function invoiceTotals({ subtotal, discount, extraCost, paid, cashPhase }: Row) {
+    const amountDue = Math.max(0, Number(subtotal) - Number(discount) + Number(extraCost))
+    return {
+        phase: cashPhase === 'in_shift' ? 'in_shift' : 'post_close',
+        amountDue,
+        paidAmount: paid == null ? amountDue : Math.max(0, Math.min(Number(paid), amountDue)),
+    }
+}
+
 // Process a restock: updates COGS, ghi nhận invoice + (optional) payment.
 //
 // opts: {
@@ -132,11 +140,7 @@ export async function processIngredientRestock(addressId: UUID | null, ingredien
         paid = null, paymentMethod = 'cash', purchaseDate = null,
         beforeStock = null, cashPhase = 'post_close',
     } = opts
-    // Cờ phân loại dòng tiền lưu cố định trên phiếu. Chỉ 'in_shift' (tiền mặt mua trước
-    // chốt ca tiền) mới cộng vào Thực thu; mọi giá trị khác → 'post_close'.
-    const phase = cashPhase === 'in_shift' ? 'in_shift' : 'post_close'
-    const amountDue = Math.max(0, Number(subtotal) - Number(discount) + Number(extraCost))
-    const paidAmount = paid == null ? amountDue : Math.max(0, Math.min(Number(paid), amountDue))
+    const { phase, amountDue, paidAmount } = invoiceTotals({ subtotal, discount, extraCost, paid, cashPhase })
     // Snapshot only on non-RPC paths (default-address). The address RPC
     // computes its own authoritative snapshot inside the same transaction.
     const buildSnapshotMeta = (base: Row) => {
@@ -147,7 +151,7 @@ export async function processIngredientRestock(addressId: UUID | null, ingredien
 
     let result
     if (addressId) {
-        const params: Row = {
+        result = await rpc('process_ingredient_restock', {
             p_address_id: addressId,
             p_ingredient: ingredient,
             p_qty: qty,
@@ -158,14 +162,9 @@ export async function processIngredientRestock(addressId: UUID | null, ingredien
             p_initial_payment: paidAmount,
             p_payment_method: paymentMethod,
             p_cash_phase: phase,
-        }
-        if (purchaseDate) {
-            params.p_created_at = purchaseDate
-            params.p_paid_at = purchaseDate
-        }
-        const { data, error } = await supabase.rpc('process_ingredient_restock', params)
-        if (error) throw error
-        result = data
+            p_created_at: purchaseDate || undefined, // undefined bị JSON bỏ khỏi body → RPC dùng DEFAULT
+            p_paid_at: purchaseDate || undefined,
+        })
     } else {
         // Default address (template). RPC requires UUID — do the two writes manually so
         // admins can exercise the full restock flow on the global template.
@@ -180,7 +179,7 @@ export async function processIngredientRestock(addressId: UUID | null, ingredien
         )
         // Mirror the RPC contract: paid portion lands in expense_payments so the
         // owing math reads the same on the template as on a real address.
-        if (paidAmount > 0 && invoice?.id && supabase) {
+        if (paidAmount > 0 && invoice?.id) {
             // Backdated restock: created_at must match paid_at, else the
             // chk_payment_paid_at_not_before_created constraint rejects the row
             // (created_at would default to NOW() while paid_at is in the past).
@@ -198,7 +197,7 @@ export async function processIngredientRestock(addressId: UUID | null, ingredien
         result = { success: true, expense_id: invoice?.id, amount: amountDue, paid: paidAmount, owing: amountDue - paidAmount }
     }
     invalidateReportCache(addressId)
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event(RESTOCK_EVENT))
+    window.dispatchEvent(new Event(RESTOCK_EVENT))
     return result
 }
 
@@ -218,12 +217,9 @@ async function editIngredientRestock(addressId: UUID, expenseId: UUID, opts: Row
         staffName = null
     } = opts
 
-    const amountDue = Math.max(0, Number(subtotal) - Number(discount) + Number(extraCost))
-    const paidAmount = paid == null ? amountDue : Math.max(0, Math.min(Number(paid), amountDue))
-    const phase = cashPhase === 'in_shift' ? 'in_shift' : 'post_close'
+    const { phase, paidAmount } = invoiceTotals({ subtotal, discount, extraCost, paid, cashPhase })
 
-    let result
-    const params: Row = {
+    const data = await rpc('edit_ingredient_restock', {
         p_address_id: addressId,
         p_expense_id: expenseId,
         p_qty: qty,
@@ -235,13 +231,9 @@ async function editIngredientRestock(addressId: UUID, expenseId: UUID, opts: Row
         p_cash_phase: phase,
         p_created_at: purchaseDate || new Date().toISOString(),
         p_staff_name: staffName
-    }
-
-    const { data, error } = await supabase.rpc('edit_ingredient_restock', params)
-    if (error) throw error
-    result = data
+    })
     invalidateReportCache(addressId)
-    return result
+    return data
 }
 
 // Lưu form "Sửa phiếu nhập". Phần trả thêm ghi thành MỘT LẦN TRẢ MỚI đúng ngày trả (Dòng tiền tính theo paid_at),
@@ -273,20 +265,17 @@ export async function recordInvoicePayment(addressId: UUID | null, expenseId: UU
     if (!Number.isFinite(Number(amount)) || Number(amount) <= 0) {
         throw new Error('amount must be > 0')
     }
-    let result
-    const params: Row = {
+    // undefined bị JSON bỏ khỏi body → RPC dùng DEFAULT của nó.
+    const data = await rpc('record_invoice_payment', {
         p_expense_id: expenseId,
         p_amount: amount,
         p_payment_method: paymentMethod,
-    }
-    if (staffName) params.p_staff_name = staffName
-    if (paidAt) params.p_paid_at = paidAt
-    if (cashPhase) params.p_cash_phase = cashPhase
-    const { data, error } = await supabase.rpc('record_invoice_payment', params)
-    if (error) throw error
-    result = data
+        p_staff_name: staffName || undefined,
+        p_paid_at: paidAt || undefined,
+        p_cash_phase: cashPhase || undefined,
+    })
     invalidateReportCache(addressId)
-    return result
+    return data
 }
 
 // Hủy một phiếu nhập kho HOẶC phiếu hiệu chỉnh tồn → hoàn lại tồn + tiền + giá vốn
@@ -294,13 +283,7 @@ export async function recordInvoicePayment(addressId: UUID | null, expenseId: UU
 // tính lại WAC từ các phiếu mua thật còn lại, và ghi 1 dòng audit qty=0. Không nhận
 // các dòng cancel-marker (metadata.cancel_restock).
 export async function cancelRestock(addressId: UUID | null, expenseId: UUID, staffName: string | null = null) {
-    if (!expenseId) throw new Error('expenseId is required')
-    let result
-    const params: Row = { p_address_id: addressId, p_expense_id: expenseId }
-    if (staffName) params.p_staff_name = staffName
-    const { data, error } = await supabase.rpc('cancel_restock', params)
-    if (error) throw error
-    result = data
+    const data = await rpc('cancel_restock', { p_address_id: addressId, p_expense_id: expenseId, p_staff_name: staffName || undefined })
     invalidateReportCache(addressId)
-    return result
+    return data
 }

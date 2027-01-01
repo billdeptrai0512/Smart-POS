@@ -13,7 +13,7 @@ import { normalizeSearchText, normalizeIngredientKey, sortIngredients, getIngred
 import { useProducts } from '../contexts/ProductContext'
 import { useAddress } from '../contexts/AddressContext'
 import { useAuth } from '../contexts/AuthContext'
-import { upsertProductPrice, insertProduct, updateProductSortOrder, updateProductName, removeProductFromAddress, upsertIngredientCost, setIngredientsGroup, upsertRecipes } from '../services/orderService'
+import { upsertProductPrice, insertProduct, updateProductSortOrder, updateProductName, removeProduct, upsertIngredientCost, setIngredientsGroup, upsertRecipes } from '../services/orderService'
 import { parseVNDInput, toggleIn } from '../utils'
 import { useToast } from '../hooks/useToast'
 import { useSavingAction } from '../hooks/useSavingAction'
@@ -257,7 +257,7 @@ export default function RecipeMenuPage() {
             danger: true, confirmLabel: 'Xóa',
         })) return
         setRemovingId(d.id) // thu gọn dòng ngay, không đợi mạng
-        await runCategory('Xóa danh mục', 'Đã xóa danh mục', () => removeProductFromAddress(d.id, addressId))
+        await runCategory('Xóa danh mục', 'Đã xóa danh mục', () => removeProduct(d.id))
         setRemovingId(null)
     }
     const addCategory = () => {

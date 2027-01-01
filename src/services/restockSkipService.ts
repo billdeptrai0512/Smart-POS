@@ -1,3 +1,4 @@
+import { rpc } from './rpc'
 import { supabase } from '../lib/supabaseClient'
 import type { UUID } from '../types/domain'
 
@@ -13,6 +14,5 @@ export async function fetchRestockSkips(addressIds: UUID[]): Promise<Record<stri
 }
 
 export async function setRestockSkip(addressId: UUID, ingredient: string, skipped: boolean) {
-    const { error } = await supabase.rpc('set_restock_skip', { p_address_id: addressId, p_ingredient: ingredient, p_skipped: skipped })
-    if (error) throw error
+    await rpc('set_restock_skip', { p_address_id: addressId, p_ingredient: ingredient, p_skipped: skipped })
 }

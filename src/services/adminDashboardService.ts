@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabaseClient'
+import { rpc } from './rpc'
 
 // 1 RPC tổng hợp toàn bộ số liệu cho /admin/dashboard (revenue, subscription
 // health, danh sách cần chú ý, hoạt động gần đây) — admin_dashboard_overview
@@ -10,9 +10,7 @@ import { supabase } from '../lib/supabaseClient'
 // gộp vào đây, vì hàm đó body 378 dòng và quy ước CREATE OR REPLACE nguyên
 // body, sửa vào chỉ để thêm 1 số liệu không liên quan là rủi ro không đáng.
 export async function fetchAdminDashboard() {
-    const { data, error } = await supabase.rpc('admin_dashboard_overview')
-    if (error) throw error
-    return data
+    return rpc('admin_dashboard_overview')
 }
 
 
@@ -25,9 +23,7 @@ export type BranchStages = Record<string, any> & { lists?: Record<string, StageA
 // Số chi nhánh theo giai đoạn (admin_branch_stages, migration 20261020). RPC RIÊNG vì cùng lý do như
 // trên. Ném lỗi để caller tự ẩn thẻ khi chưa apply.
 export async function fetchAdminBranchStages() {
-    const { data, error } = await supabase.rpc('admin_branch_stages')
-    if (error) throw error
-    return data as BranchStages
+    return rpc<BranchStages>('admin_branch_stages')
 }
 
 // Sức khoẻ vận hành đo từ DB (admin_ops_health, migration 20261121). Ném lỗi để caller tự ẩn thẻ khi chưa apply.
@@ -41,7 +37,5 @@ export interface OpsHealth {
     unclosed_yesterday: number
 }
 export async function fetchOpsHealth() {
-    const { data, error } = await supabase.rpc('admin_ops_health')
-    if (error) throw error
-    return data as OpsHealth
+    return rpc<OpsHealth>('admin_ops_health')
 }

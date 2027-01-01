@@ -32,7 +32,7 @@ Mỗi file có **header** ghi: test cái gì + file nguồn. Từng case đọc 
 | | inventoryRecipeCost | giá vốn từ công thức + extras | `utils/inventory.ts` |
 | | ingredientKeySync | phát hiện lệch key nguyên liệu | `utils/ingredientKeySync.ts` |
 | | debt | tab Công nợ: đợt nhập nào còn nợ | `services/debtService.ts` |
-| | restockSummary | trang Tổng hợp nhập kho: gom nhập / rút ra quầy | `services/restockSummaryService.ts` |
+| | restockSummary | trang Tổng hợp nhập kho: gom theo nguyên liệu | `services/restockSummaryService.ts` |
 | **menu** | menuGridLayout | bố cục lưới menu | `utils/menuGridLayout.ts` |
 | **pos** | cartOps | tổng giỏ, thêm/bớt dòng, số liệu gửi đơn, đợt lạc quan của bàn, sửa đợt (POSContext không render được trong test nên logic thuần nằm ở đây) | `services/cartOps.ts` |
 | | tableLines | gộp đợt gọi món của bàn thành hoá đơn (dine_in) | `services/orderService.ts` |

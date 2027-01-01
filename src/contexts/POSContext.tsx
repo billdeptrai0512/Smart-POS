@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { nativePrinterIp } from '../lib/escposBitmap'
 import { printKitchenTicket } from '../components/common/KitchenTicket'
-import { submitOrder, editOrder, fetchOrdersByIds, fetchTodayOrders, deleteOrder, updateOrderDiscount, fetchTodayExpenses, insertExpense, updateExpense, deleteExpense, fetchRecentOrders, invalidateDailyContext, extractRounds, mergeTableLines, type OpenTable } from '../services/orderService'
+import { submitOrder, editOrder, fetchOrdersByIds, fetchTodayOrders, deleteOrder, updateOrderDiscount, fetchTodayExpenses, insertExpense, updateExpense, deleteExpense, fetchRecentOrders, extractRounds, mergeTableLines, type OpenTable } from '../services/orderService'
+import { invalidateReportCache } from '../services/cache'
 import {
     isNetworkError, cartTotal, cartOrderCount, cartDiscountTotal, newCartLine, patchLine, removeLatestOfProduct, toggleExtraOnLast, toggleToppingOnLast,
     setStickyExtraOnLast, buildLastOrderFromDB, buildLastOrderFromCart, mergeFetchedOrders, computeSubmitTotals, pendingOrderItems, submitLines, appendRoundToTables,
@@ -504,7 +505,7 @@ export function POSProvider() {
             .then(() => {
                 showToast(`Đã sửa đơn${edit.orderNo != null ? ` #${edit.orderNo}` : ''}`, 'success')
                 syncOrderRow(edit.id).catch(() => {})
-                if (addressId) { refreshRecentOrders(addressId); invalidateDailyContext(addressId) }
+                if (addressId) { refreshRecentOrders(addressId); invalidateReportCache(addressId) }
                 refreshTables() // thứ tự đợt + tổng bàn theo số thật của server
                 const kitchenIp = edit.kitchen && nativePrinterIp(selectedAddress?.kitchen_printer_ip)
                 if (kitchenIp) {
@@ -678,7 +679,7 @@ export function POSProvider() {
                 // Keep the POS journal header in sync — without this a delete here
                 // leaves the removed order showing on /pos until the next reload.
                 refreshRecentOrders(addressId)
-                invalidateDailyContext(addressId)
+                invalidateReportCache(addressId)
                 // Tổng bàn cũng lệch sau khi xoá — gom về đây thay vì bắt từng nơi gọi nhớ tự
                 // refresh (xoá đơn bàn từ Nhật ký trước đây bỏ sót đúng chỗ này). Dựng lại
                 // TỪ DATA ĐANG CÓ (như moveTableRounds) thay vì refreshTables() — trước đây gọi
@@ -713,7 +714,7 @@ export function POSProvider() {
             }))
             if (addressId) {
                 refreshRecentOrders(addressId)
-                invalidateDailyContext(addressId)
+                invalidateReportCache(addressId)
             }
             showToast('Đã cập nhật giảm giá', 'success')
             return true
@@ -729,12 +730,12 @@ export function POSProvider() {
             const expense = await insertExpense(name, amount, addressId, isFixed, profile?.name, isRefill, paymentMethod, metadata, categoryId, createdAt)
             // Only fold into today's local list when it actually belongs to today —
             // a backdated expense (createdAt in the past) shows up on its own day's
-            // range view, not today's. invalidateDailyContext below refreshes both.
+            // range view, not today's. invalidateReportCache below refreshes both.
             const isToday = !createdAt || isSameDayVN(createdAt, new Date())
             if (isToday) {
                 setTodayExpenses(prev => [expense, ...prev])
             }
-            invalidateDailyContext(addressId)
+            invalidateReportCache(addressId)
             // handleAddExpense chỉ được gọi từ modal "Thêm chi phí" — isRefill ở đây thực ra
             // là cờ "Sau ca" (xem HistoryPage.submitExpense), KHÔNG phải mua NVL thật (NVL đi
             // qua processIngredientRestock riêng). Toast không nên phân theo isRefill.
@@ -752,7 +753,7 @@ export function POSProvider() {
             // Patch today's local list if the row belongs to today's shift; range
             // views refetch via invalidateReportCache happening inside updateExpense.
             setTodayExpenses(prev => prev.map(e => e.id === expenseId ? { ...e, ...updates } : e))
-            invalidateDailyContext(addressId)
+            invalidateReportCache(addressId)
             return updated
         } catch (err) {
             showError(err, 'Cập nhật chi phí')
@@ -764,7 +765,7 @@ export function POSProvider() {
         try {
             await deleteExpense(expenseId)
             setTodayExpenses(prev => prev.filter(e => e.id !== expenseId))
-            invalidateDailyContext(addressId)
+            invalidateReportCache(addressId)
             showToast('Đã xóa chi phí', 'success')
         } catch (err) {
             showError(err, 'Xóa chi phí')

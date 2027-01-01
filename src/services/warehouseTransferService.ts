@@ -1,3 +1,4 @@
+import { rpc } from './rpc'
 import { supabase } from '../lib/supabaseClient'
 import type { UUID } from '../types/domain'
 import { dateStringVN } from '../utils/dateVN'
@@ -32,11 +33,9 @@ export async function fetchTransferToAddress(addressId: UUID, forDate: string): 
 // "Soạn cho ngày mai": xác nhận (confirmed=true, ghi số đã xác nhận) / bỏ xác nhận 1 dòng (địa chỉ, nguyên liệu, ngày). Chỉ là bằng chứng,
 // không đụng tồn kho. Trả mốc xác nhận (null = đã bỏ).
 export async function setTomorrowPrepConfirmed(groupId: UUID, forDate: string, addressId: UUID, ingredient: string, unit: string, qty: number, confirmed: boolean) {
-    const { data, error } = await supabase.rpc('set_tomorrow_prep_confirmed', {
+    return rpc<string | null>('set_tomorrow_prep_confirmed', {
         p_group_id: groupId, p_for_date: forDate, p_address_id: addressId, p_ingredient: ingredient, p_unit: unit, p_qty: qty, p_confirmed: confirmed,
     })
-    if (error) throw error
-    return data as string | null
 }
 
 // Ai đã xác nhận SOẠN cho 1 nguyên liệu (mọi địa chỉ trong nhóm) trong khoảng ngày — nhật ký ghép với lượt "Rút ra quầy" cùng

@@ -6,7 +6,8 @@ import { formatVNDInput, parseVNDInput } from '../utils'
 import { computeReport, mergeableBranches } from '../utils/branchReport'
 import { useAddressStats } from '../contexts/AddressStatsContext'
 import { getPendingOrders } from '../hooks/useOfflineSync'
-import { fetchDailyReportContext, fetchIngredientStocks, invalidateDailyContext, fetchRestockEntry, insertShiftClosing, updateShiftClosing } from '../services/orderService'
+import { fetchDailyReportContext, fetchIngredientStocks, fetchRestockEntry, insertShiftClosing, updateShiftClosing } from '../services/orderService'
+import { invalidateReportCache } from '../services/cache'
 import { buildCashPayload } from '../services/reportService'
 import { useIngredientCatalog } from '../hooks/useIngredientCatalog'
 import { useDailyReportData } from '../hooks/useDailyReportData'
@@ -378,12 +379,12 @@ export default function DailyReportPage() {
             const saved = existingId
                 ? await updateShiftClosing(existingId, payload)
                 : await insertShiftClosing(payload)
-            invalidateDailyContext(addressId)
+            invalidateReportCache(addressId)
             showToast('Đã lưu thực thu', 'success')
             // checklist quán mới: cần cả tiền mặt lẫn chuyển khoản, số > 0 (như server)
             if (parseVNDInput(cashInput) > 0) markSetupStep(addressId, 'cash')
             if (parseVNDInput(transferInput) > 0) markSetupStep(addressId, 'transfer')
-            // Refetch shift_closing so display + pre-fill sync. invalidateDailyContext
+            // Refetch shift_closing so display + pre-fill sync. invalidateReportCache
             // inside the hook already cleared the cache, so the network is hit fresh.
             // Fallback về `saved` (row vừa ghi, có id) để giữ id phòng refetch trễ/null →
             // tránh INSERT phiếu trùng ở lần lưu kế.

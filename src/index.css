@@ -37,6 +37,7 @@ img[src^="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP"] {
 @theme {
   /* Skeleton toàn app (animate-pulse): hiện dần rồi mới thở nhẹ; trễ 100ms để tải nhanh thì không kịp chớp khung xám. */
   --animate-pulse: fade-in 300ms ease-out 100ms backwards, pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 400ms infinite;
+  --animate-fade-in: fade-in 300ms ease-out;
   --default-transition-timing-function: cubic-bezier(0, 0, 0.2, 1); /* ease-out cho mọi transition/transition-* của Tailwind (mặc định là ease-in-out) */
   /* KOPOS navy palette — bản UI: giữ hue brand (#01324c) nhưng tối + giảm bão hòa
      để card/chữ/primary nổi lên; màu brand gốc chỉ dùng cho logo & accent. */
@@ -68,8 +69,6 @@ img[src^="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP"] {
 
   --color-white: #ffffff;
 }
-
-/* ====== Fonts ====== */
 
 /* ====== Base ====== */
 * {
@@ -522,8 +521,7 @@ body.pwa-banner-open .address-scroll-list {
 .category-row-enter { animation: row-slide-in 0.25s ease-out backwards; }
 
 /* Màn mừng nhận quà (SetupChecklistSheet): nền mờ hiện dần, hộp quà bật ra rồi lắc, tia sáng xoay, pháo giấy (mỗi mảnh có --dx/--dy riêng). */
-@keyframes gift-fade { from { opacity: 0; } to { opacity: 1; } }
-.gift-fade { animation: gift-fade 0.25s ease-out; }
+.gift-fade { animation: fade-in 0.25s ease-out; }
 @keyframes gift-pop {
   0% { transform: scale(0) rotate(-30deg); }
   45% { transform: scale(1.25) rotate(10deg); }

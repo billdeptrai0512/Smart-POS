@@ -56,22 +56,12 @@ export async function insertExpense(
     return data
 }
 
-// Update an expense (currently only category_id; extend as needed).
-// addressId unknown here so flush the whole report cache.
+// Sửa chi phí — `updates` là đúng tên cột của expenses (xem buildExpenseUpdates). addressId unknown here so flush the whole report cache.
 export async function updateExpense(id: UUID, updates: Row) {
     invalidateReportCache(null)
-    const payload: Row = {}
-    if (updates.category_id !== undefined) payload.category_id = updates.category_id
-    if (updates.name !== undefined) payload.name = updates.name
-    if (updates.amount !== undefined) payload.amount = updates.amount
-    if (updates.payment_method !== undefined) payload.payment_method = updates.payment_method
-    // Sửa chi phí (modal edit): ngày + phase (is_refill/free_form) cũng đổi được.
-    if (updates.created_at !== undefined) payload.created_at = updates.created_at
-    if (updates.is_refill !== undefined) payload.is_refill = updates.is_refill
-    if (updates.metadata !== undefined) payload.metadata = updates.metadata
     const { data, error } = await supabase
         .from('expenses')
-        .update(payload)
+        .update(updates)
         .eq('id', id)
         .select()
         .single()
@@ -87,7 +77,6 @@ export async function deleteExpense(expenseId: UUID) {
         .delete()
         .eq('id', expenseId)
     if (error) throw error
-    return true
 }
 
 // Fetch expenses within a date range
@@ -187,13 +176,9 @@ export async function insertExpenseCategory(addressId: UUID | null | undefined, 
 // Partial update. addressId unknown — flush all.
 export async function updateExpenseCategory(id: UUID, updates: Row) {
     invalidateReportCache(null)
-    const payload: Row = {}
-    if (updates.name !== undefined) payload.name = updates.name
-    if (updates.group_section !== undefined) payload.group_section = updates.group_section
-    if (updates.sort_order !== undefined) payload.sort_order = updates.sort_order
     const { data, error } = await supabase
         .from('expense_categories')
-        .update(payload)
+        .update(updates)
         .eq('id', id)
         .select()
         .single()
@@ -230,7 +215,6 @@ export async function restoreExpenseCategory(id: UUID) {
         .update({ is_active: true })
         .eq('id', id)
     if (error) throw error
-    return true
 }
 
 // List every expense still tagged with a category (any date, scoped to address).
@@ -266,5 +250,4 @@ export async function deleteExpenseCategory(id: UUID) {
         .update({ is_active: false })
         .eq('id', id)
     if (error) throw error
-    return true
 }

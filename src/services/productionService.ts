@@ -1,3 +1,4 @@
+import { rpc } from './rpc'
 import { supabase } from '../lib/supabaseClient'
 import type { UUID, Row } from '../types/domain'
 import type { ProductionRow } from '../utils/production'
@@ -18,13 +19,11 @@ export async function fetchProduction(addressId: UUID, fromDay: string, withCanc
 
 /** Ghi 1 lần sản xuất: thành phẩm cộng số mẻ × sản lượng mẻ, nguyên liệu gốc trừ số mẻ × công thức mẻ. */
 export async function produceBatch(addressId: UUID, productId: UUID, outputIngredient: string, batches: number, staffName: string | null) {
-    const { error } = await supabase.rpc('produce_batch', {
+    await rpc('produce_batch', {
         p_address_id: addressId, p_product_id: productId, p_output_ingredient: outputIngredient, p_batches: batches, p_staff_name: staffName,
     })
-    if (error) throw error
 }
 
 export async function cancelProductionBatch(id: UUID) {
-    const { error } = await supabase.rpc('cancel_production_batch', { p_id: id })
-    if (error) throw error
+    await rpc('cancel_production_batch', { p_id: id })
 }

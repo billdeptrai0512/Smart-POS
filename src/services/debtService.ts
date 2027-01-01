@@ -1,3 +1,4 @@
+import { paidOf } from '../utils/money'
 import { supabase } from '../lib/supabaseClient'
 import { fetchAllPages } from './fetchAllPages'
 import type { Row, UUID } from '../types/domain'
@@ -10,7 +11,7 @@ export function unpaidInvoices(expenses: Row[]): UnpaidInvoice[] {
         .filter(e => e.metadata?.ingredient && !e.metadata.cancelled && !e.metadata.adjustment)
         .map(e => ({
             id: e.id, address_id: e.address_id, ingredient: e.metadata.ingredient, created_at: e.created_at, amount: e.amount || 0, entry: e,
-            owing: (e.amount || 0) - (e.payments || []).reduce((s: number, p: Row) => s + (p.amount || 0), 0),
+            owing: (e.amount || 0) - paidOf(e),
         }))
         .filter(i => i.owing > 0)
         .sort((a, b) => a.created_at.localeCompare(b.created_at))

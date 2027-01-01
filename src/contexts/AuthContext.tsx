@@ -15,7 +15,7 @@ interface AuthContextValue {
     hasSession: boolean
     signIn: (username: string, password: string) => ReturnType<typeof authSignIn>
     /** addressName (tuỳ chọn): tạo luôn chi nhánh đầu tiên và chọn sẵn; `address` null nếu không có/không tạo được. */
-    signUp: (username: string, password: string, name: string, email?: string | null, addressName?: string) => Promise<Awaited<ReturnType<typeof authSignUp>> & { address: Row | null }>
+    signUp: (username: string, password: string, name: string, email: string, addressName: string) => Promise<Awaited<ReturnType<typeof authSignUp>> & { address: Row | null }>
     /** "Tạo quán": tài khoản ẩn danh + chi nhánh đầu tiên, vào dùng ngay; lưu tài khoản sau. */
     startShop: (shopName: string) => Promise<{ address: Row | null }>
     /** Đang dùng tài khoản ẩn danh (chưa lưu tài khoản + mật khẩu). */
@@ -213,7 +213,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return address
     }, [])
 
-    const signUp = useCallback(async (username: string, password: string, name: string, email: string | null = null, addressName = '') => {
+    const signUp = useCallback(async (username: string, password: string, name: string, email: string, addressName: string) => {
         const data = await authSignUp(username, password, name, email)
         return { ...data, address: await finishOwnerSetup(data, addressName) }
     }, [finishOwnerSetup])

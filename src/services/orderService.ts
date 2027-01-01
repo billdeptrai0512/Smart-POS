@@ -16,6 +16,7 @@
 // Supabase rows are still unmodeled (typed `any`) until the DB schema is generated.
 
 import { supabase } from '../lib/supabaseClient'
+import { rpc } from './rpc'
 import { startOfDayVN } from '../utils/dateVN'
 import { cartLineSubtotal, computeDiscount, NO_DISCOUNT } from '../utils'
 import { reportCache, invalidateReportCache } from './cache'
@@ -102,8 +103,8 @@ export async function fetchTodayOrders(addressId: UUID | null): Promise<any> {
 export async function fetchOrdersSync(addressId: UUID | null, rev: number | null): Promise<{ rev: number; heads: any[] | null }> {
     if (!addressId) return { rev: 0, heads: [] }
 
-    const { data, error } = await supabase.rpc('orders_sync', { p_address_id: addressId, p_rev: rev })
-    if (error) throw error   // ném chứ không nuốt: lỗi mạng không phải là "không có đơn nào"
+    // rpc() ném chứ không nuốt: lỗi mạng không phải là "không có đơn nào"
+    const data = await rpc('orders_sync', { p_address_id: addressId, p_rev: rev })
     return { rev: data?.rev ?? 0, heads: data?.heads ?? null }
 }
 
@@ -114,7 +115,6 @@ export async function fetchOrdersByIds(ids: UUID[]): Promise<any[]> {
         .from('orders')
         .select(ORDER_SELECT)
         .in('id', ids)
-
     if (error) throw error
     return data || []
 }
@@ -137,11 +137,10 @@ const itemsPayload = (cart: CartItem[]) => cart.map(item => ({
 // giữ id / số / giờ / bàn, chụp bản cũ vào edit_history. Cùng hợp đồng giá như submitOrder.
 export async function editOrder(orderId: UUID, cart: CartItem[], staffName: string | null, discountAmount: number): Promise<void> {
     invalidateReportCache(null)
-    const { error } = await supabase.rpc('edit_order', {
+    await rpc('edit_order', {
         p_order_id: orderId,
         p_payload: { discount_amount: Math.round(discountAmount), staff_name: staffName, items: itemsPayload(cart) },
     })
-    if (error) throw error
 }
 
 // Submit a complete order to Supabase using RPC for atomic transaction
@@ -173,17 +172,15 @@ export async function submitOrder(
     // Call RPC function for single transaction order creation. id is
     // client-generated (see caller) and echoed back — no server round-trip
     // needed to learn it, so the optimistic row never has to be re-keyed.
-    const { error } = await supabase.rpc('bulk_create_orders', {
+    await rpc('bulk_create_orders', {
         orders_payload: [orderPayload]
     })
-
-    if (error) throw error
     return { id }
 }
 
 
 // Bulk submit offline orders in ONE HTTP Request
-export async function bulkSubmitOrders(ordersArray: any[]): Promise<boolean> {
+export async function bulkSubmitOrders(ordersArray: any[]): Promise<void> {
     // Mixed addresses possible — flush all to be safe.
     invalidateReportCache(null)
 
@@ -209,16 +206,13 @@ export async function bulkSubmitOrders(ordersArray: any[]): Promise<boolean> {
         }))
     }))
 
-    const { error } = await supabase.rpc('bulk_create_orders', {
+    await rpc('bulk_create_orders', {
         orders_payload: payload
     })
-
-    if (error) throw error
-    return true
 }
 
 // Soft Delete an order. addressId unknown — flush all.
-export async function deleteOrder(orderId: UUID, staffName: string | null = null): Promise<boolean> {
+export async function deleteOrder(orderId: UUID, staffName: string | null = null): Promise<void> {
     invalidateReportCache(null)
 
     const { error: orderError } = await supabase
@@ -227,8 +221,6 @@ export async function deleteOrder(orderId: UUID, staffName: string | null = null
         .eq('id', orderId)
 
     if (orderError) throw orderError
-
-    return true
 }
 
 // Re-apply / edit a per-order discount after the fact. `total` is the new charged
@@ -237,19 +229,15 @@ export async function deleteOrder(orderId: UUID, staffName: string | null = null
 // transaction as the order update (see update_order_discount RPC) — không phải hai
 // ghi riêng có thể lệch nhau giữa chừng. COGS (total_cost) is unchanged — a discount
 // affects revenue, not cost. addressId unknown → flush all.
-export async function updateOrderDiscount(orderId: UUID, total: number, discountAmount: number, itemDiscounts: { id: UUID, discount_amount: number }[] = []): Promise<boolean> {
+export async function updateOrderDiscount(orderId: UUID, total: number, discountAmount: number, itemDiscounts: { id: UUID, discount_amount: number }[] = []): Promise<void> {
     invalidateReportCache(null)
 
-    const { error } = await supabase.rpc('update_order_discount', {
+    await rpc('update_order_discount', {
         p_order_id: orderId,
         p_total: total,
         p_discount_amount: discountAmount,
         p_item_discounts: itemDiscounts,
     })
-
-    if (error) throw error
-
-    return true
 }
 
 // Fetch orders within a date range for an address (same structure as fetchTodayOrders)
@@ -433,9 +421,7 @@ export async function markOrder(orderId: UUID, patch: { served_at?: string | nul
 // (xem CLAUDE.md — né rủi ro search_path của function mới); đổi lại hai máy in gần như
 // cùng lúc cho cùng 1 đơn có thể mất 1 lần đếm — chấp nhận được, đây chỉ là số tham khảo
 // cho nhân viên, không phải sổ sách.
-async function incrementOrderPrintCount(orderId: UUID): Promise<number | null> {
-    if (!orderId) return null
-
+async function incrementOrderPrintCount(orderId: UUID): Promise<number> {
     const { data: current, error: readError } = await supabase
         .from('orders')
         .select('print_count')
@@ -470,9 +456,7 @@ export function bumpOrderPrintCount(orderId: UUID | null, knownCount: number): n
     const next = Math.max(printCountCache.get(orderId) ?? 0, knownCount) + 1
     printCountCache.set(orderId, next)
     incrementOrderPrintCount(orderId)
-        .then(serverNext => {
-            if (serverNext != null) printCountCache.set(orderId, Math.max(printCountCache.get(orderId) ?? 0, serverNext))
-        })
+        .then(serverNext => { printCountCache.set(orderId, Math.max(printCountCache.get(orderId) ?? 0, serverNext)) })
         .catch(() => {})
     return next
 }

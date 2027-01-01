@@ -1,4 +1,4 @@
-import type { CartItem, Discount, DiscountResult } from '../types/domain'
+import type { CartItem, Discount, DiscountResult, Row } from '../types/domain'
 
 export const NO_DISCOUNT: Discount = { type: 'percent', value: 0 }
 
@@ -32,6 +32,9 @@ export function parseVNDInput(formatted: string | number): number {
     const numStr = String(formatted).replace(/[^\d]/g, '')
     return Number(numStr) || 0
 }
+
+// Tổng đã trả của 1 phiếu nhập (expense kèm payments[]).
+export const paidOf = (entry: Row): number => (entry.payments || []).reduce((s: number, p: Row) => s + (p.amount || 0), 0)
 
 // Resolve a per-order discount ({ type: 'percent' | 'amount', value }) against a
 // subtotal. Clamps % to 100 and amount to the subtotal so finalTotal never goes

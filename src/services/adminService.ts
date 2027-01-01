@@ -1,14 +1,9 @@
 import { supabase } from '../lib/supabaseClient'
+import { rpc } from './rpc'
 import type { UUID } from '../types/domain'
 
 // Các RPC admin/billing mà UI từng gọi thẳng supabase.rpc — gom về service để component không
 // biết tên RPC/tham số. Mọi hàm ném lỗi Supabase nguyên bản; caller tự hiển thị.
-
-async function rpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {
-    const { data, error } = await supabase.rpc(fn, args)
-    if (error) throw error
-    return data as T
-}
 
 export const wipeAddressSalesData = (addressId: UUID) =>
     rpc('admin_wipe_address_sales_data', { p_address_id: addressId })
