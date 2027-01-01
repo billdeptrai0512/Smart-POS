@@ -60,12 +60,15 @@ export function dateFullVN(date = new Date()) {
     return `${dateShortVN(date)}/${y}`
 }
 
+// 'YYYY-MM-DD' → 0h giờ VN của ngày đó.
+export const parseDayVN = (day: string) => new Date(`${day}T00:00:00+07:00`)
+
 // Start of "today in Vietnam" — i.e. 00:00:00.000 local VN time, as a UTC-aware Date.
 // Equivalent to: midnight in VN expressed in absolute time.
 //   At 02:00 VN on 2026-05-18 (= 19:00 UTC on 2026-05-17):
 //     startOfDayVN() → 2026-05-18 00:00:00 +07:00 = 2026-05-17 17:00:00 UTC
 export function startOfDayVN(date = new Date()) {
-    return new Date(`${dateStringVN(date)}T00:00:00+07:00`)
+    return parseDayVN(dateStringVN(date))
 }
 
 // End of "today in Vietnam" — 23:59:59.999 local VN time.

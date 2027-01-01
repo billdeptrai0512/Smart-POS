@@ -34,36 +34,10 @@ export interface MissingCupCandidate {
 /** Ứng viên kèm thống kê lặp lại do findMissingCupCandidates thêm vào. */
 export type RepeatedMissingCupCandidate = MissingCupCandidate & { repeatDays: number; repeatWindowDays: number }
 
-/**
- * Tính toán giá vốn của một sản phẩm, bao gồm cả tuỳ chọn thêm (extras).
- * 
- * @param {string} productId - ID của món chính
- * @param {Array} extras - Danh sách các tuỳ chọn đi kèm (ví dụ: [{id: 'size_L', name: 'Size L', price: 5000}])
- * @param {Array} recipes - Toàn bộ recipes để tìm công thức của món chính
- * @param {Object} extraIngredients - Map extra_id -> mảng ingredients. VD: { 'size_L': [{ingredient: 'Ca_phe', amount: 7}, {ingredient: 'Ly_S', amount: -1}, {ingredient: 'Ly_L', amount: 1}] }
- * @param {Object} ingredientCosts - Map ingredient_id -> cost (giá vốn 1 đơn vị)
- * @returns {number} Tổng giá vốn
- */
+/** Giá vốn 1 món kèm tuỳ chọn: Σ định lượng × giá vốn đơn vị của công thức món và của từng extra (lượng âm = bớt ra). */
 export function calculateItemCost(productId: string, extras: { id: string }[] = [], recipes: RecipeRow[] = [], extraIngredients: ExtraIngredients = {}, ingredientCosts: Record<string, number> = {}) {
-    let totalCost = 0;
-
-    // 1. Tính giá vốn món chính
-    const productRecipe = recipes.filter(r => r.product_id === productId);
-    productRecipe.forEach(item => {
-        const unitCost = ingredientCosts[item.ingredient] || 0;
-        totalCost += (item.amount * unitCost);
-    });
-
-    // 2. Tính giá vốn của extras
-    extras.forEach(extra => {
-        const extraIngs = extraIngredients[extra.id] || [];
-        extraIngs.forEach(ei => {
-            const unitCost = ingredientCosts[ei.ingredient] || 0;
-            totalCost += (ei.amount * unitCost);
-        });
-    });
-
-    return totalCost;
+    return [...recipes.filter(r => r.product_id === productId), ...extras.flatMap(e => extraIngredients[e.id] || [])]
+        .reduce((sum, r) => sum + r.amount * (ingredientCosts[r.ingredient] || 0), 0)
 }
 
 // recipes gom sẵn theo product_id. Không có nó thì mỗi order item quét lại toàn bộ bảng
@@ -101,52 +75,22 @@ export const sumLiveRevenue = (...lists: Row[][]) =>
     lists.flat().reduce((sum, o) => (isLiveOrder(o) ? sum + (o.total || 0) : sum), 0)
 
 /**
- * Tính tổng lượng nguyên liệu tiêu hao dự kiến dựa trên danh sách món đã bán.
- *
- * @param {Array} orderItems - Mảng các order item (có thể lấy từ todayOrders + offlineToday)
- *                             Cấu trúc yêu cầu: { product_id hoặc productId, quantity hoặc qty, extras: [] }
- * @param {Array} recipes - Toàn bộ bản ghi recipes
- * @param {Object} extraIngredients - Map extra_id -> array of {ingredient, amount}
- * @returns {Object} object mapping ingredient -> tổng số lượng tiêu hao
+ * Tổng lượng nguyên liệu tiêu hao theo danh sách món đã bán (công thức món + extras), làm tròn 1 chữ số thập phân;
+ * nguyên liệu bù trừ về 0 thì bỏ khỏi kết quả.
  */
-export function calculateEstimatedConsumption(orderItems: OrderItem[], recipes: RecipeRow[], extraIngredients: ExtraIngredients) {
-    const estimated: UsageMap = {};
-    const recipesByProduct = groupRecipesByProduct(recipes);
-
-    orderItems.forEach(item => {
-        // Hỗ trợ cả 2 naming convention (productId vs product_id)
-        const id = item.productId || item.product_id;
-        const qty = item.quantity || item.qty || 1;
-        const extras = item.extras || [];
-
-        // 1. Tiêu hao của món chính
-        const productRecipes = recipesByProduct.get(id!) || [];
-        productRecipes.forEach(r => {
-            if (!estimated[r.ingredient]) estimated[r.ingredient] = 0;
-            estimated[r.ingredient] += r.amount * qty;
-        });
-
-        // 2. Tiêu hao của extras
-        extras.forEach(extra => {
-            const extraIngs = extraIngredients[extra.id] || [];
-            extraIngs.forEach(ei => {
-                if (!estimated[ei.ingredient]) estimated[ei.ingredient] = 0;
-                estimated[ei.ingredient] += ei.amount * qty;
-            });
-        });
-    });
-
-    // Xóa những nguyên liệu có lượng tiêu hao = 0 (tránh bị hiển thị trống hoặc âm do bù trừ do thiết lập sai sót nhẹ nếu có)
-    Object.keys(estimated).forEach(key => {
-        // Làm tròn lấy 1 chữ số thập phân để tránh lỗi epsilon Math floating point của JS (ví dụ 0.1 + 0.2 = 0.30000000004)
-        estimated[key] = r1(estimated[key]);
-        if (estimated[key] === 0) {
-            delete estimated[key];
-        }
-    });
-
-    return estimated;
+export function calculateEstimatedConsumption(orderItems: OrderItem[], recipes: RecipeRow[], extraIngredients: ExtraIngredients): UsageMap {
+    const estimated: UsageMap = {}
+    const recipesByProduct = groupRecipesByProduct(recipes)
+    for (const item of orderItems) {
+        const qty = item.quantity || item.qty || 1
+        const rows = [...(recipesByProduct.get((item.productId || item.product_id)!) || []), ...(item.extras || []).flatMap(e => extraIngredients[e.id] || [])]
+        for (const r of rows) estimated[r.ingredient] = (estimated[r.ingredient] || 0) + r.amount * qty
+    }
+    return roundedNonZero(estimated)
 }
+
+const roundedNonZero = (map: UsageMap): UsageMap =>
+    Object.fromEntries(Object.entries(map).map(([k, v]) => [k, r1(v)] as const).filter(([, v]) => v !== 0))
 
 /**
  * Trung bình nhiều bản đồ tiêu hao (mỗi bản = 1 tuần lịch sử cùng thứ) thành 1 dự báo mượt
@@ -158,22 +102,13 @@ export function calculateEstimatedConsumption(orderItems: OrderItem[], recipes: 
  * @returns {Object} ingredient -> trung bình, làm tròn 1 chữ số thập phân, bỏ nếu = 0
  */
 export function averageIngredientMaps(maps?: (UsageMap | null | undefined)[] | null) {
-    const weeks = (maps || []).filter((m): m is UsageMap => !!m);
-    if (weeks.length === 0) return {};
-
-    const sums: UsageMap = {};
-    weeks.forEach(map => {
-        Object.entries(map).forEach(([ingredient, amount]) => {
-            sums[ingredient] = (sums[ingredient] || 0) + (Number(amount) || 0);
-        });
-    });
-
-    const averaged: UsageMap = {};
-    Object.entries(sums).forEach(([ingredient, sum]) => {
-        const avg = r1(sum / weeks.length);
-        if (avg !== 0) averaged[ingredient] = avg;
-    });
-    return averaged;
+    const weeks = (maps || []).filter((m): m is UsageMap => !!m)
+    const sums: UsageMap = {}
+    for (const map of weeks) {
+        for (const [ingredient, amount] of Object.entries(map)) sums[ingredient] = (sums[ingredient] || 0) + (Number(amount) || 0)
+    }
+    for (const k of Object.keys(sums)) sums[k] /= weeks.length
+    return roundedNonZero(sums)
 }
 
 // Dự báo tiêu hao: trung bình các tuần mẫu. weeks = mỗi phần tử là order_items của 1 ngày mẫu
@@ -933,7 +868,7 @@ export function buildDailyHaoHutMap({ shiftClosings = [], orders = [], recipes =
 // nguyên liệu. Cần ≥3 ngày có dữ liệu mới tin — ít hơn thì để findMissingCupCandidates
 // tự fallback về ±30%/±0.5.
 // @returns { [ingredient]: độ lệch chuẩn (đơn vị gốc của nguyên liệu, vd g/ml) }
-const median = (xs: number[]) => { const a = [...xs].sort((x, y) => x - y), m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2 }
+export const median = (xs: number[]) => { const a = [...xs].sort((x, y) => x - y), m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2 }
 export function computeIngredientNoise(historicalDailyHaoHut: Record<string, UsageMap> = {}) {
     const valuesByIngredient: Record<string, number[]> = {}
     for (const dayMap of Object.values(historicalDailyHaoHut)) {

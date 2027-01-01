@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react'
 import { useSearchParams, useLocation } from 'react-router-dom'
-import { dateStringVN } from '../utils/dateVN'
+import { dateStringVN, parseDayVN } from '../utils/dateVN'
 import { offsetFromISO, dayCustomDateOf, calcRangeWithLabel } from '../utils/rangeCalc'
 
 const MS_DAY = 86_400_000
@@ -9,7 +9,7 @@ const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 // Rejects malformed/garbage query params before they reach `new Date(...)` —
 // a bad manual edit or stale share link must not crash toISOString() downstream.
-const isValidISODate = (iso: string | null): iso is string => !!iso && ISO_DATE_RE.test(iso) && !isNaN(new Date(`${iso}T00:00:00+07:00`).getTime())
+const isValidISODate = (iso: string | null): iso is string => !!iso && ISO_DATE_RE.test(iso) && !isNaN(parseDayVN(iso).getTime())
 
 // Read a date selection out of URL search params. Returns null when there's no
 // usable scope param, so callers can fall back to nav-state / defaults.
@@ -113,7 +113,7 @@ export function useDateScope(initial?: DateScopeSeed | null) {
 
     // Step the single-day selection by ±1 day. Clamps forward at today.
     const stepDay = useCallback((dir: number) => {
-        const base = new Date(`${dayInputValue}T00:00:00+07:00`)
+        const base = parseDayVN(dayInputValue)
         const next = dateStringVN(new Date(base.getTime() + dir * MS_DAY))
         if (next >= todayISO) { setOffset(0); return }
         setOffsetFromISO(next)
@@ -149,13 +149,13 @@ export function useDateScope(initial?: DateScopeSeed | null) {
     // today so the span stays constant.
     const shiftRange = useCallback((dir: number) => {
         if (scope !== 'custom' || !customRange?.startISO) return
-        const start = new Date(`${customRange.startISO}T00:00:00+07:00`)
-        const end = new Date(`${customRange.endISO}T00:00:00+07:00`)
+        const start = parseDayVN(customRange.startISO)
+        const end = parseDayVN(customRange.endISO)
         const spanDays = Math.round((end.getTime() - start.getTime()) / MS_DAY)
         let newStart = new Date(start.getTime() + dir * (spanDays + 1) * MS_DAY)
         let newEnd = new Date(end.getTime() + dir * (spanDays + 1) * MS_DAY)
         if (dir > 0 && dateStringVN(newEnd) > todayISO) {
-            newEnd = new Date(`${todayISO}T00:00:00+07:00`)
+            newEnd = parseDayVN(todayISO)
             newStart = new Date(newEnd.getTime() - spanDays * MS_DAY)
         }
         setCustomRange({ startISO: dateStringVN(newStart), endISO: dateStringVN(newEnd) })

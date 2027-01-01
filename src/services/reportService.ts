@@ -1,6 +1,6 @@
 import { rpc } from './rpc'
 import { supabase } from '../lib/supabaseClient'
-import { startOfDayVN, endOfDayVN, dateStringVN, addDaysVN } from '../utils/dateVN'
+import { startOfDayVN, endOfDayVN, dateStringVN, addDaysVN, parseDayVN } from '../utils/dateVN'
 import { reportCache, historicalCache, invalidateReportCache, invalidateInflight } from './cache'
 import { fetchAllPages } from './fetchAllPages'
 import type { UUID, Row, SupabaseError } from '../types/domain'
@@ -234,8 +234,8 @@ export async function fetchForecastDays(addressId: UUID | null, offsets: number[
 // lần đếm cuối. Phân trang vì PostgREST cắt ở 1000 dòng: cắt âm thầm = thiếu tiêu hao = tồn cao giả.
 export async function fetchOrdersSince(addressId: UUID, fromDay: string, toDay?: string) {
     return reportCache.through([addressId, 'ordersSince', fromDay, toDay], async () => {
-        const start = new Date(`${fromDay}T00:00:00+07:00`)
-        const end = toDay ? new Date(`${toDay}T00:00:00+07:00`) : null
+        const start = parseDayVN(fromDay)
+        const end = toDay ? parseDayVN(toDay) : null
         return fetchAllPages((from, to) => {
             let q = supabase
                 .from('orders')

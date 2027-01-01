@@ -5,7 +5,7 @@
 // offset: negative for past, 0 = current period, only meaningful for day/week/month
 // customRange?: { startISO, endISO } (YYYY-MM-DD in VN local)
 
-import { startOfDayVN, endOfDayVN, startOfWeekVN, startOfMonthVN, endOfMonthVN, addDaysVN, dateStringVN, dateShortVN, dateFullVN } from './dateVN'
+import { startOfDayVN, endOfDayVN, startOfWeekVN, startOfMonthVN, endOfMonthVN, addDaysVN, dateStringVN, dateShortVN, dateFullVN, parseDayVN } from './dateVN'
 
 interface CustomRange { startISO?: string | null; endISO?: string | null }
 
@@ -46,7 +46,7 @@ function calcRange(scope: string, offset: number, customRange?: CustomRange | nu
     }
     if (scope === 'custom' && customRange?.startISO && customRange?.endISO) {
         return {
-            start: new Date(`${customRange.startISO}T00:00:00+07:00`),
+            start: parseDayVN(customRange.startISO),
             end: new Date(`${customRange.endISO}T23:59:59.999+07:00`),
         }
     }
@@ -88,7 +88,7 @@ export function calcRangeWithPrev(scope: string, offset: number, customRange?: C
 // Returns 0 if iso is today or in the future (caller uses this to snap back to current).
 export function offsetFromISO(iso: string | null | undefined, todayISO: string) {
     if (!iso || iso >= todayISO) return 0
-    const target = new Date(`${iso}T00:00:00+07:00`)
+    const target = parseDayVN(iso)
     const today = startOfDayVN()
     return Math.round((target.getTime() - today.getTime()) / 86400000)
 }

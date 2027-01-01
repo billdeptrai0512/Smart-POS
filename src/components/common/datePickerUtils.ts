@@ -8,7 +8,7 @@ import { dateStringVN, startOfWeekVN, startOfMonthVN, endOfMonthVN, addDaysVN } 
 const MS_DAY = 86_400_000
 
 // Parse "YYYY-MM-DD" → Date at VN midnight. Lenient: returns null on bad input.
-function parseIsoDay(iso: string | null | undefined) {
+export function parseIsoDay(iso: string | null | undefined) {
     if (!iso || typeof iso !== 'string' || iso.length < 10) return null
     return new Date(`${iso.slice(0, 10)}T00:00:00+07:00`)
 }
@@ -104,4 +104,3 @@ export function formatIsoShort(iso?: string | null) {
     return `${d}/${m}`
 }
 
-export { parseIsoDay }

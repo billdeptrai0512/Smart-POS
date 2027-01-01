@@ -1,5 +1,5 @@
 import type { CartExtra } from '../types/domain'
-import { r1, type ExtraIngredients, type ExtraIngRow, type RecipeRow } from './inventory'
+import { median, r1, type ExtraIngredients, type ExtraIngRow, type RecipeRow } from './inventory'
 
 interface SuggestedItem { ingredient: string; amount: number; unit: string }
 export interface ExtraSuggestion { name: string; price: number; /** số món của quán đang dùng tùy chọn này */ count: number; items: SuggestedItem[] }
@@ -11,12 +11,6 @@ interface Input {
     extrasByProduct: Record<string, CartExtra[]>
     extraIngs: ExtraIngredients
     recipes: RecipeRow[]
-}
-
-const median = (xs: number[]) => {
-    const s = [...xs].sort((a, b) => a - b)
-    const m = s.length >> 1
-    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
 
 // Gợi ý tùy chọn cho 1 món, HỌC từ các tùy chọn quán đã có ở món khác — không biết gì về loại món (nước hay đồ ăn).

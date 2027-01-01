@@ -1,6 +1,6 @@
 import { rpc } from './rpc'
 import { supabase } from '../lib/supabaseClient'
-import { startOfDayVN, addDaysVN, rangeDayCount } from '../utils/dateVN'
+import { startOfDayVN, addDaysVN, rangeDayCount, parseDayVN } from '../utils/dateVN'
 import { computeCashFlowTotals } from '../utils/reportStats'
 import { fetchAllPages } from './fetchAllPages'
 import type { Row, UUID } from '../types/domain'
@@ -78,7 +78,7 @@ export async function fetchBranchesTodayActualTotals(addressIds: UUID[]): Promis
 export async function fetchRangeTotals(addressIds: UUID[], startISO: string, endISO: string): Promise<RangeTotals | null> {
     if (!addressIds.length) return null
     const days = rangeDayCount(startISO, endISO)
-    const base = addDaysVN(new Date(`${startISO}T00:00:00+07:00`), -days) // đầu kỳ liền trước
+    const base = addDaysVN(parseDayVN(startISO), -days) // đầu kỳ liền trước
     const [stats, rows, costs] = await Promise.all([
         supabase.rpc('get_range_stats_totals', { p_address_ids: addressIds, p_start: startISO, p_end: endISO }),
         fetchDailyActuals(addressIds, base.toISOString(), iso => Math.floor((new Date(iso).getTime() - base.getTime()) / 86_400_000), addDaysVN(base, 2 * days).toISOString()),

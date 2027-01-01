@@ -1,4 +1,5 @@
 import { rpc } from './rpc'
+import { parseDayVN } from '../utils/dateVN'
 import { supabase } from '../lib/supabaseClient'
 import type { UUID, Row } from '../types/domain'
 import type { ProductionRow } from '../utils/production'
@@ -11,7 +12,7 @@ export async function fetchProduction(addressId: UUID, fromDay: string, withCanc
         .eq('address_id', addressId)
     if (!withCancelled) q = q.is('cancelled_at', null)
     const { data, error } = await q
-        .gte('created_at', new Date(`${fromDay}T00:00:00+07:00`).toISOString())
+        .gte('created_at', parseDayVN(fromDay).toISOString())
         .order('created_at', { ascending: false })
     if (error) { console.error('fetchProduction', error); return [] }
     return data as (ProductionRow & Row)[]
