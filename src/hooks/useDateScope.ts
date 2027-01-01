@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react'
 import { useSearchParams, useLocation } from 'react-router-dom'
 import { dateStringVN } from '../utils/dateVN'
-import { offsetFromISO, dayCustomDateOf } from '../utils/rangeCalc'
+import { offsetFromISO, dayCustomDateOf, calcRangeWithLabel } from '../utils/rangeCalc'
 
 const MS_DAY = 86_400_000
 const VALID_SCOPES = ['day', 'week', 'month', 'custom']
@@ -100,6 +100,12 @@ export function useDateScope(initial?: DateScopeSeed | null) {
     const dayInputValue = dayCustomDate || todayISO
     const canGoForwardDay = dayInputValue < todayISO
 
+    // Mốc đầu/cuối + nhãn của khoảng đang chọn (fromDate/toDate = ISO để đưa thẳng vào query).
+    const range = useMemo(() => {
+        const { start, end, label } = calcRangeWithLabel(scope, offset, customRange)
+        return { rangeStart: start, rangeEnd: end, fromDate: start.toISOString(), toDate: end.toISOString(), rangeLabel: label }
+    }, [scope, offset, customRange])
+
     // ── helpers ──────────────────────────────────────────────────────────────
     const setOffsetFromISO = useCallback((iso: string | null | undefined) => {
         setOffset(!iso || iso >= todayISO ? 0 : offsetFromISO(iso, todayISO))
@@ -188,7 +194,7 @@ export function useDateScope(initial?: DateScopeSeed | null) {
         // state
         scope, offset, customRange,
         // derived
-        todayISO, dayInputValue,
+        todayISO, dayInputValue, ...range,
         canGoForwardDay, canGoForwardPeriod, canShiftRangeForward,
         navState,
         // transitions

@@ -15,13 +15,12 @@ const suggestEmailFix = (value: string) => {
 }
 
 // Ô Email của Đăng ký / Lưu tài khoản: gợi ý sửa domain gõ nhầm, không thì nhắc email dùng để khôi phục mật khẩu.
-export default function EmailField({ id, value, onChange, invalid }: { id: string; value: string; onChange: (v: string) => void; invalid: boolean }) {
+export default function EmailField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
     const fix = suggestEmailFix(value)
     return (
         <div>
             <FloatingLabelInput
                 id={id}
-                aria-invalid={invalid}
                 label="Email"
                 type="email"
                 value={value}

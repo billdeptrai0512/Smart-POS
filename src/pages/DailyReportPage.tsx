@@ -14,7 +14,6 @@ import { useDailyReportData } from '../hooks/useDailyReportData'
 import { openingSeed, pack2Of, sumLiveRevenue } from '../utils/inventory'
 import { estimateOpening, recipesBelongTo } from '../services/counterEstimate'
 import { useCounterCalc } from '../hooks/useCounterCalc'
-import { calcRangeWithLabel } from '../utils/rangeCalc'
 import { restockInitialFrom } from '../utils/restockInitial'
 import { saveRestockEdit } from '../services/restockService'
 import { useCashClosedToday } from '../hooks/useCashClosedToday'
@@ -79,7 +78,7 @@ export default function DailyReportPage() {
     // nav state so a week/month/custom window survives the Nhật ký ↔ Báo cáo switch.
     const {
         scope, offset, customRange,
-        dayInputValue, canGoForwardDay, canGoForwardPeriod,
+        dayInputValue, rangeLabel, canGoForwardDay, canGoForwardPeriod,
         goPrevDay, goNextDay, goOffsetPrev, goOffsetNext,
         applyRange, shiftRange, canShiftRangeForward, applyPreset, goToDate,
     } = useDateScope(location.state)
@@ -234,8 +233,6 @@ export default function DailyReportPage() {
     const displayExpenses = isTodayScope ? todayExpenses : apiExpenses
     // Payments của ngày scope hiện tại — driver chính của cashflow refill (paid_at-based).
     const displayPayments = isTodayScope ? todayPayments : apiPayments
-
-    const rangeLabel = useMemo(() => calcRangeWithLabel(scope, offset, customRange).label, [scope, offset, customRange])
 
     const isReady = !isLoadingHistory && isAsyncReady
 

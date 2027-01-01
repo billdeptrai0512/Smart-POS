@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Fragment, type MouseEvent } from 'react'
+import SavingHint from '../components/common/SavingHint'
 import { withCounterEstimate, recipesBelongTo } from '../services/counterEstimate'
 import { useCounterCalc } from '../hooks/useCounterCalc'
 import { useOnRestock } from '../hooks/useOnRestock'
@@ -39,7 +40,7 @@ import { useDateScope } from '../hooks/useDateScope'
 import { useTabRoute } from '../hooks/useTabRoute'
 import WarehouseAuditTab from '../components/IngredientManagementPage/WarehouseAuditTab'
 import { calcRangeWithPrev } from '../utils/rangeCalc'
-import { dateStringVN, dateShortVN, dateFullVN } from '../utils/dateVN'
+import { dateStringVN } from '../utils/dateVN'
 import { DateRangePicker } from '../components/HistoryPage/HistoryHeader'
 import type { IngredientConfig, Row } from '../types/domain'
 import { usePageTour, q, type TourStep } from '../components/common/onboarding/usePageTour'
@@ -378,7 +379,7 @@ export default function IngredientManagementPage() {
                 subtitle={activeView === 'management' ? (
                     <DateRangePicker
                         scope={dScope}
-                        rangeLabel={dScope === 'week' || dScope === 'month' ? `${dateShortVN(dateRange.start)} – ${dateShortVN(dateRange.end)}` : dateFullVN(dateRange.start)}
+                        rangeLabel={dateScope.rangeLabel}
                         rangeStartISO={dateStringVN(dateRange.start)}
                         rangeEndISO={dateStringVN(dateRange.end)}
                         dayInputValue={dateScope.dayInputValue}
@@ -551,11 +552,7 @@ export default function IngredientManagementPage() {
                 />
             )}
 
-            {saving && (
-                <div className="fixed bottom-4 right-4 z-50 pointer-events-none">
-                    <span className="text-text-secondary text-[11px] animate-pulse">Đang lưu...</span>
-                </div>
-            )}
+            {saving && <SavingHint />}
 
             {showKeySync && <KeySyncModal
                 onClose={() => setShowKeySync(false)}

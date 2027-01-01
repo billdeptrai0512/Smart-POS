@@ -56,7 +56,6 @@ export default function SubscriptionPanel({ preselectAddressId, onDone, referral
         if (didInit.current || !addresses.length) return
         const want = preselectAddressId || addressId
         const valid = want && addresses.some(a => a.id === want) ? want : addresses[0].id
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- init 1 lần khi addresses về (didInit chặn lặp)
         setPinnedId(valid)
         setSelectedAddressIds([valid])
         didInit.current = true
@@ -153,7 +152,6 @@ export default function SubscriptionPanel({ preselectAddressId, onDone, referral
     // Tạo intent khi đổi tập chi nhánh / số tiền → reference cố định cho lần CK này.
     const selectedKey = [...selectedAddressIds].sort().join(',')
     useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- reset reference khi không còn gì để thanh toán
         if (needAccount || addrCount === 0 || total <= 0) { setReference(null); return }
         if (demo) { setReference('TEST'); return }
         let cancelled = false

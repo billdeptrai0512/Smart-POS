@@ -4,7 +4,6 @@ import type { useGroupPrep } from '../../hooks/useGroupPrep'
 import { useCashClosedToday } from '../../hooks/useCashClosedToday'
 import { processIngredientRestock } from '../../services/orderService'
 import { buildHubBuyItems } from '../../utils/hubBuy'
-import { lookupByLabel } from '../../utils/ingredients'
 import { pack2Of, type UsageMap } from '../../utils/inventory'
 import { SheetBody } from '../common/NoticeSheet'
 import ShiftPrepCard from '../DailyReportPage/ShiftPrepCard'
@@ -47,15 +46,11 @@ export function HubBuyBody({ addressId, prep, bought, minAsFloor, skipped, onSki
                     initialQty={restock.qty}
                     cashClosedToday={cashClosedToday}
                     onClose={() => setRestock(null)}
-                    onConfirm={async ({ ingredient: ing, qty, subtotal, discount, extraCost, paid, paymentMethod, cashPhase, purchaseDate }) => {
-                        const wh = lookupByLabel<number | null>(ing, pool, null)
-                        const result = await processIngredientRestock(addressId, ing, qty, profile?.name ?? null, {
-                            subtotal, discount, extraCost, paid, paymentMethod, cashPhase, purchaseDate,
-                            ...(wh != null ? { beforeStock: wh } : {}),
-                        })
-                        const bought = [ing] // tên NVL đã nhập lần này — trang cha báo lại (toast)
+                    onConfirm={async ({ ingredient, qty, ...invoice }) => {
+                        const result = await processIngredientRestock(addressId, ingredient, qty, profile?.name ?? null, invoice)
+                        // onAfterRestock nhận tên NVL vừa nhập để trang cha báo lại (toast).
                         // Kho đổi → tươi lại số kho nhóm, giá vốn (context sản phẩm), chi phí hôm nay và list tồn của trang cha.
-                        await Promise.all([reload(), onAfterRestock?.(bought)])
+                        await Promise.all([reload(), onAfterRestock?.([ingredient])])
                         return result
                     }}
                 />

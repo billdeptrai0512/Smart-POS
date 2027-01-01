@@ -7,10 +7,9 @@ import { useProducts } from '../contexts/ProductContext'
 import { useAuth } from '../contexts/AuthContext'
 import { fetchRestockSummary, groupByIngredient, type RestockSummaryRow } from '../services/restockSummaryService'
 import { formatVND } from '../utils'
-import { packHint, pack2Of } from '../utils/inventory'
+import { packHint, pack2Of, r1 } from '../utils/inventory'
 import { ingredientLabel, getIngredientUnit } from '../utils/ingredients'
 import { dateStringVN } from '../utils/dateVN'
-import { calcRangeWithLabel } from '../utils/rangeCalc'
 import { useDateScope } from '../hooks/useDateScope'
 import { DateRangePicker } from '../components/HistoryPage/HistoryHeader'
 import IngredientDetailHeader from '../components/IngredientManagementPage/IngredientDetailHeader'
@@ -45,11 +44,7 @@ export default function RestockSummaryPage() {
     }, [addressId, selectedAddress, siblings])
 
     const dateScope = useDateScope({ scope: 'month', offset: 0 })
-    const { scope: dScope, offset: dOffset, customRange: dCustom } = dateScope
-    const { fromDate, toDate, rangeLabel } = useMemo(() => {
-        const { start, end, label } = calcRangeWithLabel(dScope, dOffset, dCustom)
-        return { fromDate: start.toISOString(), toDate: end.toISOString(), rangeLabel: label }
-    }, [dScope, dOffset, dCustom])
+    const { fromDate, toDate, rangeLabel } = dateScope
 
     const [rows, setRows] = useState<RestockSummaryRow[] | null>(null)
     const [failed, setFailed] = useState(false)
@@ -137,7 +132,7 @@ export default function RestockSummaryPage() {
                         const cfg = cfgByKey.get(r.ingredient)
                         const unit = getIngredientUnit(r.ingredient, ingredientUnits[r.ingredient])
                         // Số chính = đơn vị nhỏ nhất (như Nhật ký / Thông tin); "= 20 bịch" chỉ là gợi ý nhỏ.
-                        const fmt = (n: number) => `${(Math.round(n * 10) / 10).toLocaleString('vi-VN')} ${unit}`
+                        const fmt = (n: number) => `${r1(n).toLocaleString('vi-VN')} ${unit}`
                         const hint = (n: number) => packHint(n, cfg?.pack_size, cfg?.pack_unit, unit, pack2Of(cfg))
                         const perAddress = groupIds.length > 1 && !filterAddr ? groupIds.filter(id => r.withdrawn[id]) : []
                         return (

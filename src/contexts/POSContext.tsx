@@ -749,12 +749,11 @@ export function POSProvider() {
 
     async function handleUpdateExpense(expenseId: UUID, updates: Row) {
         try {
-            const updated = await updateExpense(expenseId, updates)
+            await updateExpense(expenseId, updates)
             // Patch today's local list if the row belongs to today's shift; range
             // views refetch via invalidateReportCache happening inside updateExpense.
             setTodayExpenses(prev => prev.map(e => e.id === expenseId ? { ...e, ...updates } : e))
             invalidateReportCache(addressId)
-            return updated
         } catch (err) {
             showError(err, 'Cập nhật chi phí')
             throw err

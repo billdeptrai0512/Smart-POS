@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react'
+import FloatingLabelInput from '../common/FloatingLabelInput'
 import { ClipboardCopy, Check, ChevronRight, Loader } from 'lucide-react'
 import { cloneAddressConfig } from '../../services/backupService'
 import { useAddress } from '../../contexts/AddressContext'
@@ -129,26 +130,14 @@ export default function BackupModal({ sourceAddress, onClose, onBack }: { source
                             </div>
                         ) : (
                             <>
-                                <div className="relative">
-                                    <input
-                                        id="backup-new-name"
-                                        type="text"
-                                        value={newName}
-                                        onChange={e => setNewName(e.target.value)}
-                                        onKeyDown={e => { if (e.key === 'Enter') handleSubmit() }}
-                                        placeholder=" "
-                                        autoFocus
-                                        className="peer w-full px-4 py-3 rounded-[12px] bg-bg border border-border/60 text-text text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-all"
-                                    />
-                                    <label
-                                        htmlFor="backup-new-name"
-                                        className="absolute left-4 top-1/2 -translate-y-1/2 text-text-secondary text-xs font-bold uppercase tracking-wider transition-all duration-150 pointer-events-none
-                                            peer-focus:top-0 peer-focus:text-[10px] peer-focus:px-1 peer-focus:bg-surface peer-focus:text-primary
-                                            peer-[:not(:placeholder-shown)]:top-0 peer-[:not(:placeholder-shown)]:text-[10px] peer-[:not(:placeholder-shown)]:px-1 peer-[:not(:placeholder-shown)]:bg-surface"
-                                    >
-                                        Tên địa chỉ mới
-                                    </label>
-                                </div>
+                                <FloatingLabelInput
+                                    id="backup-new-name"
+                                    label="Tên địa chỉ mới"
+                                    value={newName}
+                                    onChange={e => setNewName(e.target.value)}
+                                    onKeyDown={e => { if (e.key === 'Enter') handleSubmit() }}
+                                    autoFocus
+                                />
 
                                 {error && <p className="text-danger text-xs font-medium px-1">{error}</p>}
 

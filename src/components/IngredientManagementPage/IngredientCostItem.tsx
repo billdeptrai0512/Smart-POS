@@ -1,7 +1,6 @@
-import { formatPackedQty, netStockOf, stockStatusOf } from '../../utils/inventory'
+import { formatPackedQty, netStockOf, r1, stockStatusOf, type Pack2 } from '../../utils/inventory'
 import { ingredientLabel, getIngredientUnit } from '../../utils/ingredients'
 import { countedLabelVN } from '../../utils/dateVN'
-import type { Pack2 } from '../../utils/inventory'
 import type { Row } from '../../types/domain'
 
 interface Props {
@@ -71,7 +70,7 @@ export default function IngredientCostItem({
         // Negative values: collapse to base unit only — pack-breakdown of negative
         // numbers ("-4 hộp + -1.226 ml") reads awkwardly and isn't meaningful.
         if (n < 0) {
-            const r = Math.round(n * 10) / 10
+            const r = r1(n)
             return `${r.toLocaleString('vi-VN')} ${displayUnit}`
         }
         return formatPackedQty(n, packSize, packUnit, displayUnit, { compact: true, pack2 })

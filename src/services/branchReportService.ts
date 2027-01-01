@@ -35,7 +35,7 @@ export function clearBranchReportCache() {
 // Báo cáo 1 chi nhánh, chỉ đọc, cùng công thức trang Báo cáo (computeReport).
 // ponytail: tính ở máy; lần đầu ~9 request/chi nhánh, về sau 2. Quá chậm ở tháng/nhiều quán thì chuyển sang RPC cộng sẵn trên server.
 // Khác trang 1 chi nhánh ở "hôm nay": không có đơn offline của máy khác và không ước tính đầu kỳ cho hao hụt.
-export async function fetchBranchReport(addressId: UUID, isDay: boolean, start: Date, end: Date, prevStart: Date, prevEnd: Date, until = Infinity): Promise<BranchReport> {
+async function fetchBranchReport(addressId: UUID, isDay: boolean, start: Date, end: Date, prevStart: Date, prevEnd: Date, until = Infinity): Promise<BranchReport> {
     const [report, productionRows, { products, recipes, costs, productExtras, extraIngredients, categories }] = await Promise.all([
         isDay
             ? fetchReportByDate(addressId, dateStringVN(start))

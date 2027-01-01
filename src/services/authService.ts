@@ -150,6 +150,7 @@ export async function setTeamMemberName(userId: UUID, name: string) {
     await rpc('set_team_member_name', { p_user_id: userId, p_name: name })
 }
 
+// Branch visibility uses a REVOKE model (default = see all).
 // Prefetch the whole team's revoked rows in one query so opening a member panel is
 // instant (no per-open round trip). RLS scopes the result to the caller's team.
 // Returns rows [{ user_id, address_id }].
@@ -162,20 +163,6 @@ export async function fetchTeamRevokedAddresses() {
         return []
     }
     return data
-}
-
-// Branch visibility uses a REVOKE model (default = see all). Returns the set of
-// address IDs this staff member is BLOCKED from. RLS lets only their manager read.
-export async function fetchStaffRevokedAddresses(userId: UUID) {
-    const { data, error } = await supabase
-        .from('user_address_revoked')
-        .select('address_id')
-        .eq('user_id', userId)
-    if (error) {
-        console.error('fetchStaffRevokedAddresses error:', error)
-        return []
-    }
-    return data.map(r => r.address_id)
 }
 
 // Toggle one branch's visibility for one staff member (p_allowed: true = can see).

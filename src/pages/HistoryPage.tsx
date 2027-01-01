@@ -5,7 +5,6 @@ import { calculateItemCost, parseVNDInput, formatVNDInput } from '../utils'
 import { aggregateOrderStats, buildExtraMaps, buildHourlyLineChart, inTimeWindow } from '../utils/reportStats'
 import { getPendingOrders, removePendingOrder } from '../hooks/useOfflineSync'
 import { dateStringVN, isSameDayVN } from '../utils/dateVN'
-import { calcRangeWithLabel } from '../utils/rangeCalc'
 import { useTabRoute } from '../hooks/useTabRoute'
 import { useDateScope } from '../hooks/useDateScope'
 import { useHistoryRangeFetch } from '../hooks/useHistoryRangeFetch'
@@ -61,7 +60,7 @@ export default function HistoryPage() {
     // hook so /history and /report stay in lock-step. Seeded from nav state
     // so a window survives the Nhật ký ↔ Báo cáo tab switch.
     const date = useDateScope(location.state)
-    const { scope, offset, customRange, dayInputValue } = date
+    const { scope, offset, dayInputValue, rangeStart, rangeEnd, rangeLabel } = date
 
     // ─── Orders state ─────────────────────────────────────────────────
     const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -120,11 +119,6 @@ export default function HistoryPage() {
     }, [showAddModal, addressId]) // eslint-disable-line react-hooks/exhaustive-deps
 
     // ─── Range fetch ──────────────────────────────────────────────────
-    const { rangeStart, rangeEnd, rangeLabel } = useMemo(() => {
-        const { start, end, label } = calcRangeWithLabel(scope, offset, customRange)
-        return { rangeStart: start, rangeEnd: end, rangeLabel: label }
-    }, [scope, offset, customRange])
-
     const isTodayScope = scope === 'day' && offset === 0
     // Nhiều ngày → biểu đồ cột theo thứ (DayPerformanceChart); 1 ngày → biểu đồ theo giờ trong SalesCard.
     const isRangeScope = scope === 'week' || scope === 'month' || (scope === 'custom' && !isSameDayVN(rangeStart, rangeEnd))

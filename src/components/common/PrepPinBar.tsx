@@ -84,12 +84,8 @@ function PinBar({ addressId, bell }: { addressId: string; bell: BellProps }) {
                     initialQty={restock.needPacks || restock.need || null}
                     cashClosedToday={cashClosedToday}
                     onClose={() => setRestock(null)}
-                    onConfirm={async ({ ingredient: ing, qty, subtotal, discount, extraCost, paid, paymentMethod, cashPhase, purchaseDate }) => {
-                        const wh = restock.warehouse
-                        const result = await processIngredientRestock(addressId, ing, qty, profile?.name ?? null, {
-                            subtotal, discount, extraCost, paid, paymentMethod, cashPhase, purchaseDate,
-                            ...(wh != null ? { beforeStock: wh } : {}),
-                        })
+                    onConfirm={async ({ ingredient, qty, ...invoice }) => {
+                        const result = await processIngredientRestock(addressId, ingredient, qty, profile?.name ?? null, invoice)
                         // Kho đổi → tươi lại kho (viên tự về "Lấy"), giá vốn và chi phí hôm nay.
                         await Promise.all([reloadStocks(), refreshProducts?.(), refreshTodayExpenses?.()])
                         return result

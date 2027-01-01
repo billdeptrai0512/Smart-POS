@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import { ingredientLabel, getIngredientUnit } from '../../utils/ingredients'
 import { useProducts } from '../../contexts/ProductContext'
 import { formatVND } from '../../utils'
-import type { RepeatedMissingCupCandidate } from '../../utils/inventory'
+import { r1, type RepeatedMissingCupCandidate } from '../../utils/inventory'
 
 // PROTOTYPE — "có thể pha bán nhưng chưa bấm bill". Phần dưới của thẻ Tổng hao hụt (khung do InventoryReportCard vẽ), cùng kiểu: tiêu đề + tổng ở đầu, vạch, các dòng.
 // Mỗi dòng = (N×) tên món + giá (phải), công thức 1 ly "17g cà phê + 36ml sữa đặc + ly + nắp" (dưới) — các ly nêu tên nằm gọn trong
@@ -14,7 +14,6 @@ import type { RepeatedMissingCupCandidate } from '../../utils/inventory'
 type Cash = { diff: number; system: number }
 
 const MAX_LINES = 6
-const fmtN = (x: number) => Math.round(x * 10) / 10
 
 export default function MissingCupSuspicionCard({ candidates = [], cash = null }: { candidates?: RepeatedMissingCupCandidate[]; cash?: Cash | null }) {
     const { ingredientUnits } = useProducts()
@@ -39,9 +38,9 @@ export default function MissingCupSuspicionCard({ candidates = [], cash = null }
     // Viết gọn: ly/nắp 1 cái thì chỉ ghi tên ("ly + nắp"), còn lại "17g cà phê" (đơn vị ngắn dính liền số).
     const term = ({ ingredient, amount }: { ingredient: string; amount: number }) => {
         const name = ingredientLabel(ingredient).toLowerCase()
-        if (isCup(ingredient)) return amount === 1 ? name : `${fmtN(amount)} ${name}`
+        if (isCup(ingredient)) return amount === 1 ? name : `${r1(amount)} ${name}`
         const unit = getIngredientUnit(ingredient, undefined, ingredientUnits)
-        return `${fmtN(amount)}${unit.length <= 2 ? '' : ' '}${unit} ${name}`
+        return `${r1(amount)}${unit.length <= 2 ? '' : ' '}${unit} ${name}`
     }
     // Thứ tự đọc: cà phê → nguyên liệu khác → ly/nắp.
     const rank = (ingredient: string) => isCup(ingredient) ? 2 : /^cà phê/.test(ingredientLabel(ingredient).toLowerCase()) ? 0 : 1

@@ -8,7 +8,7 @@ export interface HistoryOrderItem {
 }
 
 /** Một bản TRƯỚC khi sửa (orders.edit_history, xem 20261213_edit_order_in_place). */
-export interface OrderVersion {
+interface OrderVersion {
     replaced_at: string; replaced_by: string | null; total: number
     items: { name: string; quantity: number; options: string | null; note: string | null }[]
 }

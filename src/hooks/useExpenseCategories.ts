@@ -25,9 +25,8 @@ export function useExpenseCategories(addressId: UUID | null | undefined, refresh
             return created
         },
         onUpdateCategory: async (id: UUID, updates: { name?: string; group_section?: string }) => {
-            const updated = await updateExpenseCategory(id, updates)
+            await updateExpenseCategory(id, updates)
             setCategories(prev => prev.map(c => c.id === id ? { ...c, ...updates } : c))
-            return updated
         },
         // Soft-delete nhãn RỖNG. Sheet liệt kê chi phí của nhãn trước — nhãn còn chi phí phải chuyển từng dòng
         // sang nhãn khác trước khi tới đây, để không âm thầm dồn vào "Chi phí khác".

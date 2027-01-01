@@ -17,7 +17,7 @@ import BellButton from '../components/common/BellButton'
 import { fetchIngredientStocks } from '../services/ingredientStockService'
 import { comparisonCutoff, mergeableBranches, stockValues, sumReports, type ReportNumbers } from '../utils/branchReport'
 import { computeAccessGate } from '../utils/subscriptionStatus'
-import { calcRangeWithPrev, calcRangeWithLabel } from '../utils/rangeCalc'
+import { calcRangeWithPrev } from '../utils/rangeCalc'
 import { ingredientLabel, normalizeSearchText } from '../utils/ingredients'
 import { deltaPct } from '../utils/deltaPct'
 import { dateStringVN } from '../utils/dateVN'
@@ -112,7 +112,7 @@ export default function ChainPage() {
             </div>
             <HistoryHeader
                 title="Tổng hợp"
-                rangeLabel={calcRangeWithLabel(d.scope, d.offset, d.customRange).label}
+                rangeLabel={d.rangeLabel}
                 {...d.pickerProps}
                 rangeStartISO={startISO}
                 rangeEndISO={dateStringVN(end)}

@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
+import FloatingLabel from '../common/FloatingLabel'
 import { Users, Loader, MoreVertical, ArrowUp, ArrowDown, Trash2, Check, KeyRound, Store, Plus } from 'lucide-react'
 import ErrorBanner from '../common/ErrorBanner'
 import Skeleton from '../common/Skeleton'
@@ -7,7 +8,7 @@ import { capitalizeWords } from '../../utils'
 import { dateFullVN } from '../../utils/dateVN'
 import type { StaffMember } from '../../contexts/AddressStatsContext'
 import type { Address, UUID } from '../../types/domain'
-import { fetchStaffRevokedAddresses, fetchTeamRevokedAddresses, fetchStaffLastLogins, setStaffAddressAccess, setStaffPassword, setTeamMemberName, setTeamMemberRole, removeTeamMember } from '../../services/authService'
+import { fetchTeamRevokedAddresses, fetchStaffLastLogins, setStaffAddressAccess, setStaffPassword, setTeamMemberName, setTeamMemberRole, removeTeamMember } from '../../services/authService'
 import { errorMessage } from '../../utils/errorMessage'
 import { isStrongPassword } from '../../utils/password'
 
@@ -28,13 +29,13 @@ function formatLastLogin(iso?: string | null) {
 interface MemberPanelProps {
     member: StaffMember
     addresses: Pick<Address, 'id' | 'name'>[]
-    initialRevoked: Set<string> | null
-    onRevokedChange?: (userId: UUID, revoked: Set<string>) => void
+    revoked: Set<string> | null
+    onRevokedChange: (userId: UUID, revoked: Set<string>) => void
     onChanged: () => Promise<unknown> | unknown // refetch danh sách nhân sự sau khi đổi tên/vai trò/xoá
     onClose: () => void
 }
 
-function MemberPanel({ member, addresses, initialRevoked, onRevokedChange, onChanged, onClose }: MemberPanelProps) {
+function MemberPanel({ member, addresses, revoked, onRevokedChange, onChanged, onClose }: MemberPanelProps) {
     const isStaff = member.role === 'staff'
 
     // Name — savedName tracks the last committed value (member prop is stale until reopen).
@@ -55,9 +56,7 @@ function MemberPanel({ member, addresses, initialRevoked, onRevokedChange, onCha
     const [pwErr, setPwErr] = useState('')
 
     // Branch visibility (staff + co-manager) — revoked is the set of BLOCKED address ids.
-    // Seeded from the team prefetch (instant); only falls back to a per-open fetch when
-    // the prefetch hasn't landed yet.
-    const [revoked, setRevoked] = useState<Set<string> | null>(initialRevoked ?? null) // null = loading
+    // Sống ở StaffTab (tải một lần cho cả team); null = đang tải.
     const [accessErr, setAccessErr] = useState('')
     const [togglingId, setTogglingId] = useState<string | null>(null)
 
@@ -75,15 +74,6 @@ function MemberPanel({ member, addresses, initialRevoked, onRevokedChange, onCha
         : isStrongPassword(pwDraft)
 
     const nameDirty = nameDraft.trim() !== '' && nameDraft.trim() !== savedName
-
-    useEffect(() => {
-        if (initialRevoked) return // already seeded from the team prefetch
-        let cancelled = false
-        fetchStaffRevokedAddresses(member.id).then(ids => {
-            if (!cancelled) setRevoked(new Set(ids))
-        })
-        return () => { cancelled = true }
-    }, [member.id, initialRevoked])
 
     // Mỗi vùng (tên/vai trò/mật khẩu/xoá) cùng khuôn: bật busy, xoá lỗi, chạy, báo lỗi, tắt busy.
     async function run(setBusy: (b: boolean) => void, setErr: (m: string) => void, fallback: string, fn: () => Promise<unknown>) {
@@ -127,11 +117,11 @@ function MemberPanel({ member, addresses, initialRevoked, onRevokedChange, onCha
         const next = new Set(revoked)
         allowed ? next.delete(addrId) : next.add(addrId)
         setTogglingId(addrId); setAccessErr('')
-        setRevoked(next); onRevokedChange?.(member.id, next) // optimistic + keep parent cache in sync
+        onRevokedChange(member.id, next) // optimistic
         try {
             await setStaffAddressAccess(member.id, addrId, allowed)
         } catch (e) {
-            setRevoked(revoked); onRevokedChange?.(member.id, revoked) // revert
+            onRevokedChange(member.id, revoked) // revert
             setAccessErr(errorMessage(e, 'Không đổi được quyền chi nhánh'))
         } finally {
             setTogglingId(null)
@@ -161,16 +151,9 @@ function MemberPanel({ member, addresses, initialRevoked, onRevokedChange, onCha
                             onChange={e => setNameDraft(capitalizeWords(e.target.value))}
                             onKeyDown={e => { if (e.key === 'Enter' && nameDirty) handleSaveName() }}
                             placeholder=" "
-                            className="peer w-full bg-bg border border-border/60 rounded-[12px] pl-3 pr-[68px] py-2.5 text-[14px] font-bold text-text focus:outline-none focus:border-primary/40 transition-colors"
+                            className="peer w-full bg-bg border border-border/60 rounded-[12px] pl-4 pr-[68px] py-2.5 text-[14px] font-bold text-text focus:outline-none focus:border-primary/40 transition-colors"
                         />
-                        <label
-                            htmlFor="member-name"
-                            className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary text-xs font-black uppercase tracking-wide transition-all duration-150 pointer-events-none
-                                peer-focus:top-0 peer-focus:text-[10px] peer-focus:px-1 peer-focus:bg-surface peer-focus:text-primary
-                                peer-[:not(:placeholder-shown)]:top-0 peer-[:not(:placeholder-shown)]:text-[10px] peer-[:not(:placeholder-shown)]:px-1 peer-[:not(:placeholder-shown)]:bg-surface"
-                        >
-                            Họ tên
-                        </label>
+                        <FloatingLabel htmlFor="member-name">Họ tên</FloatingLabel>
                         <button
                             onClick={handleSaveName}
                             disabled={savingName || !nameDirty}
@@ -204,16 +187,9 @@ function MemberPanel({ member, addresses, initialRevoked, onRevokedChange, onCha
                                     maxLength={isStaff ? 6 : undefined}
                                     onKeyDown={e => { if (e.key === 'Enter' && pwValid) handleSetPassword() }}
                                     placeholder=" "
-                                    className="peer w-full bg-bg border border-border/60 rounded-[12px] pl-3 pr-[82px] py-2.5 text-[14px] font-medium text-text focus:outline-none focus:border-primary/40 transition-colors"
+                                    className="peer w-full bg-bg border border-border/60 rounded-[12px] pl-4 pr-[82px] py-2.5 text-[14px] font-medium text-text focus:outline-none focus:border-primary/40 transition-colors"
                                 />
-                                <label
-                                    htmlFor="member-password"
-                                    className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary/70 text-xs font-black uppercase tracking-wide transition-all duration-150 pointer-events-none
-                                        peer-focus:top-0 peer-focus:text-[10px] peer-focus:px-1 peer-focus:bg-surface peer-focus:text-primary
-                                        peer-[:not(:placeholder-shown)]:top-0 peer-[:not(:placeholder-shown)]:text-[10px] peer-[:not(:placeholder-shown)]:px-1 peer-[:not(:placeholder-shown)]:bg-surface"
-                                >
-                                    Mật khẩu mới
-                                </label>
+                                <FloatingLabel htmlFor="member-password">Mật khẩu mới</FloatingLabel>
                                 <button
                                     onClick={handleSetPassword}
                                     disabled={savingPw || !pwValid}
@@ -349,9 +325,8 @@ export default function StaffTab({ staffList, staffLoading, addresses = [], onCh
         return () => { cancelled = true }
     }, [staffIdsKey])
 
-    const handleRevokedChange = useCallback((userId: UUID, set: Set<string>) => {
+    const handleRevokedChange = (userId: UUID, set: Set<string>) =>
         setRevokedByUser(prev => new Map(prev ?? []).set(userId, set))
-    }, [])
 
     // 1 danh sách gộp, quản lý trước rồi nhân viên.
     const members = [...staffList].sort((a, b) => Number(b.role === 'manager') - Number(a.role === 'manager'))
@@ -412,7 +387,7 @@ export default function StaffTab({ staffList, staffLoading, addresses = [], onCh
                 <MemberPanel
                     member={actionMember}
                     addresses={addresses}
-                    initialRevoked={revokedByUser ? (revokedByUser.get(actionMember.id) ?? new Set()) : null}
+                    revoked={revokedByUser ? (revokedByUser.get(actionMember.id) ?? new Set()) : null}
                     onRevokedChange={handleRevokedChange}
                     onChanged={onChanged}
                     onClose={() => setActionMember(null)}

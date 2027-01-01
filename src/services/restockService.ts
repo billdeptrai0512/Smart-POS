@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabaseClient'
 import { insertExpense } from './expenseService'
 import { invalidateReportCache } from './cache'
 import { upsertIngredientCost } from './ingredientCostService'
-import { roundStock } from './ingredientStockService'
+import { r1 } from '../utils/inventory'
 import { mergeShiftClosingInventory } from './reportService'
 import { parseInventoryReport } from '../utils/inventory'
 import { startOfDayVN } from '../utils/dateVN'
@@ -26,9 +26,9 @@ export async function adjustIngredientStock(addressId: UUID | null, ingredient: 
     if (Number.isFinite(opts?.beforeStock)) {
         // 1-decimal round matches the Tồn kho display, so the snapshot reads
         // identically to what the user saw on the row when they opened edit.
-        const before = roundStock(Number(opts.beforeStock))
+        const before = r1(Number(opts.beforeStock))
         meta.before_stock = before
-        meta.after_stock = roundStock(before + delta)
+        meta.after_stock = r1(before + delta)
     }
     return await insertExpense(displayName, 0, addressId, false, staffName, true, 'cash', meta)
 }
@@ -43,7 +43,7 @@ export async function adjustIngredientStock(addressId: UUID | null, ingredient: 
 export async function setCounterStock(addressId: UUID | null, ingredient: string, newRemaining: number) {
     if (!ingredient) return null
     if (!Number.isFinite(newRemaining) || newRemaining < 0) return null
-    const remaining = roundStock(newRemaining)
+    const remaining = r1(newRemaining)
     const applyToReport = (report: Row[] | null) => {
         const arr = Array.isArray(report) ? report : []
         return arr.some(item => item?.ingredient === ingredient)
@@ -145,8 +145,8 @@ export async function processIngredientRestock(addressId: UUID | null, ingredien
     // computes its own authoritative snapshot inside the same transaction.
     const buildSnapshotMeta = (base: Row) => {
         if (!Number.isFinite(Number(beforeStock))) return base
-        const b = roundStock(Number(beforeStock))
-        return { ...base, before_stock: b, after_stock: roundStock(b + Number(qty || 0)) }
+        const b = r1(Number(beforeStock))
+        return { ...base, before_stock: b, after_stock: r1(b + Number(qty || 0)) }
     }
 
     let result

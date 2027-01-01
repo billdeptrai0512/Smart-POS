@@ -1,57 +1,26 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useNavigate, Link, Navigate } from 'react-router-dom'
-import ErrorBanner from '../components/common/ErrorBanner'
-import FloatingLabelInput from '../components/common/FloatingLabelInput'
-import EmailField from '../components/common/EmailField'
-import PasswordInput from '../components/common/PasswordInput'
-import PasswordChecklist from '../components/common/PasswordChecklist'
+import AccountForm, { type AccountValues } from '../components/common/AccountForm'
 import { formatVND } from '../utils'
 import { PLAN } from '../constants/monetization'
-import { errorMessage } from '../utils/errorMessage'
-import { isStrongPassword } from '../utils/password'
 import { trackSignupPageVisit } from '../services/onboardingFunnelService'
 
 export default function SignUpPage() {
     const { signUp, isAnonymous } = useAuth()
     const navigate = useNavigate()
-    // Khách dùng thử đã nhập tên quán ở bước đầu → điền sẵn, vẫn cho sửa.
-    const [branch, setBranch] = useState('')
-    const [email, setEmail] = useState('')
-    const [username, setUsername] = useState('')
-    const [password, setPassword] = useState('')
-    // field: ô gây lỗi → viền đỏ (aria-invalid); gõ bất kỳ ô nào thì bỏ viền, giữ câu báo (onChange của form).
-    const [error, setError] = useState<{ msg: string; field?: string } | null>(null)
     const [loading, setLoading] = useState(false)
     useEffect(trackSignupPageVisit, [])
 
-    async function handleSubmit(e: FormEvent) {
-        e.preventDefault()
-        if (!branch.trim()) return setError({ msg: 'Vui lòng nhập tên quán', field: 'branch' })
-        // ponytail: format email để type="email" + regex trong signUp lo, không lặp lại ở đây.
-        if (!email.trim()) return setError({ msg: 'Vui lòng nhập email', field: 'email' })
-        if (!username.trim()) return setError({ msg: 'Vui lòng nhập tài khoản', field: 'username' })
-        if (username.length < 3) return setError({ msg: 'Tài khoản ít nhất 3 ký tự', field: 'username' })
-        if (!isStrongPassword(password)) return setError({ msg: 'Mật khẩu mạnh yêu cầu ít nhất 8 ký tự, bao gồm cả chữ và số', field: 'password' })
-        setError(null)
-        setLoading(true)
-        try {
-            // Không hỏi họ tên: users.name tạm = tên đăng nhập, đổi sau ở dialog Tài khoản (/addresses).
-            const { address } = await signUp(username.trim(), password, username.trim(), email.trim(), branch)
-            // Có chi nhánh → y như tạo địa chỉ ở /addresses (AddressSelectPage.handleCreate): địa chỉ mới chưa có gói nên qua
-            // cổng gói trước rồi vào Danh mục — vào thẳng /category thì SubscriptionGuard đá ngược về /addresses.
-            // Không tự quyết theo cờ thu phí ở đây: trang này đọc cờ lúc còn là khách (anon → RLS trả [] → "tắt" sai);
-            // /subscription đọc lại sau khi đã đăng nhập, tắt thì tự cho qua. Không có chi nhánh → tự tạo ở /addresses.
-            if (address) navigate('/subscription', { replace: true, state: { preselectAddressId: address.id, from: '/addresses', locked: true, skipTo: '/category/overall', skipState: { from: '/addresses' } } })
-            else navigate('/addresses', { replace: true })
-        } catch (err) {
-            const msg = errorMessage(err, 'Đăng ký thất bại')
-            // Supabase trả nguyên câu tiếng Anh khi trùng tên tài khoản (tài khoản = email nội bộ, formatUsernameToEmail).
-            if (/already (been )?registered|already exists/i.test(msg)) setError({ msg: 'Tên tài khoản này đã có người dùng', field: 'username' })
-            else setError({ msg })
-        } finally {
-            setLoading(false)
-        }
+    async function handleSubmit({ branch, username, password, email }: AccountValues) {
+        // Không hỏi họ tên: users.name tạm = tên đăng nhập, đổi sau ở dialog Tài khoản (/addresses).
+        const { address } = await signUp(username, password, username, email, branch)
+        // Có chi nhánh → y như tạo địa chỉ ở /addresses (AddressSelectPage.handleCreate): địa chỉ mới chưa có gói nên qua
+        // cổng gói trước rồi vào Danh mục — vào thẳng /category thì SubscriptionGuard đá ngược về /addresses.
+        // Không tự quyết theo cờ thu phí ở đây: trang này đọc cờ lúc còn là khách (anon → RLS trả [] → "tắt" sai);
+        // /subscription đọc lại sau khi đã đăng nhập, tắt thì tự cho qua. Không có chi nhánh → tự tạo ở /addresses.
+        if (address) navigate('/subscription', { replace: true, state: { preselectAddressId: address.id, from: '/addresses', locked: true, skipTo: '/category/overall', skipState: { from: '/addresses' } } })
+        else navigate('/addresses', { replace: true })
     }
 
     // Quán tạo bằng "Tạo quán" (tài khoản ẩn danh) lưu tài khoản qua modal ở bảng chuông (SaveAccountModal), không qua đây.
@@ -67,60 +36,14 @@ export default function SignUpPage() {
                     <p className="mt-1 text-[12px] text-text-secondary"><span className="font-bold text-text">{formatVND(Math.ceil(PLAN.price / (PLAN.months * 30) / 1000) * 1000)}</span> / ngày / chi nhánh</p>
                 </div>
 
-
-                <form onSubmit={handleSubmit} onChange={() => error?.field && setError({ msg: error.msg })} className="bg-surface border border-border/60 rounded-[20px] p-6 shadow-sm space-y-4">
-                    <ErrorBanner message={error?.msg} />
-
-                    <FloatingLabelInput
-                        id="signup-branch"
-                        aria-invalid={error?.field === 'branch'}
-                        label="Tên quán / chi nhánh"
-                        autoCapitalize="words"
-                        value={branch}
-                        onChange={e => setBranch(e.target.value)}
-                        required
-                        autoComplete="organization"
-                    />
-
-                    <FloatingLabelInput
-                        id="signup-username"
-                        aria-invalid={error?.field === 'username'}
-                        label="Tài khoản đăng nhập"
-                        value={username}
-                        onChange={e => setUsername(e.target.value)}
-                        required
-                        autoComplete="username"
-                    />
-
-                    <div>
-                        <PasswordInput
-                            id="signup-password"
-                        aria-invalid={error?.field === 'password'}
-                            label="Mật khẩu"
-                            value={password}
-                            onChange={e => setPassword(e.target.value)}
-                            required
-                        />
-                        <PasswordChecklist password={password} />
-                    </div>
-
-                    {/* Email cuối form: ô duy nhất đổi bàn phím, và chỉ phục vụ khôi phục mật khẩu. */}
-                    <EmailField id="signup-email" value={email} onChange={setEmail} invalid={error?.field === 'email'} />
-
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full py-3 rounded-[14px] bg-primary text-black/80 uppercase font-bold text-sm hover:bg-primary/90 active:bg-primary/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                        {loading ? 'Đang tạo...' : 'Tạo tài khoản'}
-                    </button>
-
+                <div className="bg-surface border border-border/60 rounded-[20px] p-6 shadow-sm space-y-4">
+                    <AccountForm withBranch submitLabel="Tạo tài khoản" failMessage="Đăng ký thất bại" loading={loading} setLoading={setLoading} onSubmit={handleSubmit} />
                     {!loading && (
-                        <p className="text-center text-text-secondary text-xs mt-2">
+                        <p className="text-center text-text-secondary text-xs">
                             <Link to="/login" className="text-primary font-bold hover:underline">Quay lại</Link> trang đăng nhập
                         </p>
                     )}
-                </form>
+                </div>
             </div>
         </div>
     )

@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { AddressProvider, useAddress } from './contexts/AddressContext'
 import { AddressStatsProvider } from './contexts/AddressStatsContext'
 import { ConfirmProvider } from './contexts/ConfirmContext'
+import Skeleton from './components/common/Skeleton'
 import ErrorBoundary from './components/common/ErrorBoundary'
 import useWakeLock from './hooks/useWakeLock'
 import './index.css'
@@ -43,9 +44,9 @@ function PageLoading() {
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-bg px-6 gap-4">
       <div className="w-full max-w-sm space-y-3">
-        <div className="animate-pulse bg-surface-light rounded-[16px] h-14 w-full" />
-        <div className="animate-pulse bg-surface-light rounded-[16px] h-14 w-full" />
-        <div className="animate-pulse bg-surface-light rounded-[16px] h-10 w-3/4 mx-auto" />
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-10 w-3/4 mx-auto" />
       </div>
     </div>
   )

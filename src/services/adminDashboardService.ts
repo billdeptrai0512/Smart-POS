@@ -18,7 +18,7 @@ export async function fetchAdminDashboard() {
 // active = hôm nay có đơn/kết ca (migration 20261035; undefined khi RPC chưa apply).
 interface StageAddress { name: string; group: string | null; active?: boolean }
 // Các key số = số địa chỉ mỗi nhóm; lists[nhóm] = địa chỉ trong nhóm (migration 20261026).
-export type BranchStages = Record<string, any> & { lists?: Record<string, StageAddress[]> } // eslint-disable-line @typescript-eslint/no-explicit-any
+export type BranchStages = Record<string, any> & { lists?: Record<string, StageAddress[]> }
 
 // Số chi nhánh theo giai đoạn (admin_branch_stages, migration 20261020). RPC RIÊNG vì cùng lý do như
 // trên. Ném lỗi để caller tự ẩn thẻ khi chưa apply.

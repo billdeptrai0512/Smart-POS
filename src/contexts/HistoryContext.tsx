@@ -17,7 +17,7 @@ export interface HistoryContextValue {
         name: string, amount: number, isRefill?: boolean, paymentMethod?: string, metadata?: Row, isFixed?: boolean,
         categoryId?: UUID | null, createdAt?: string | null,
     ) => Promise<Row | undefined>
-    handleUpdateExpense: (expenseId: UUID, updates: Row) => Promise<Row>
+    handleUpdateExpense: (expenseId: UUID, updates: Row) => Promise<void>
     handleDeleteExpense: (expenseId: UUID) => Promise<void>
     refreshTodayExpenses: () => Promise<void>
 }

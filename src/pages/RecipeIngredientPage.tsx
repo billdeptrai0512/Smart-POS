@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
+import SavingHint from '../components/common/SavingHint'
 import { Trash2 } from 'lucide-react'
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { useProducts } from '../contexts/ProductContext'
@@ -369,11 +370,7 @@ export default function RecipeIngredientPage() {
                     />}
                     {toppingTab === 'links' && <ProductLinksSection links={td.links} products={products} canEdit={canEdit} saving={saving} onSave={td.saveLinks} />}
                 </main>
-                {saving && (
-                    <div className="fixed bottom-4 right-4 z-50 pointer-events-none">
-                        <span className="text-text-secondary text-[11px] animate-pulse">Đang lưu...</span>
-                    </div>
-                )}
+                {saving && <SavingHint />}
             </div>
         )
     }
@@ -486,11 +483,7 @@ export default function RecipeIngredientPage() {
             </main>
 
 
-            {saving && (
-                <div className="fixed bottom-4 right-4 z-50 pointer-events-none">
-                    <span className="text-text-secondary text-[11px] animate-pulse">Đang lưu...</span>
-                </div>
-            )}
+            {saving && <SavingHint />}
         </div>
     )
 }

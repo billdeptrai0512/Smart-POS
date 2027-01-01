@@ -1,7 +1,6 @@
 import { supabase } from '../lib/supabaseClient'
 
 // Gọi RPC, lỗi thì NÉM nguyên bản lỗi Supabase (caller tự hiển thị). Kết quả mặc định any: DB chưa sinh type.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function rpc<T = any>(fn: string, args?: Record<string, unknown>): Promise<T> {
     const { data, error } = await supabase.rpc(fn, args)
     if (error) throw error

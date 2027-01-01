@@ -3,14 +3,6 @@ import { startOfDayVN } from '../utils/dateVN'
 import { inflightCache } from './cache'
 import type { UUID, Row } from '../types/domain'
 
-// Stock numbers are stored as floats (WAC math can produce arbitrary precision).
-// Card UI rounds to 1 decimal; persist the same precision so historical reads
-// don't reveal accumulated float noise. Also used by restockService for the
-// same before/after-stock snapshots.
-export function roundStock(x: number) {
-    return Math.round(x * 10) / 10
-}
-
 // current_stock = warehouse_stock + counter_stock, trong đó:
 //   warehouse_stock = Σ refill (đi chợ qua /ingredient) − Σ restock chỉ tính từ shift_closings xảy ra
 //                     SAU lần refill đầu tiên của nguyên liệu đó (restock trước đó là tồn pre-system, bỏ qua).

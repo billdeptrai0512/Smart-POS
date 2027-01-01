@@ -23,7 +23,7 @@ import { writeJSON } from '../utils/storage'
 import { errorMessage } from '../utils/errorMessage'
 import { computeAccessGate } from '../utils/subscriptionStatus'
 import { useMonetizationEnabled } from '../hooks/useEntitlement'
-import type { Address, Row, UUID } from '../types/domain'
+import type { Address, Row } from '../types/domain'
 
 // Module scope, KHÔNG phải useRef: page này unmount mỗi lần sang /pos, nên ref sẽ
 // reset và prefetch chạy lại từ đầu mỗi lần quay về danh sách địa chỉ.

@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react'
 import type { PrepItem } from '../../utils/prepToday'
 import { Check, X, RotateCcw, Pencil, Plus, Minus, ChevronUp, ChevronDown } from 'lucide-react'
 import { ingredientLabel } from '../../utils/ingredients'
-import { formatPackCount, formatPackedQty, unitTiersOf } from '../../utils/inventory'
+import { formatPackCount, formatPackedQty, r1, unitTiersOf } from '../../utils/inventory'
 import { SECTION_BAND } from '../common/NoticeSheet'
 
 // Viên thuốc CTA dùng chung cho cả 2 card (Lấy / Mua) — màu theo trạng thái do từng nơi ghép thêm.
@@ -170,7 +170,7 @@ export default function ShiftPrepCard({
                             const ed = editing === it.ingredient && !isDone
                             const inert = ed || !!it.locked
                             const meta = ed ? qtyMeta(it, draft, unitKey) : null   // chỉ dòng đang sửa mới cần
-                            const shown = meta ? Math.round(draft / meta.step * 10) / 10 : 0
+                            const shown = meta ? r1(draft / meta.step) : 0
                             const Row = (inert ? 'div' : 'button') as 'button'
                             // Quầy đang dưới sàn (chưa lấy, cả món "Cần lấy thêm"): kể "đang có" trước, "cần tối thiểu" sau.
                             const belowMin = !isDone && (it.minCounter ?? 0) > 0 && (it.have ?? 0) < it.minCounter!

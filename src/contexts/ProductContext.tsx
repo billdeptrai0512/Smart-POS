@@ -16,17 +16,10 @@ import type { ProductionRow } from '../utils/production'
 import { dateStringVN, addDaysVN } from '../utils/dateVN'
 import { normalizeIngredientKey, setIngredientDisplayNames } from '../utils/ingredients'
 
-interface ProductContextValue {
-    /** Món bán (đã loại thành phẩm). */
-    products: Product[]
-    /** Thành phẩm (products.is_batch): công thức mẻ nằm trong `recipes` theo product_id. */
-    batchProducts: Product[]
-    /** Key nguyên liệu của các thành phẩm (để loại khỏi danh sách mua/lấy từ kho). */
-    batchKeys: Set<string>
+/** Toàn bộ dữ liệu thực đơn của một địa chỉ — mỗi field là một mục cache riêng trong localStorage (xem CACHE_KEYS). */
+interface ProductData {
+    allProducts: Product[]
     recipes: RecipeRow[]
-    /** Các mẻ sản xuất còn hiệu lực trong ~62 ngày gần nhất (cộng vào tiêu hao, xem utils/production). */
-    productionRows: (ProductionRow & Row)[]
-    refreshProduction: () => Promise<void>
     ingredientCosts: Record<string, number>
     ingredientUnits: Record<string, string>
     ingredientConfigs: IngredientConfig[]
@@ -38,6 +31,18 @@ interface ProductContextValue {
     productToppings: Record<string, CartTopping[]>
     discountPrograms: DiscountProgram[]
     productDiscounts: Record<string, DiscountProgram[]>
+}
+
+interface ProductContextValue extends Omit<ProductData, 'allProducts'> {
+    /** Món bán (đã loại thành phẩm). */
+    products: Product[]
+    /** Thành phẩm (products.is_batch): công thức mẻ nằm trong `recipes` theo product_id. */
+    batchProducts: Product[]
+    /** Key nguyên liệu của các thành phẩm (để loại khỏi danh sách mua/lấy từ kho). */
+    batchKeys: Set<string>
+    /** Các mẻ sản xuất còn hiệu lực trong ~62 ngày gần nhất (cộng vào tiêu hao, xem utils/production). */
+    productionRows: (ProductionRow & Row)[]
+    refreshProduction: () => Promise<void>
     refreshProducts: (opts?: { ifStale?: boolean }) => Promise<void>
     loading: boolean
     loadError: unknown
@@ -46,44 +51,43 @@ interface ProductContextValue {
 const ProductContext = createContext<ProductContextValue | null>(null)
 const FRESH_MS = 30_000 // cửa sổ "vừa tải xong" cho refreshProducts({ ifStale })
 
+// Topping và chương trình giảm giá là thực thể theo địa chỉ (không có product_id): dựng map productId → T[] từ bảng nối,
+// để POS/MenuGrid đọc y hệt cách đọc productExtras.
+function linkMap<T extends { id: UUID }>(items: T[], links: Row[], fk: string) {
+    const byId = new Map(items.map(t => [t.id, t]))
+    const map: Record<string, T[]> = {}
+    for (const link of links) {
+        const item = byId.get(link[fk])
+        if (item) (map[link.product_id] ||= []).push(item)
+    }
+    return map
+}
+
+const EMPTY: ProductData = {
+    allProducts: [], recipes: [], ingredientCosts: {}, ingredientUnits: {}, ingredientConfigs: [], ingredientGroups: null,
+    productExtras: {}, extraIngredients: {}, toppings: [], productToppings: {}, discountPrograms: [], productDiscounts: {},
+}
+// Tên đã nằm trong máy người dùng — đổi tên là mất cache lúc mở offline.
+const CACHE_KEYS: Record<keyof ProductData, string> = {
+    allProducts: 'products', recipes: 'recipes', ingredientCosts: 'costs', ingredientUnits: 'units', ingredientConfigs: 'configs', ingredientGroups: 'ingredient_groups',
+    productExtras: 'extras', extraIngredients: 'extra_ingredients', toppings: 'toppings', productToppings: 'product_toppings', discountPrograms: 'discount_programs', productDiscounts: 'product_discounts',
+}
+const FIELDS = Object.keys(CACHE_KEYS) as (keyof ProductData)[]
+const fieldKey = (addressId: UUID | null, f: keyof ProductData) => buildCacheKey(addressId || 'default', CACHE_KEYS[f])
+const readCache = (addressId: UUID | null) =>
+    Object.fromEntries(FIELDS.map(f => [f, readJSON(fieldKey(addressId, f), EMPTY[f])])) as unknown as ProductData
+const writeCache = (addressId: UUID | null, data: ProductData) =>
+    FIELDS.forEach(f => writeJSON(fieldKey(addressId, f), data[f])) // writeJSON nuốt lỗi quota
+
 // A quán-wifi blip during the one-shot product fetch used to require reopening
 // the app (remounting ProductProvider) to recover — nothing else retried it.
 // Bounded retry (same pattern as AuthContext's profile fetch) absorbs a
 // transient failure without user intervention.
-// toppings là thực thể toàn cục (không product_id) — dựng map productId -> Topping[]
-// từ bảng nối product_toppings để POS/MenuGrid dùng y hệt cách đọc productExtras.
-function buildProductToppingsMap(toppings: CartTopping[], links: Row[]) {
-    const byId = new Map(toppings.map(t => [t.id, t]))
-    const map: Record<string, CartTopping[]> = {}
-    for (const link of links) {
-        const topping = byId.get(link.topping_id)
-        if (!topping) continue
-        if (!map[link.product_id]) map[link.product_id] = []
-        map[link.product_id].push(topping)
-    }
-    return map
-}
-
-// discountPrograms là thực thể toàn cục theo địa chỉ (không product_id) — dựng map
-// productId -> DiscountProgram[] từ bảng nối discount_program_products, mirrors
-// buildProductToppingsMap ở trên.
-function buildProductDiscountsMap(programs: DiscountProgram[], links: Row[]) {
-    const byId = new Map(programs.map(p => [p.id, p]))
-    const map: Record<string, DiscountProgram[]> = {}
-    for (const link of links) {
-        const program = byId.get(link.discount_program_id)
-        if (!program) continue
-        if (!map[link.product_id]) map[link.product_id] = []
-        map[link.product_id].push(program)
-    }
-    return map
-}
-
-async function fetchProductDataWithRetry(addressId: UUID | null, attempts = 3) {
+async function fetchProductDataWithRetry(addressId: UUID | null, attempts = 3): Promise<ProductData> {
     let lastError: unknown
     for (let i = 0; i < attempts; i++) {
         try {
-            const [prods, recs, costsResult, extras, toppings, discountPrograms] = await Promise.all([
+            const [allProducts, recipes, { costs, units, rows, groups }, productExtras, toppings, discountPrograms] = await Promise.all([
                 fetchProducts(addressId),
                 fetchAllRecipes(addressId),
                 fetchIngredientCostsAndUnits(addressId),
@@ -91,16 +95,18 @@ async function fetchProductDataWithRetry(addressId: UUID | null, attempts = 3) {
                 fetchToppings(addressId),
                 fetchDiscountPrograms(addressId),
             ])
-            const extraIds = Object.values(extras).flat().map(e => e.id)
+            const extraIds = Object.values(productExtras).flat().map(e => e.id)
             const [extraIngs, toppingLinks, discountLinks] = await Promise.all([
                 fetchExtraIngredients(extraIds),
                 fetchProductToppingLinks(toppings.map(t => t.id)),
                 fetchDiscountProgramProductLinks(discountPrograms.map(p => p.id)),
             ])
             return {
-                prods, recs, costsResult, extras, extraIngs: { ...extraIngs, ...toppingSourcesOf(toppings) }, toppings,
-                productToppings: buildProductToppingsMap(toppings, toppingLinks),
-                discountPrograms, productDiscounts: buildProductDiscountsMap(discountPrograms, discountLinks),
+                allProducts, recipes, ingredientCosts: costs, ingredientUnits: units,
+                ingredientConfigs: (rows || []) as IngredientConfig[], ingredientGroups: (groups ?? null) as IngredientGroup[] | null,
+                productExtras, extraIngredients: { ...extraIngs, ...toppingSourcesOf(toppings) },
+                toppings, productToppings: linkMap(toppings, toppingLinks, 'topping_id'),
+                discountPrograms, productDiscounts: linkMap(discountPrograms, discountLinks, 'discount_program_id'),
             }
         } catch (error) {
             lastError = error
@@ -124,25 +130,11 @@ export function ProductProvider() {
     const activeManagerId = profile?.role === 'manager' ? profile.id : profile?.manager_id
     const { addressId } = useAddress()
 
-    const cacheKey = useCallback((name: string) => buildCacheKey(addressId || 'default', name), [addressId])
-
-    const readCache = useCallback(<T,>(name: string, fallback: T) => readJSON<T>(cacheKey(name), fallback), [cacheKey])
-
-    const [allProducts, setProducts] = useState<Product[]>(() => readCache('products', []))
+    const [data, setData] = useState<ProductData>(() => readCache(addressId))
+    const { allProducts, ingredientConfigs } = data
     const products = useMemo(() => allProducts.filter(p => !p.is_batch), [allProducts])
     const batchProducts = useMemo(() => allProducts.filter(p => p.is_batch), [allProducts])
     const batchKeys = useMemo(() => new Set(batchProducts.map(p => normalizeIngredientKey(p.name))), [batchProducts])
-    const [recipes, setRecipes] = useState<RecipeRow[]>(() => readCache('recipes', []))
-    const [ingredientCosts, setIngredientCosts] = useState<Record<string, number>>(() => readCache('costs', {}))
-    const [ingredientUnits, setIngredientUnits] = useState<Record<string, string>>(() => readCache('units', {}))
-    const [ingredientConfigs, setIngredientConfigs] = useState<IngredientConfig[]>(() => readCache('configs', []))
-    const [ingredientGroups, setIngredientGroups] = useState<IngredientGroup[] | null>(() => readCache('ingredient_groups', null)) // null = địa chỉ không hỗ trợ nhóm
-    const [productExtras, setProductExtras] = useState<Record<string, CartExtra[]>>(() => readCache('extras', {}))
-    const [extraIngredients, setExtraIngredients] = useState<ExtraIngredients>(() => readCache('extra_ingredients', {}))
-    const [toppings, setToppings] = useState<CartTopping[]>(() => readCache('toppings', []))
-    const [productToppings, setProductToppings] = useState<Record<string, CartTopping[]>>(() => readCache('product_toppings', {}))
-    const [discountPrograms, setDiscountPrograms] = useState<DiscountProgram[]>(() => readCache('discount_programs', []))
-    const [productDiscounts, setProductDiscounts] = useState<Record<string, DiscountProgram[]>>(() => readCache('product_discounts', {}))
     // Nạp tên hiển thị của ĐỊA CHỈ ĐANG CHỌN (kể cả từ cache lúc khởi động) ngay khi render, trước các con gọi ingredientLabel.
     // Không nạp trong service fetch vì nó chạy cho nhiều địa chỉ (prefetch, mẫu mặc định) và ghi đè nhau.
     useMemo(() => setIngredientDisplayNames(ingredientConfigs), [ingredientConfigs])
@@ -158,41 +150,6 @@ export function ProductProvider() {
     const loadGenRef = useRef(0) // bumped each effect run so a stale retry can no-op instead of writing over a newer address's data
     const freshAtRef = useRef(0) // lúc bắt đầu lần tải mạng gần nhất (0 = chưa có / vừa thất bại) — cho refreshProducts({ ifStale })
 
-    const applyData = useCallback((
-        prods: Product[], recs: RecipeRow[], costsResult: Awaited<ReturnType<typeof fetchIngredientCostsAndUnits>>, extras: Record<string, CartExtra[]>,
-        extraIngs: ExtraIngredients, addressId: UUID | null, toppingsList: CartTopping[], productToppingsMap: Record<string, CartTopping[]>,
-        discountProgramsList: DiscountProgram[], productDiscountsMap: Record<string, DiscountProgram[]>,
-    ) => {
-        const { costs, units, rows, groups } = costsResult
-        setProducts(prods)
-        setRecipes(recs)
-        setIngredientCosts(costs)
-        setIngredientUnits(units)
-        setIngredientConfigs((rows || []) as IngredientConfig[])
-        setIngredientGroups((groups ?? null) as IngredientGroup[] | null)
-        setProductExtras(extras)
-        setExtraIngredients(extraIngs)
-        setToppings(toppingsList)
-        setProductToppings(productToppingsMap)
-        setDiscountPrograms(discountProgramsList)
-        setProductDiscounts(productDiscountsMap)
-        // writeJSON nuốt lỗi quota
-        Object.entries({
-            products: prods,
-            recipes: recs,
-            costs,
-            units,
-            configs: rows || [],
-            ingredient_groups: groups ?? null,
-            extras,
-            extra_ingredients: extraIngs,
-            toppings: toppingsList,
-            product_toppings: productToppingsMap,
-            discount_programs: discountProgramsList,
-            product_discounts: productDiscountsMap,
-        }).forEach(([name, val]) => writeJSON(buildCacheKey(addressId || 'default', name), val))
-    }, [])
-
     useEffect(() => {
         const gen = ++loadGenRef.current
 
@@ -201,30 +158,17 @@ export function ProductProvider() {
         // shift-open), this cache-hydrated state is simply left in place — the POS
         // screen still shows the last-known menu/prices/extras and orders queue
         // into the existing offline-order mechanism.
-        setProducts(readCache('products', []))
-        setRecipes(readCache('recipes', []))
-        setIngredientCosts(readCache('costs', {}))
-        setIngredientUnits(readCache('units', {}))
-        setIngredientConfigs(readCache('configs', []))
-        setIngredientGroups(readCache('ingredient_groups', null))
-        setProductExtras(readCache('extras', {}))
-        setExtraIngredients(readCache('extra_ingredients', {}))
-        setToppings(readCache('toppings', []))
-        setProductToppings(readCache('product_toppings', {}))
-        setDiscountPrograms(readCache('discount_programs', []))
-        setProductDiscounts(readCache('product_discounts', {}))
+        setData(readCache(addressId))
 
         async function load() {
             try {
                 setLoading(true)
                 setLoadError(null)
                 freshAtRef.current = Date.now()
-                const {
-                    prods, recs, costsResult, extras, extraIngs, toppings: toppingsList, productToppings: productToppingsMap,
-                    discountPrograms: discountProgramsList, productDiscounts: productDiscountsMap,
-                } = await fetchProductDataWithRetry(addressId)
+                const fresh = await fetchProductDataWithRetry(addressId)
                 if (loadGenRef.current !== gen) return // a newer address/profile change superseded this fetch
-                applyData(prods, recs, costsResult, extras, extraIngs, addressId, toppingsList, productToppingsMap, discountProgramsList, productDiscountsMap)
+                setData(fresh)
+                writeCache(addressId, fresh)
             } catch (error) {
                 // Offline-at-shift-open fallback: deliberately do NOT clear products/
                 // recipes/etc here. They're already holding the cache snapshot set
@@ -242,7 +186,7 @@ export function ProductProvider() {
             }
         }
         load()
-    }, [activeManagerId, addressId, applyData, readCache])
+    }, [activeManagerId, addressId])
 
     // ifStale: dành cho refresh lúc mount trang — bỏ qua nếu vừa tải xong (9 request, 2 đợt nối
     // tiếp). Không truyền = luôn tải, như mọi nơi gọi sau khi sửa dữ liệu.
@@ -253,10 +197,11 @@ export function ProductProvider() {
         // which can be in flight for a while on a bad connection) can't clobber a
         // newer address's data if the user switches addresses before it resolves.
         const gen = loadGenRef.current
-        const d = await fetchProductDataWithRetry(addressId, 1)
+        const fresh = await fetchProductDataWithRetry(addressId, 1)
         if (loadGenRef.current !== gen) return
-        applyData(d.prods, d.recs, d.costsResult, d.extras, d.extraIngs, addressId, d.toppings, d.productToppings, d.discountPrograms, d.productDiscounts)
-    }, [addressId, applyData])
+        setData(fresh)
+        writeCache(addressId, fresh)
+    }, [addressId])
 
     // Genuinely-offline case: retries above gave up, then connectivity actually
     // comes back while the tab stays open (no visibilitychange to trigger the
@@ -283,26 +228,8 @@ export function ProductProvider() {
     }, [addressId, refreshProducts])
 
     const value = useMemo(() => ({
-        products,
-        batchProducts,
-        batchKeys,
-        productionRows,
-        refreshProduction,
-        recipes,
-        ingredientCosts,
-        ingredientUnits,
-        ingredientConfigs,
-        ingredientGroups,
-        productExtras,
-        extraIngredients,
-        toppings,
-        productToppings,
-        discountPrograms,
-        productDiscounts,
-        refreshProducts,
-        loading,
-        loadError
-    }), [products, batchProducts, batchKeys, productionRows, refreshProduction, recipes, ingredientCosts, ingredientUnits, ingredientConfigs, ingredientGroups, productExtras, extraIngredients, toppings, productToppings, discountPrograms, productDiscounts, refreshProducts, loading, loadError])
+        ...data, products, batchProducts, batchKeys, productionRows, refreshProduction, refreshProducts, loading, loadError,
+    }), [data, products, batchProducts, batchKeys, productionRows, refreshProduction, refreshProducts, loading, loadError])
 
     return (
         <ProductContext.Provider value={value}>

@@ -1,4 +1,5 @@
 import { paidOf } from '../utils/money'
+import SavingHint from '../components/common/SavingHint'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { SlidersHorizontal } from 'lucide-react'
 import Fab from '../components/common/Fab'
@@ -38,7 +39,6 @@ import { useOnRestock } from '../hooks/useOnRestock'
 import { restockInitialFrom } from '../utils/restockInitial'
 import { useConfirm } from '../contexts/ConfirmContext'
 import { dateStringVN } from '../utils/dateVN'
-import { calcRangeWithLabel } from '../utils/rangeCalc'
 import { useDateScope } from '../hooks/useDateScope'
 import { DateRangePicker } from '../components/HistoryPage/HistoryHeader'
 import { fetchPackedConfirmations } from '../services/warehouseTransferService'
@@ -111,11 +111,7 @@ export default function IngredientDetailPage() {
 
     // Khoảng ngày của tab Nhật ký — cùng hook với /history, /report; mặc định tháng này.
     const dateScope = useDateScope({ scope: 'month', offset: 0 })
-    const { scope: dScope, offset: dOffset, customRange: dCustom } = dateScope
-    const { fromDate, toDate, rangeLabel } = useMemo(() => {
-        const { start, end, label } = calcRangeWithLabel(dScope, dOffset, dCustom)
-        return { fromDate: start.toISOString(), toDate: end.toISOString(), rangeLabel: label }
-    }, [dScope, dOffset, dCustom])
+    const { fromDate, toDate, rangeLabel } = dateScope
 
     // Derived view from context — single source of truth, never a local copy.
     const config = useMemo<Row>(
@@ -346,14 +342,9 @@ export default function IngredientDetailPage() {
         }
     }
 
-    async function handleRestock({ ingredient: ing, qty, subtotal, discount, extraCost, paid, paymentMethod, cashPhase, purchaseDate }: RestockPayload) {
-        // beforeStock only used by the default-address path; the address RPC
-        // computes its own authoritative snapshot. Only include when stocks đã load.
-        const snapshot = stockData ? { beforeStock: stockData.warehouse_stock } : {}
-        const result = await processIngredientRestock(addressId, ing, qty, profile?.name ?? null, {
-            subtotal, discount, extraCost, paid, paymentMethod, cashPhase, purchaseDate,
-            ...snapshot,
-        })
+    async function handleRestock({ ingredient, qty, ...invoice }: RestockPayload) {
+        // beforeStock chỉ dùng cho mẫu mặc định — RPC của địa chỉ thật tự chụp tồn.
+        const result = await processIngredientRestock(addressId, ingredient, qty, profile?.name ?? null, { ...invoice, beforeStock: stockData?.warehouse_stock })
         await Promise.all([reloadStock(), reloadHistory(), refreshProducts?.(), refreshTodayExpenses?.()])
         showToast('Đã nhập kho', 'success')
         return result
@@ -657,11 +648,7 @@ export default function IngredientDetailPage() {
                 />
             )}
 
-            {saving && (
-                <div className="fixed bottom-4 left-4 z-50 pointer-events-none">
-                    <span className="text-text-secondary text-[11px] animate-pulse">Đang lưu...</span>
-                </div>
-            )}
+            {saving && <SavingHint />}
         </div>
     )
 }

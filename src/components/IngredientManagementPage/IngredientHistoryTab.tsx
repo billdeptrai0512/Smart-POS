@@ -4,10 +4,9 @@ import { ChevronDown, ChevronRight, Download, Factory, PackageMinus, PackagePlus
 import IngredientLogChip from '../common/IngredientLogChip'
 import { ROUND_ICON_BTN } from '../common/ModalShell'
 import { formatVND } from '../../utils'
-import { packHint } from '../../utils/inventory'
+import { packHint, r1, type Pack2 } from '../../utils/inventory'
 import { ingredientLabel } from '../../utils/ingredients'
 import { dateFullVN, dateShortVN, dateStringVN, timeStringVN } from '../../utils/dateVN'
-import type { Pack2 } from '../../utils/inventory'
 import type { Row } from '../../types/domain'
 
 /** Tổng hợp khoảng ngày đang xem (IngredientDetailPage tính từ history). */
@@ -107,7 +106,7 @@ function MonthSummaryCard({ showStats, summary, unit, packSize, packUnit, pack2 
     const hasProd = (summary.madeQty ?? 0) > 0 || (summary.usedQty ?? 0) > 0
     const hasRestock = summary.totalSpent > 0 || summary.totalQty > 0 || (!hasWithdraw && !hasProd)
     // Số chính = đơn vị nhỏ nhất (như tab Thông tin); quy đổi ra bịch/hộp chỉ là gợi ý nhỏ bên dưới.
-    const qtyProps = (n: number) => ({ value: `${Math.round(n * 10) / 10} ${unit}`, hint: packHint(n, packSize, packUnit, unit, pack2) })
+    const qtyProps = (n: number) => ({ value: `${r1(n)} ${unit}`, hint: packHint(n, packSize, packUnit, unit, pack2) })
     return (
         <div className="bg-surface rounded-[16px] border border-border/60 overflow-hidden">
             <div className="grid gap-3 grid-cols-2 p-4">
@@ -152,7 +151,7 @@ function Stat({ label, value, hint, tone, align = 'center' }: { label: string; v
     )
 }
 
-const num = (n: number) => (Math.round(n * 10) / 10).toLocaleString('vi-VN')
+const num = (n: number) => r1(n).toLocaleString('vi-VN')
 const WEEKDAY = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7']
 
 // history đã xếp mới → cũ nên Map giữ đúng thứ tự ngày.

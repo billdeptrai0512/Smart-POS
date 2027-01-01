@@ -7,7 +7,7 @@ import { buildCategoryBreakdown } from '../../utils/expenseCategoryBreakdown'
 import { ReportPanel, SplitRow, BranchTotals } from './ReportPanel'
 import { BranchSplit, makeSplit } from './branchSplit'
 import { ingredientLabel } from '../../utils/ingredients'
-import type { LossByIngredient } from '../../utils/inventory'
+import { r1, type LossByIngredient } from '../../utils/inventory'
 
 type Breakdown = ReturnType<typeof buildCategoryBreakdown>
 type BreakdownRow = Breakdown['operatingRows'][number]
@@ -233,7 +233,7 @@ function LossBreakdown({ amount, items }: { amount: number; items: LossByIngredi
                     </button>
                     {openIng === it.ingredient && [...it.days].sort((a, b) => a.dayStr.localeCompare(b.dayStr)).map(d => (
                         <div key={d.dayStr} className="flex justify-between items-center gap-2 pl-4">
-                            <span className="text-[10px] text-text-dim tabular-nums">{d.dayStr.slice(8)}/{d.dayStr.slice(5, 7)} · hụt {Math.round(d.qty * 10) / 10}</span>
+                            <span className="text-[10px] text-text-dim tabular-nums">{d.dayStr.slice(8)}/{d.dayStr.slice(5, 7)} · hụt {r1(d.qty)}</span>
                             <span className="text-[10px] text-text/60 tabular-nums">{formatVND(Math.round(d.value))}</span>
                         </div>
                     ))}

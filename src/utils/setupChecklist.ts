@@ -12,7 +12,7 @@ import { supabase } from '../lib/supabaseClient'
 // Lỡ (hết dùng thử mà chưa đủ việc) → nút Chơi lại, tối đa 3 lần (restart_setup_gift, 20261219): vòng mới 3 ngày,
 // tồn quầy / đơn / thực thu chỉ đếm từ ngày chơi lại. Hết dùng thử mà hết lượt / quán không thuộc diện quà → bảng biến mất.
 // Số đơn cần bán: 20 hoặc 27, "ngẫu nhiên" nhưng cố định theo id quán. PHẢI khớp v_goal trong setup_gift_status (20261231).
-export const setupOrderGoal = (addressId: string) => '01234567'.includes(addressId.slice(-1)) ? 20 : 27
+const setupOrderGoal = (addressId: string) => '01234567'.includes(addressId.slice(-1)) ? 20 : 27
 type DailyStep = 'counter' | 'cash' | 'transfer'
 type OnceStep = 'warehouse' | 'product' | 'ingredient' | 'restock' | 'gift'
 // DailyStep lưu các ngày (YYYY-MM-DD giờ VN) đã làm — cần 1 ngày là đủ, giữ ngày để vòng chơi lại chỉ đếm từ mốc mới.

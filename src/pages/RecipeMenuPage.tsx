@@ -196,8 +196,6 @@ export default function RecipeMenuPage() {
         showToast('Đã tạo món mới', 'success')
     })
 
-    // Thành phẩm = 1 dòng products (is_batch) + 1 nguyên liệu cùng tên trong ingredient_costs: nhờ vậy nó tự hiện ở bộ chọn
-    // nguyên liệu của công thức món và ở Kiểm kê. Công thức mẻ là các dòng recipes của chính dòng products đó.
     // Bộ chọn nguyên liệu cho modal tạo món — cùng cấu hình với trang công thức.
     const ingredientFillProps = useMemo(() => {
         const groupOf = new Map(ingredientConfigs.map(c => [c.ingredient, c.group_id]))
@@ -211,6 +209,8 @@ export default function RecipeMenuPage() {
         }
     }, [ingredientCosts, ingredientUnits, ingredientConfigs, ingredientGroups, selectedAddress?.ingredient_sort_order])
 
+    // Thành phẩm = 1 dòng products (is_batch) + 1 nguyên liệu cùng tên trong ingredient_costs: nhờ vậy nó tự hiện ở bộ chọn
+    // nguyên liệu của công thức món và ở Kiểm kê. Công thức mẻ là các dòng recipes của chính dòng products đó.
     const handleCreateBatch = (name: string, unit: string, batchYield: number) => withSaving('Tạo thành phẩm', async () => {
         const key = normalizeIngredientKey(name)
         if (key in ingredientCosts) { showToast(`Đã có nguyên liệu "${name}"`, 'warning'); return }
@@ -275,8 +275,6 @@ export default function RecipeMenuPage() {
         setManageOpen(true)
     }
 
-    // Thả tay = commit luôn (không có bước "Lưu sắp xếp" riêng). Optimistic update
-    // trước, rollback về thứ tự cũ nếu lưu server lỗi.
     // Props lấy từ dữ liệu đã index sẵn, chung cho cả 4 chỗ vẽ ProductCard.
     const cardProps = (p: Row) => ({
         product: p,

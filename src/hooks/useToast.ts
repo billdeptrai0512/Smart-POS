@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback } from 'react'
+import { copyText } from '../utils/clipboard'
 
 export interface ToastAction { label: string; onClick: () => void | Promise<void> }
 export interface ToastState { message: string; type: string; action: ToastAction | null }
@@ -57,10 +58,7 @@ export function useToast(duration = 3500) {
         showToast('Có lỗi xảy ra', 'error', {
             label: 'Sao chép lỗi',
             onClick: async () => {
-                // ponytail: không fallback execCommand — Capacitor (https://localhost) và PWA luôn là
-                // secure context; chỉ dev qua http LAN mới thiếu clipboard → rơi vào toast warning.
-                let ok = true
-                try { await navigator.clipboard.writeText(copy) } catch { ok = false }
+                const ok = await copyText(copy)
                 showToast(ok ? 'Đã sao chép lỗi' : 'Không sao chép được — copy thủ công từ console', ok ? 'success' : 'warning')
             }
         })

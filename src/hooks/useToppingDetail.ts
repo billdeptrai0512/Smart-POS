@@ -1,3 +1,4 @@
+import { r1 } from '../utils/inventory'
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useProducts } from '../contexts/ProductContext'
@@ -44,7 +45,7 @@ export function useToppingDetail(toppingId: string | null, withSaving: (label: s
         const [otherIngs, stocks] = await Promise.all([fetchToppingIngredients(others), fetchIngredientStocks(addressId)])
         const drop = ownKey in ingredientCosts && !isIngredientReferenced(ownKey, { recipes, extraIngredients, batchKeys, toppingIngredients: otherIngs as Record<string, ToppingIng[]>, excludeId: toppingId! })
         const stock = drop ? stocks?.find((r: { ingredient: string; current_stock?: number }) => r.ingredient === ownKey)?.current_stock ?? 0 : 0
-        return { drop, detail: stock > 0 ? `Còn tồn ${Math.round(stock * 10) / 10} ${getIngredientUnit(ownKey)} (${ingredientLabel(ownKey)}); bỏ sẽ mất luôn số tồn này.` : undefined }
+        return { drop, detail: stock > 0 ? `Còn tồn ${r1(stock)} ${getIngredientUnit(ownKey)} (${ingredientLabel(ownKey)}); bỏ sẽ mất luôn số tồn này.` : undefined }
     }
 
     const run = (label: string, fn: () => Promise<void>) => toppingId ? withSaving(label, fn) : Promise.resolve()
