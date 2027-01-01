@@ -273,7 +273,7 @@ describe('dedupeShiftClosingsByDay (1 phiếu mới nhất/ngày VN)', () => {
 })
 
 describe('inTimeWindow (lọc khung giờ trong ngày)', () => {
-    const at = (hm: string) => `2026-12-01T${hm}:00`
+    const at = (hm: string) => `2026-12-01T${hm}:00+07:00`
     it('khung thường: gồm mốc đầu, không gồm mốc cuối', () => {
         expect(inTimeWindow(at('06:00'), '06:00', '11:00')).toBe(true)
         expect(inTimeWindow(at('10:59'), '06:00', '11:00')).toBe(true)

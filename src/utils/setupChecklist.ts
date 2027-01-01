@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { dateStringVN } from './dateVN'
-import { supabase } from '../lib/supabaseClient'
+import { fetchSetupGiftStatus, reopenSetupGift } from '../services/subscriptionService'
+import { errorMessage } from './errorMessage'
 
 // Checklist "Việc cần làm" của quán mới (tạo bằng "Tạo quán"). Việc 1 lần: Tạo tài khoản (hết ẩn danh), Tạo thực đơn mới, Tạo nguyên liệu
 // mới (thêm 1 món bất kỳ + nhập kho 1 phiếu), Kiểm kê tồn kho (Tồn kho + Tồn quầy), Nhập thực thu (có cả tiền mặt và chuyển khoản, số > 0).
@@ -81,14 +82,18 @@ function syncFromServer(addressId: string, srv: ServerStatus) {
     window.dispatchEvent(new Event(EVENT))
 }
 
-const refresh = (addressId: string) => supabase.rpc('setup_gift_status', { p_address_id: addressId }).then(({ data, error }) => {
-    if (!error && data) syncFromServer(addressId, data)
-})
+const refresh = (addressId: string) => fetchSetupGiftStatus(addressId).then(
+    data => { if (data) syncFromServer(addressId, data) },
+    () => { /* lỗi mạng: giữ tiến độ máy này, lần mount sau đồng bộ lại */ },
+)
 
 // Chơi lại khi đã lỡ: server tự kiểm còn lượt, mở vòng 3 ngày mới (thêm dùng thử). Trả lời lỗi hoặc null.
 export async function restartSetupGift(addressId: string): Promise<string | null> {
-    const { error } = await supabase.rpc('restart_setup_gift', { p_address_id: addressId })
-    if (error) return error.message
+    try {
+        await reopenSetupGift(addressId)
+    } catch (err) {
+        return errorMessage(err, '')
+    }
     await refresh(addressId)
     return null
 }

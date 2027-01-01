@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { calculateItemCost, parseVNDInput, formatVNDInput } from '../utils'
 import { aggregateOrderStats, buildExtraMaps, buildHourlyLineChart, inTimeWindow } from '../utils/reportStats'
 import { getPendingOrders, removePendingOrder } from '../hooks/useOfflineSync'
-import { dateStringVN, isSameDayVN } from '../utils/dateVN'
+import { dateStringVN, isSameDayVN, weekdayVN } from '../utils/dateVN'
 import { useTabRoute } from '../hooks/useTabRoute'
 import { useDateScope } from '../hooks/useDateScope'
 import { useHistoryRangeFetch } from '../hooks/useHistoryRangeFetch'
@@ -204,7 +204,7 @@ export default function HistoryPage() {
         const slots = days.map(() => ({ revenue: 0, cups: 0, items: {} as Record<string, number> }))
         for (const o of baseOrders) {
             if (o.deleted_at) continue
-            const s = slots[(new Date(o.created_at).getDay() + 6) % 7]
+            const s = slots[weekdayVN(new Date(o.created_at))]
             s.revenue += o.total || 0
             for (const it of o.order_items || []) {
                 const qty = it.quantity || 1

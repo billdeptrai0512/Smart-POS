@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { supabase } from '../lib/supabaseClient'
+import { fetchEntitlement } from '../services/subscriptionService'
 import { fetchMonetizationEnabled } from '../services/adminService'
 import { useAddress } from '../contexts/AddressContext'
 import { useAuth } from '../contexts/AuthContext'
@@ -138,19 +138,15 @@ export function useEntitlement() {
 
         setState(prev => ({ ...prev, loading: true }))
 
-        supabase
-            .rpc('get_address_entitlement', { p_address_id: selectedAddress.id })
-            .then(({ data, error }) => {
-                if (error) {
-                    console.error('[useEntitlement] RPC error:', error)
-                    // Fail-open: lỗi mạng → không gate user (không phạt oan)
-                    setState({ hasAccess: true, loading: false })
-                    return
-                }
-                // RPC trả về rows { tier, valid_to } — 1 row tier='all' còn hạn = có quyền.
-                const rows = Array.isArray(data) ? data : (data ? [data] : [])
-                setState({ hasAccess: rows.some(r => r.tier === ALL_TIER), loading: false })
-            })
+        fetchEntitlement(selectedAddress.id).then(
+            // 1 row tier='all' còn hạn = có quyền.
+            rows => setState({ hasAccess: rows.some(r => r.tier === ALL_TIER), loading: false }),
+            error => {
+                console.error('[useEntitlement] RPC error:', error)
+                // Fail-open: lỗi mạng → không gate user (không phạt oan)
+                setState({ hasAccess: true, loading: false })
+            },
+        )
     }, [bypass, configLoading, selectedAddress?.id])
 
     // Bypass (monetization OFF, admin, Mẫu mặc định) → có quyền.

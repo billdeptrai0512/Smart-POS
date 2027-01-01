@@ -40,8 +40,7 @@ export function getDateRange(range: string, offset = 0) {
 // Nội bộ file: chỉ calcRangeWithLabel/calcRangeWithPrev dưới đây gọi.
 function calcRange(scope: string, offset: number, customRange?: CustomRange | null) {
     if (scope === 'day') {
-        const target = new Date()
-        target.setDate(target.getDate() + offset)
+        const target = addDaysVN(new Date(), offset)
         return { start: startOfDayVN(target), end: endOfDayVN(target) }
     }
     if (scope === 'custom' && customRange?.startISO && customRange?.endISO) {
@@ -68,9 +67,7 @@ export function calcRangeWithLabel(scope: string, offset: number, customRange?: 
 export function calcRangeWithPrev(scope: string, offset: number, customRange?: CustomRange | null) {
     const { start, end } = calcRange(scope, offset, customRange)
     if (scope === 'day') {
-        const pStart = new Date(start); pStart.setDate(pStart.getDate() - 1)
-        const pEnd = new Date(end); pEnd.setDate(pEnd.getDate() - 1)
-        return { start, end, prevStart: pStart, prevEnd: pEnd }
+        return { start, end, prevStart: addDaysVN(start, -1), prevEnd: new Date(start.getTime() - 1) }
     }
     if (scope === 'custom' && customRange?.startISO && customRange?.endISO) {
         const diff = end.getTime() - start.getTime()
@@ -96,7 +93,5 @@ export function offsetFromISO(iso: string | null | undefined, todayISO: string) 
 // "Day mode": ISO of the offset day, or null if scope/offset means "today".
 export function dayCustomDateOf(scope: string, offset: number) {
     if (scope !== 'day' || offset === 0) return null
-    const d = new Date()
-    d.setDate(d.getDate() + offset)
-    return dateStringVN(d)
+    return dateStringVN(addDaysVN(new Date(), offset))
 }

@@ -32,6 +32,18 @@ export function timeStringVN(date = new Date()) {
     return vnISO(date).slice(11, 16)
 }
 
+// Số phút từ 0h giờ VN (0–1439).
+export function minutesOfDayVN(date = new Date()) {
+    const [h, m] = timeStringVN(date).split(':').map(Number)
+    return h * 60 + m
+}
+
+// Thứ trong tuần theo giờ VN: 0 = T2 … 6 = CN.
+export function weekdayVN(date = new Date()) {
+    // Noon-UTC anchor of the VN date guarantees the same weekday everywhere.
+    return (new Date(`${dateStringVN(date)}T12:00:00Z`).getUTCDay() + 6) % 7
+}
+
 // "dd/mm" in Vietnam timezone. Built on dateStringVN instead of Date#getDate()/
 // getMonth() (browser-local) so display stays correct if the runtime TZ isn't VN.
 export function dateShortVN(date = new Date()) {
@@ -101,13 +113,17 @@ export function nextDayStr(day: string) {
     return new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
 }
 
+// Cộng tháng vào chuỗi 'YYYY-MM-DD', tràn thì về ngày cuối tháng — KHỚP Postgres `date + interval 'N months'`
+// (vd 31/08 + 6 tháng → 28/02, không cuộn sang 03/03).
+export function addMonthsStr(day: string, months: number) {
+    const [y, m, d] = day.split('-').map(Number)
+    const lastDay = new Date(Date.UTC(y, m + months, 0)).getUTCDate()
+    return new Date(Date.UTC(y, m - 1 + months, Math.min(d, lastDay))).toISOString().slice(0, 10)
+}
+
 // Start of "this week in VN" — Monday 00:00:00.000 VN.
 export function startOfWeekVN(date = new Date()) {
-    const todayVN = startOfDayVN(date)
-    // Noon-UTC anchor of the VN date guarantees the same weekday everywhere.
-    const dow = new Date(`${dateStringVN(date)}T12:00:00Z`).getUTCDay() // 0=Sun..6=Sat
-    const mondayOffset = (dow + 6) % 7 // Mon=0..Sun=6
-    return new Date(todayVN.getTime() - mondayOffset * 86_400_000)
+    return addDaysVN(date, -weekdayVN(date))
 }
 
 // Start of "month X+offset in VN" — day 1, 00:00:00.000 VN.

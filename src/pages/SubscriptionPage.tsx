@@ -10,7 +10,7 @@ import { useAddressStats } from '../contexts/AddressStatsContext'
 import { useAuth } from '../contexts/AuthContext'
 import { computeAccessGate } from '../utils/subscriptionStatus'
 import { restartSetupGift } from '../utils/setupChecklist'
-import { supabase } from '../lib/supabaseClient'
+import { fetchSetupGiftStatus } from '../services/subscriptionService'
 
 /**
  * SubscriptionPage — route /subscription. Vỏ mỏng đọc nav state rồi render
@@ -35,7 +35,7 @@ export default function SubscriptionPage() {
     const [retryError, setRetryError] = useState('')
     useEffect(() => {
         if (!preselectAddressId) return
-        supabase.rpc('setup_gift_status', { p_address_id: preselectAddressId }).then(({ data }) => setCanRetry(!!data?.can_retry))
+        fetchSetupGiftStatus(preselectAddressId).then(data => setCanRetry(!!data?.can_retry), () => setCanRetry(false))
     }, [preselectAddressId])
 
     // Đang đọc server flag → chờ (tránh redirect nhầm trước khi biết trạng thái).

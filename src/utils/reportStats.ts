@@ -1,6 +1,6 @@
 import { calculateItemCost, isLiveOrder, type ExtraIngredients, type RecipeRow } from './inventory'
 import type { Row } from '../types/domain'
-import { dateStringVN } from './dateVN'
+import { dateStringVN, minutesOfDayVN } from './dateVN'
 
 // Khử trùng phiếu chốt ca: mỗi ngày VN chỉ giữ phiếu MỚI NHẤT (max closed_at), khớp
 // đúng hành vi report Ngày (RPC ... ORDER BY closed_at DESC LIMIT 1). Report Tuần/Tháng
@@ -175,7 +175,7 @@ export function aggregateOrderStats({
         const createdAt = o.created_at || o.createdAt
         let hour: number | null = null
         if (createdAt) {
-            hour = new Date(createdAt).getHours()
+            hour = Math.floor(minutesOfDayVN(new Date(createdAt)) / 60)
             activeHours.add(hour)
             hourlyRevenue[hour] = (hourlyRevenue[hour] || 0) + orderTotal
         }
@@ -226,10 +226,10 @@ export function aggregateOrderStats({
 }
 
 // Builds the hourly bar-chart series from aggregator output. Daily-only.
-/** Giờ tạo đơn (giờ máy, như biểu đồ giờ) có nằm trong khung "HH:MM"–"HH:MM" không. Đến < từ = khung qua đêm. 2 mốc bằng nhau = không lọc. */
+/** Giờ tạo đơn (giờ VN, như biểu đồ giờ) có nằm trong khung "HH:MM"–"HH:MM" không. Đến < từ = khung qua đêm. 2 mốc bằng nhau = không lọc. */
 export function inTimeWindow(createdAt: string, from: string, to: string) {
     if (from === to) return true
-    const d = new Date(createdAt), m = d.getHours() * 60 + d.getMinutes()
+    const m = minutesOfDayVN(new Date(createdAt))
     const [f, t] = [from, to].map(s => { const [h, mm] = s.split(':').map(Number); return h * 60 + mm })
     return f <= t ? m >= f && m < t : m >= f || m < t
 }

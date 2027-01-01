@@ -8,10 +8,10 @@ import { usePaymentPoll } from '../../hooks/usePaymentPoll'
 import { formatVND } from '../../utils'
 import { PLAN, BANK_INFO, ALL_TIER } from '../../constants/monetization'
 import { computeSubscriptionStatus, expiryTone } from '../../utils/subscriptionStatus'
-import { dateFullVN } from '../../utils/dateVN'
+import { addDaysVN, addMonthsStr, dateFullVN, dateStringVN, nextDayStr, parseDayVN } from '../../utils/dateVN'
 import { copyText } from '../../utils/clipboard'
 import { errorMessage } from '../../utils/errorMessage'
-import { supabase } from '../../lib/supabaseClient'
+import { redeemSetupGift } from '../../services/subscriptionService'
 import type { UUID } from '../../types/domain'
 import { Dialog, ModalActions } from './ModalShell'
 import { SupportLinks } from './SupportModal'
@@ -123,13 +123,16 @@ export default function SubscriptionPanel({ preselectAddressId, onDone, referral
     const redeem = async (id: UUID) => {
         setRedeeming(true)
         setRedeemError('')
-        const { data, error } = demo ? { data: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), error: null }
-            : await supabase.rpc('use_setup_gift', { p_address_id: id })
-        setRedeeming(false)
-        if (error) return setRedeemError(errorMessage(error, 'Chưa thanh toán được, thử lại sau'))
-        setSelectedAddressIds([id])
-        setRedeemed(data as string)
-        handleConfirmed()
+        try {
+            const validTo = demo ? dateStringVN(addDaysVN(new Date(), 30)) : await redeemSetupGift(id)
+            setSelectedAddressIds([id])
+            setRedeemed(validTo)
+            handleConfirmed()
+        } catch (error) {
+            setRedeemError(errorMessage(error, 'Chưa thanh toán được, thử lại sau'))
+        } finally {
+            setRedeeming(false)
+        }
     }
 
     // ── Tính tiền: giá cố định × số chi nhánh ────────────────────────────────────
@@ -139,14 +142,10 @@ export default function SubscriptionPanel({ preselectAddressId, onDone, referral
     // ── Hiệu lực đến: tính theo quy tắc gia hạn nối tiếp (§4) ─────────────────────
     // Đang có sub active → cộng tiếp sau hạn cũ; chưa có → tính từ hôm nay.
     const newExpiryFor = (addrId: UUID) => {
-        const today = new Date(); today.setHours(0, 0, 0, 0)
-        let from = today
+        const today = dateStringVN()
         const vt = subByAddr[addrId].validTo
-        if (vt) {
-            const next = new Date(vt + 'T00:00:00'); next.setDate(next.getDate() + 1)
-            if (next > today) from = next
-        }
-        return addMonths(from, PLAN.months)
+        const next = vt ? nextDayStr(vt) : today
+        return parseDayVN(addMonthsStr(next > today ? next : today, PLAN.months))
     }
     // ── Nội dung CK: 'SP' + reference của payment_intent (webhook SePay đối chiếu) ─
     // Tạo intent khi đổi tập chi nhánh / số tiền → reference cố định cho lần CK này.
@@ -502,18 +501,4 @@ function CopyRow({ label, value, onCopy, copied }: { label: string; value: strin
             )}
         </div>
     )
-}
-
-// Chuẩn hoá để search không phân biệt hoa/thường & dấu tiếng Việt.
-
-// Cộng tháng, clamp về ngày cuối tháng nếu tràn — KHỚP Postgres `date + interval 'N months'`
-// (vd 31/08 + 6 tháng → 28/02, không cuộn sang 03/03 như Date.setMonth mặc định).
-function addMonths(date: Date, months: number) {
-    const d = new Date(date)
-    const day = d.getDate()
-    d.setDate(1)
-    d.setMonth(d.getMonth() + months)
-    const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
-    d.setDate(Math.min(day, lastDay))
-    return d
 }

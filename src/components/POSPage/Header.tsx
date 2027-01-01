@@ -4,6 +4,7 @@ import Typewriter from '../common/Typewriter'
 import Skeleton from '../common/Skeleton'
 import type { LastOrder } from '../../services/cartOps'
 import NavRow from '../common/NavRow'
+import { timeStringVN } from '../../utils/dateVN'
 
 interface Props {
     onOpenHistory: () => void
@@ -22,7 +23,7 @@ export default function Header({ onOpenHistory, nav, recentOrders = [], loaded =
         key: o.id ?? o.createdAt, // id is collision-proof; createdAt (ms) can repeat on same-tick commits
         isNew: o.createdAt === enterKey,
         text: o.items.join(' · '),
-        time: new Date(o.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false }),
+        time: timeStringVN(new Date(o.createdAt)),
     }))
     return (
         <header className="shrink-0 pt-3 pb-2 bg-surface border-b border-border/60 shadow-[0_8px_30px_rgba(0,0,0,0.03)] relative z-20">

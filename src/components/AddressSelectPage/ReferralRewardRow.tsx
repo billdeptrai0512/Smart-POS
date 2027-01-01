@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
 import { useAddress } from '../../contexts/AddressContext'
 import { useAddressStats } from '../../contexts/AddressStatsContext'
-import { supabase } from '../../lib/supabaseClient'
+import { redeemReferralReward } from '../../services/subscriptionService'
 import { SECTION_BAND } from '../common/NoticeSheet'
 import { computeSubscriptionStatus } from '../../utils/subscriptionStatus'
-import { dateFullVN } from '../../utils/dateVN'
+import { dateFullVN, parseDayVN } from '../../utils/dateVN'
 import { errorMessage } from '../../utils/errorMessage'
 
 // Dòng thường trong "Việc cần làm": bạn được mời đã trả tiền → có thưởng +1 tháng chờ. Bấm xổ danh sách địa chỉ,
@@ -20,12 +20,15 @@ export default function ReferralRewardRow({ pending }: { pending: number }) {
     async function apply(id: string, name: string) {
         setBusyId(id)
         setMsg(null)
-        const { data, error } = await supabase.rpc('use_referral_reward', { p_address_id: id })
-        if (error) setMsg({ ok: false, text: errorMessage(error, 'Không cộng được, thử lại sau') })
-        else {
-            setMsg({ ok: true, text: `Đã cộng 1 tháng cho ${name}, dùng đến ${dateFullVN(new Date(`${data}T12:00:00+07:00`))}` })
-            await refreshSubscriptionStatuses()
+        try {
+            const validTo = await redeemReferralReward(id)
+            setMsg({ ok: true, text: `Đã cộng 1 tháng cho ${name}, dùng đến ${dateFullVN(parseDayVN(validTo))}` })
+        } catch (error) {
+            setMsg({ ok: false, text: errorMessage(error, 'Không cộng được, thử lại sau') })
+            setBusyId(null)
+            return
         }
+        await refreshSubscriptionStatuses() // ngoài try: tải lại hỏng thì tháng vẫn đã cộng, không được báo lỗi
         setBusyId(null)
     }
 

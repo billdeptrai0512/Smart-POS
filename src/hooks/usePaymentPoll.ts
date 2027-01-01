@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { supabase } from '../lib/supabaseClient'
+import { fetchPaymentStatus } from '../services/subscriptionService'
 
 const POLL_MS = 4000
 
@@ -40,22 +40,18 @@ export function usePaymentPoll({ reference, enabled = true, onPaid, onExpired }:
 
         const tick = async () => {
             if (stopped || document.visibilityState === 'hidden') return
-            const { data, error } = await supabase
-                .from('payment_intents')
-                .select('status')
-                .eq('reference', reference)
-                .maybeSingle()
+            const status = await fetchPaymentStatus(reference).catch(() => null)
             if (stopped) return
-            if (error || !data) { setFailedRef(reference); return }
+            if (!status) { setFailedRef(reference); return }
             setFailedRef(null)
-            if (data.status === 'paid') {
+            if (status === 'paid') {
                 stopped = true
                 clearInterval(id)
                 onPaidRef.current?.()
-            } else if (data.status !== 'pending') {
+            } else if (status !== 'pending') {
                 stopped = true
                 clearInterval(id)
-                onExpiredRef.current?.(data.status)
+                onExpiredRef.current?.(status)
             }
         }
 

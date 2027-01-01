@@ -5,7 +5,7 @@ import { Check, Gift } from 'lucide-react'
 import NoticeSheet, { SECTION_BAND } from './NoticeSheet'
 import SaveAccountModal from './SaveAccountModal'
 import { markSetupStep, restartSetupGift, setSetupDemo, type useSetupChecklist } from '../../utils/setupChecklist'
-import { supabase } from '../../lib/supabaseClient'
+import { claimSetupGift } from '../../services/subscriptionService'
 import { errorMessage } from '../../utils/errorMessage'
 
 type Setup = NonNullable<ReturnType<typeof useSetupChecklist>>
@@ -34,13 +34,16 @@ export default function SetupChecklistSheet({ setup, onClose, beforeGo }: { setu
     const claim = async () => {
         setClaiming(true)
         setClaimError('')
-        const { error } = demo ? await new Promise<{ error: null }>(r => setTimeout(() => r({ error: null }), 500))
-            : await supabase.rpc('claim_setup_gift', { p_address_id: setup.addressId })
-        setClaiming(false)
-        // Máy khác / nhân viên khác nhận trước rồi → coi như xong, đóng bảng (đừng để kẹt nút báo lỗi).
-        if (error?.message?.includes('đã nhận quà rồi')) return finish()
-        if (error) return setClaimError(errorMessage(error, 'Không nhận được quà, thử lại sau'))
-        setClaimed(true) // màn mừng che cả trang, bấm Sử dụng mới xong hẳn
+        try {
+            await (demo ? new Promise(r => setTimeout(r, 500)) : claimSetupGift(setup.addressId))
+            setClaimed(true) // màn mừng che cả trang, bấm Sử dụng mới xong hẳn
+        } catch (error) {
+            // Máy khác / nhân viên khác nhận trước rồi → coi như xong, đóng bảng (đừng để kẹt nút báo lỗi).
+            if (errorMessage(error, '').includes('đã nhận quà rồi')) return finish()
+            setClaimError(errorMessage(error, 'Không nhận được quà, thử lại sau'))
+        } finally {
+            setClaiming(false)
+        }
     }
     // Lỡ quà → Chơi lại: server mở vòng 3 ngày mới; đồng bộ xong bảng tự về 0 ở tồn quầy / đơn / thực thu.
     const retry = async () => {
