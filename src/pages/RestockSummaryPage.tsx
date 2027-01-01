@@ -10,6 +10,7 @@ import { formatVND } from '../utils'
 import { packHint, pack2Of, r1 } from '../utils/inventory'
 import { ingredientLabel, getIngredientUnit } from '../utils/ingredients'
 import { dateStringVN } from '../utils/dateVN'
+import { useWarehouseGroup } from '../hooks/useWarehouseGroup'
 import { useDateScope } from '../hooks/useDateScope'
 import { DateRangePicker } from '../components/HistoryPage/HistoryHeader'
 import IngredientDetailHeader from '../components/IngredientManagementPage/IngredientDetailHeader'
@@ -24,7 +25,7 @@ const PILL = 'h-[22px] px-2 text-[11px] font-bold text-text-secondary/70 inline-
 export default function RestockSummaryPage() {
     const navigate = useNavigate()
     const location = useLocation()
-    const { addressId, selectedAddress, siblingsByAddress } = useAddress()
+    const { addressId } = useAddress()
     const { ingredientUnits, ingredientConfigs, ingredientCosts } = useProducts()
     const { isManager, isAdmin } = useAuth()
     const canView = isManager || isAdmin
@@ -32,16 +33,8 @@ export default function RestockSummaryPage() {
     const { hasAccess, loading: entitlementLoading, enabled: monetizationEnabled } = useEntitlement()
     const locked = monetizationEnabled && !entitlementLoading && !hasAccess
 
-    // Kho tổng chung = 1 kho: gộp cả nhóm; tên địa chỉ để tách "rút ra quầy" theo chi nhánh.
-    const siblings = addressId ? siblingsByAddress[addressId] : null
-    const siblingKey = (siblings || []).map(a => a.id).join(',')
-    const groupIds = useMemo(() => addressId ? [addressId, ...(siblingKey ? siblingKey.split(',') : [])] : [], [addressId, siblingKey])
-    const nameById = useMemo(() => {
-        const m: Record<string, string> = {}
-        if (addressId && selectedAddress) m[addressId] = selectedAddress.name
-        for (const a of siblings || []) m[a.id] = a.name
-        return m
-    }, [addressId, selectedAddress, siblings])
+    // Tên địa chỉ để tách "rút ra quầy" theo chi nhánh.
+    const { groupIds, nameById } = useWarehouseGroup()
 
     const dateScope = useDateScope({ scope: 'month', offset: 0 })
     const { fromDate, toDate, rangeLabel } = dateScope

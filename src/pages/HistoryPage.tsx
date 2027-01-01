@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import Fab from '../components/common/Fab'
 import { useLocation } from 'react-router-dom'
-import { calculateItemCost, parseVNDInput, formatVNDInput } from '../utils'
+import { calculateItemCost, parseVNDInput } from '../utils'
 import { aggregateOrderStats, buildExtraMaps, buildHourlyLineChart, inTimeWindow } from '../utils/reportStats'
 import { getPendingOrders, removePendingOrder } from '../hooks/useOfflineSync'
 import { dateStringVN, isSameDayVN, weekdayVN } from '../utils/dateVN'
@@ -22,10 +22,10 @@ import OrdersList from '../components/HistoryPage/OrdersList'
 import { usePageTour, q } from '../components/common/onboarding/usePageTour'
 import SalesCard from '../components/DailyReportPage/SalesCard'
 import ExpensePanel from '../components/HistoryPage/ExpensePanel'
+import ExpenseEditorModal from '../components/DailyReportPage/ExpenseEditorModal'
 import AddExpenseModal from '../components/HistoryPage/AddExpenseModal'
 import { shiftFinalizedKey, cashClosedKey } from '../constants/storageKeys'
 import { useExpenseCategories } from '../hooks/useExpenseCategories'
-import { buildExpenseUpdates } from '../utils/expenseUpdates'
 import Toast from '../components/POSPage/Toast'
 import type { CartExtra, Row } from '../types/domain'
 
@@ -36,7 +36,7 @@ export default function HistoryPage() {
     const { products, recipes, ingredientCosts, extraIngredients, productExtras, refreshProducts } = useProducts()
     const {
         todayOrders, todayExpenses, isLoadingHistory, justArrivedIds,
-        handleDeleteOrder, handleUpdateOrderDiscount, handleAddExpense, handleUpdateExpense, handleDeleteExpense, handleLoadHistory,
+        handleDeleteOrder, handleUpdateOrderDiscount, handleAddExpense, handleUpdateExpense, handleLoadHistory,
     } = useHistory()
     const { retrySync } = useStats()
     const { toast, showToast } = useCart()
@@ -73,12 +73,12 @@ export default function HistoryPage() {
     const [expenseDate, setExpenseDate] = useState(() => dateStringVN()) // ngày chi, default hôm nay
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null)
-    // Tải lại mỗi lần mở modal: thẻ chi phí cũng cần nhãn để vẽ chip nên không chỉ gắn với lúc modal mở.
-    const { categories: expenseCategories, actions: categoryActions } = useExpenseCategories(addressId, showAddModal)
     const [isAfterShift, setIsAfterShift] = useState(false)
     const [paymentMethod, setPaymentMethod] = useState('cash')
-    // null = đang TẠO mới; có object = đang SỬA chi phí đó (modal prefill từ thẻ).
+    // Chi phí đang SỬA (ExpenseEditorModal tự ôm form riêng; state ở trên chỉ cho TẠO mới).
     const [editingExpense, setEditingExpense] = useState<Row | null>(null)
+    // Tải lại mỗi lần mở/đóng modal: thẻ chi phí cũng cần nhãn để vẽ chip nên không chỉ gắn với lúc modal mở.
+    const { categories: expenseCategories, actions: categoryActions } = useExpenseCategories(addressId, showAddModal || !!editingExpense)
 
     // Auto-pick a default category khi mở modal mà CHƯA có nhãn nào chọn. KHÔNG
     // re-pick theo nhóm legacy nữa: việc đổi Phân loại (group) + chọn nhãn đầu của
@@ -97,7 +97,6 @@ export default function HistoryPage() {
     }, [showAddModal, expenseCategories, selectedCategoryId])
 
     // Reset form when modal closes; seed isAfterShift from current finalized state.
-    // KHÔNG đụng khi đang SỬA — openEditExpense đã prefill từ thẻ chi phí.
     useEffect(() => {
         if (!showAddModal) {
             setCostName('')
@@ -106,8 +105,7 @@ export default function HistoryPage() {
             setExpenseDate(dateStringVN())
             setIsAfterShift(false)
             setPaymentMethod('cash')
-            setEditingExpense(null)
-        } else if (!editingExpense) {
+        } else {
             // Default toggle to "Sau chốt ca" when shift or cash is already closed
             const today = dateStringVN()
             const finalized = addressId && (
@@ -116,7 +114,7 @@ export default function HistoryPage() {
             )
             setIsAfterShift(!!finalized)
         }
-    }, [showAddModal, addressId]) // eslint-disable-line react-hooks/exhaustive-deps
+    }, [showAddModal, addressId])
 
     // ─── Range fetch ──────────────────────────────────────────────────
     const isTodayScope = scope === 'day' && offset === 0
@@ -277,18 +275,6 @@ export default function HistoryPage() {
     // "Thực chi" only: mọi chi phí đều là expense thực được ghi nhận tại
     // thời điểm chi tiêu. Tab chỉ quyết định group_section qua tag (operating
     // vs overhead) — không còn fixed_costs template / auto-inject.
-    // Mở modal ở chế độ SỬA — prefill mọi field từ thẻ chi phí.
-    const openEditExpense = useCallback((expense: Row) => {
-        setEditingExpense(expense)
-        setCostName(expense.name || '')
-        setCostAmount(formatVNDInput(String(expense.amount ?? '')))
-        setExpenseDate(dateStringVN(new Date(expense.created_at)))
-        setIsAfterShift(!!expense.metadata?.free_form)
-        setPaymentMethod(expense.payment_method || 'cash')
-        setSelectedCategoryId(expense.category_id || null)
-        setShowAddModal(true)
-    }, [])
-
     const submitExpense = async () => {
         const amount = parseVNDInput(costAmount)
         if (amount <= 0 || !costName.trim()) return
@@ -297,15 +283,6 @@ export default function HistoryPage() {
             const today = dateStringVN()
             // Phase: "Sau chốt ca" lưu is_refill=true + metadata.free_form; "Trong ca" thì không.
             const metadata = isAfterShift ? { free_form: true } : {}
-
-            if (editingExpense) {
-                await updateExpense(editingExpense.id, buildExpenseUpdates(editingExpense, {
-                    name: costName, amount, paymentMethod, categoryId: selectedCategoryId, date: expenseDate, isAfterShift,
-                }))
-                if (!isTodayScope) reloadExpenses() // đổi ngày chi → dòng có thể sang khoảng khác
-                setShowAddModal(false)
-                return
-            }
 
             // TẠO mới — backdate: anchor noon VN; null = today → server NOW() giữ giờ thật.
             const isBackdated = expenseDate && expenseDate !== today
@@ -317,18 +294,14 @@ export default function HistoryPage() {
         finally { setIsSubmitting(false) }
     }
 
-    // Xoá từ trong modal sửa.
-    const deleteEditingExpense = async () => {
-        if (!editingExpense) return
-        if (!await confirm({ title: `Xóa chi phí "${editingExpense.name}"?`, detail: 'Hành động này không thể hoàn tác!', danger: true, confirmLabel: 'Xóa' })) return
-        // If the deleted expense was a refill bound to an ingredient, the server-side
-        // stock formula (warehouse_stock = Σ refill − Σ restock) will recompute on next
-        // fetch — trigger refreshProducts so unit cost / ingredient list stay in sync.
-        const { id, is_refill, metadata } = editingExpense
-        await handleDeleteExpense(id)
-        if (!isTodayScope) reloadExpenses()
-        if (is_refill && metadata?.ingredient) await refreshProducts?.()
-        setShowAddModal(false)
+    // Sửa / xoá xong từ ExpenseEditorModal (updates null = đã xoá). Context chỉ vá danh sách hôm nay.
+    const handleExpenseSaved = (id: string, updates: Row | null) => {
+        if (!isTodayScope) {
+            if (updates) patchRangeExpense(id, updates)
+            if (!updates || 'created_at' in updates) reloadExpenses() // đổi ngày chi → dòng có thể sang khoảng khác; chỉ đổi nhãn thì vá là đủ
+        }
+        // Xoá phiếu nhập gắn nguyên liệu: tồn kho và giá vốn server tính lại → tải lại nguyên liệu.
+        if (!updates && editingExpense?.is_refill && editingExpense.metadata?.ingredient) refreshProducts?.()
     }
 
 
@@ -402,7 +375,7 @@ export default function HistoryPage() {
                     isLoading={isLoadingExpenses}
                     expenses={expensesForList}
                     expenseCategories={expenseCategories}
-                    onEditExpense={openEditExpense}
+                    onEditExpense={setEditingExpense}
                 />
             )}
 
@@ -422,8 +395,6 @@ export default function HistoryPage() {
 
             {showAddModal && (
                 <AddExpenseModal
-                    isEditing={!!editingExpense}
-                    onDelete={deleteEditingExpense}
                     costName={costName}
                     costAmount={costAmount}
                     isSubmitting={isSubmitting}
@@ -443,6 +414,15 @@ export default function HistoryPage() {
                     onDateChange={setExpenseDate}
                     paymentMethod={paymentMethod}
                     onPaymentMethodChange={setPaymentMethod}
+                />
+            )}
+
+            {editingExpense && (
+                <ExpenseEditorModal
+                    expense={editingExpense}
+                    addressId={addressId}
+                    onSaved={handleExpenseSaved}
+                    onClose={() => setEditingExpense(null)}
                 />
             )}
 

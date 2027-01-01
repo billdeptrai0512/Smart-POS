@@ -19,8 +19,6 @@ interface Props {
     totalRevenue: number
     productStats?: Record<string, ProductStat>
     lineChartData: HourBucket[]
-    showChart?: boolean
-    className?: string
 }
 
 // memo: parent (DailyReportPage) re-renders on every cash/inventory keystroke;
@@ -33,8 +31,6 @@ function SalesCard({
     totalRevenue,
     productStats,
     lineChartData,
-    showChart = true,
-    className = '',
 }: Props) {
     const [open, setOpen] = useState(() => localStorage.getItem(STORAGE_KEYS.SALES_CARD_COLLAPSED) !== '1')
     const toggleOpen = () => {
@@ -79,7 +75,7 @@ function SalesCard({
         .map(([id, stats]) => ({ id, name: products.find(p => p.id === id)?.name || '', ...stats }))
 
     return (
-        <div data-guide="sales-card" className={`bg-surface rounded-[24px] p-5 shadow-sm border border-border/60 flex flex-col gap-4 ${className}`}>
+        <div data-guide="sales-card" className="bg-surface rounded-[24px] p-5 shadow-sm border border-border/60 flex flex-col gap-4">
             <button
                 type="button"
                 onClick={toggleOpen}
@@ -149,7 +145,7 @@ function SalesCard({
             </>)}
 
             {/* Revenue chart — hidden on range scopes (bar chart shown separately) */}
-            {open && showChart && (<>
+            {open && (<>
             <div>
                 {lineChartData.length > 0 ? (
                     <div

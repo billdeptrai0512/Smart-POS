@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Navigate } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { useAddress } from '../contexts/AddressContext'
@@ -9,6 +9,7 @@ import { useHistory } from '../contexts/HistoryContext'
 import { useConfirm } from '../contexts/ConfirmContext'
 import { useToast } from '../hooks/useToast'
 import { useSavingAction } from '../hooks/useSavingAction'
+import { useWarehouseGroup } from '../hooks/useWarehouseGroup'
 import { useCashClosedToday } from '../hooks/useCashClosedToday'
 import { useOnRestock } from '../hooks/useOnRestock'
 import { fetchUnpaidInvoices, type UnpaidInvoice } from '../services/debtService'
@@ -34,7 +35,7 @@ const ageLabel = (iso: string) => {
 // Tab "Công nợ" của trang Nguyên liệu: mọi đợt nhập còn nợ (không theo khoảng ngày), cũ nhất trước.
 // Bấm một đợt → modal "Sửa phiếu nhập" (cùng modal và cùng cách lưu với Nhật ký của nguyên liệu).
 export default function InventorySummaryPage() {
-    const { addressId, selectedAddress, siblingsByAddress } = useAddress()
+    const { addressId } = useAddress()
     const { ingredientUnits, ingredientConfigs, refreshProducts } = useProducts()
     const { profile, isManager, isAdmin } = useAuth()
     const { refreshTodayExpenses } = useHistory()
@@ -46,11 +47,8 @@ export default function InventorySummaryPage() {
     const { hasAccess, loading: entitlementLoading, enabled: monetizationEnabled } = useEntitlement()
     const locked = monetizationEnabled && !entitlementLoading && !hasAccess
 
-    // Kho tổng chung = 1 kho: gộp cả nhóm; tên địa chỉ để biết đợt nhập ghi ở đâu.
-    const siblings = addressId ? siblingsByAddress[addressId] : null
-    const siblingKey = (siblings || []).map(a => a.id).join(',')
-    const groupIds = useMemo(() => addressId ? [addressId, ...(siblingKey ? siblingKey.split(',') : [])] : [], [addressId, siblingKey])
-    const nameOf = (id: UUID) => id === addressId ? selectedAddress?.name : siblings?.find(x => x.id === id)?.name
+    // Tên địa chỉ để biết đợt nhập ghi ở đâu.
+    const { groupIds, nameById } = useWarehouseGroup()
 
     // Kết quả gắn với nhóm địa chỉ đã tải: đổi nhóm thì tự coi như chưa có, sửa phiếu xong tải lại thì giữ danh sách cũ (khỏi nháy).
     const [loaded, setLoaded] = useState<{ ids: UUID[]; list: UnpaidInvoice[] | null }>() // list null = tải lỗi
@@ -138,7 +136,7 @@ export default function InventorySummaryPage() {
                                         <span className="flex-1 min-w-0 flex flex-col">
                                             <span className="text-[14px] font-bold text-text tabular-nums">{day(inv.created_at)}</span>
                                             <span className="text-[11px] font-medium text-text-dim tabular-nums">
-                                                {[ageLabel(inv.created_at), groupIds.length > 1 ? nameOf(inv.address_id) : null, inv.owing < inv.amount ? `Hoá đơn ${formatVND(inv.amount)}` : null].filter(Boolean).join(' · ')}
+                                                {[ageLabel(inv.created_at), groupIds.length > 1 ? nameById[inv.address_id] : null, inv.owing < inv.amount ? `Hoá đơn ${formatVND(inv.amount)}` : null].filter(Boolean).join(' · ')}
                                             </span>
                                         </span>
                                         <span className="text-[14px] font-bold tabular-nums text-warning">{formatVND(inv.owing)}</span>

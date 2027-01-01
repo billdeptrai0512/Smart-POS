@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type RefObject, type MouseEvent } fr
 import { createPortal } from 'react-dom'
 
 // Lớp tối của guide từng trang (usePageTour): làm tối cả trang trừ `target` + các lỗ `extra` (clip-path cắt lỗ trên lớp phủ).
-// Chờ `delay` ms (cho kịp nhìn màn hình) rồi tối dần trong delay/5. Lỗ bo theo góc bo thật của phần tử (không bo thì `radius`).
+// Chờ DELAY ms (cho kịp nhìn màn hình) rồi tối dần trong DELAY/5. Lỗ bo theo góc bo thật của phần tử (không bo thì RADIUS).
 // Lỗ đo lại MỖI khung hình trong lúc hiện: nội dung tải muộn xô layout, toolbar Safari co/giãn, cuộn, animation… đều không
 // bắn sự kiện đáng tin (vd. iOS đổi toolbar không có resize) — đo liên tục thì lỗ luôn bám đúng chỗ. Toạ độ tính theo chính
 // lớp phủ (không giả định nó trùng innerWidth/innerHeight — Safari có toolbar nổi thì lệch). `watch` đổi → đo ngay trước khi vẽ.
@@ -11,8 +11,10 @@ import { createPortal } from 'react-dom'
 // (kể cả lỗ) — mọi chạm đều về đây, target không nhận chạm (guide trang Công thức: chạm đâu cũng sang bước).
 export type MaskTarget = Element | null | undefined | (Element | null | undefined)[]
 
-export default function FocusMask({ target, extra, radius = 16, delay = 800, watch, onTap }: {
-    target?: RefObject<HTMLElement | null>; extra?: () => MaskTarget[]; radius?: number; delay?: number; watch?: unknown
+const RADIUS = 16, DELAY = 800
+
+export default function FocusMask({ target, extra, watch, onTap }: {
+    target?: RefObject<HTMLElement | null>; extra?: () => MaskTarget[]; watch?: unknown
     onTap?: (e: MouseEvent) => void
 }) {
     const [clip, setClip] = useState('')
@@ -31,11 +33,11 @@ export default function FocusMask({ target, extra, radius = 16, delay = 800, wat
             const el = target?.current
             if (target && !el) return
             // 1 lỗ bo tròn ôm cả nhóm, đệm 3px (nhóm nhiều thẻ: 8px — chừa chỗ cho thẻ phóng to/nghiêng lúc đổi chỗ).
-            // Bo góc = bo góc thật của phần tử đầu (+ đệm) — lỗ ôm khít thẻ; phần tử không bo (khung bọc) thì dùng `radius`.
+            // Bo góc = bo góc thật của phần tử đầu (+ đệm) — lỗ ôm khít thẻ; phần tử không bo (khung bọc) thì dùng RADIUS.
             const hole = (g: Element[]) => {
                 const qs = g.map(x => rel(x.getBoundingClientRect()))
                 const pad = g.length > 1 ? 8 : 3
-                const k = (parseFloat(getComputedStyle(g[0]).borderTopLeftRadius) || radius) + pad
+                const k = (parseFloat(getComputedStyle(g[0]).borderTopLeftRadius) || RADIUS) + pad
                 const corner = `A${k} ${k} 0 0 1 `
                 const [l, t, r, b] = [Math.min(...qs.map(q => q.left)) - pad, Math.min(...qs.map(q => q.top)) - pad, Math.max(...qs.map(q => q.right)) + pad, Math.max(...qs.map(q => q.bottom)) + pad]
                 return ` M${l + k} ${t}H${r - k}${corner}${r} ${t + k}V${b - k}${corner}${r - k} ${b}H${l + k}${corner}${l} ${b - k}V${t + k}${corner}${l + k} ${t}Z`
@@ -47,12 +49,12 @@ export default function FocusMask({ target, extra, radius = 16, delay = 800, wat
         let raf = 0
         const loop = () => { measure(); raf = requestAnimationFrame(loop) } // ponytail: đo mỗi khung hình — vài getBoundingClientRect, rẻ hơn đi bắt đủ loại sự kiện
         const now = !first.current
-        const t = now ? 0 : setTimeout(() => { first.current = false; loop() }, delay)
+        const t = now ? 0 : setTimeout(() => { first.current = false; loop() }, DELAY)
         if (now) loop()
         return () => { clearTimeout(t); cancelAnimationFrame(raf) }
-    }, [target, radius, delay, watch])
+    }, [target, watch])
     return clip ? createPortal(<>
-        <div ref={maskRef} className="fixed inset-0 z-[60] bg-black/60" style={{ clipPath: clip, animation: `fade-in ${delay / 5}ms ease-out` }} />
+        <div ref={maskRef} className="fixed inset-0 z-[60] bg-black/60" style={{ clipPath: clip, animation: `fade-in ${DELAY / 5}ms ease-out` }} />
         {onTap && <div onClick={onTap} className="fixed inset-0 z-[61]" />}
     </>, document.body) : null
 }

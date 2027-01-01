@@ -43,7 +43,7 @@ async function shareNative(file: File): Promise<ShareResult> {
     }
 }
 
-export async function shareImage(file: File): Promise<ShareResult> {
+async function shareImage(file: File): Promise<ShareResult> {
     if (Capacitor.isNativePlatform()) return shareNative(file)
     if (navigator.canShare?.({ files: [file] })) {
         try {

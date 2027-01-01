@@ -32,6 +32,7 @@ import { kindOf, debtOf, rechain } from '../utils/ingredientHistory'
 import InvoicePaymentSheet, { type InvoicePayment } from '../components/IngredientManagementPage/InvoicePaymentSheet'
 import RestockModal, { type RestockPayload } from '../components/IngredientManagementPage/RestockModal'
 import Toast from '../components/POSPage/Toast'
+import { useWarehouseGroup } from '../hooks/useWarehouseGroup'
 import { useToast } from '../hooks/useToast'
 import { useSavingAction } from '../hooks/useSavingAction'
 import { useCashClosedToday } from '../hooks/useCashClosedToday'
@@ -69,26 +70,14 @@ export default function IngredientDetailPage() {
     const { ingredientKey } = useParams() as { ingredientKey: string }
     const { ingredientCosts, ingredientUnits, ingredientConfigs, ingredientGroups, refreshProducts, refreshProduction, recipes, productionRows } = useProducts()
     const calcRef = useCounterCalc()
-    const { addressId, selectedAddress, siblingsByAddress, warehouseRole } = useAddress()
+    const { addressId, selectedAddress, warehouseRole } = useAddress()
     const hubGroup = warehouseRole === 'hub' || warehouseRole === 'member'
-    const warehouseSiblings = addressId ? siblingsByAddress[addressId] : null
+    // Nhật ký phải thấy phiếu nhập/rút ở CẢ NHÓM khi có kho tổng chung.
+    const { siblings: warehouseSiblings, groupIds: groupAddressIds, nameById: addressNameById } = useWarehouseGroup()
     const warehouseGroupNote = warehouseSiblings?.length
         ? `Dùng chung với: ${warehouseSiblings.map(a => a.name).join(', ')}`
         : null
-    // Nhật ký phải thấy phiếu nhập/rút ở CẢ NHÓM khi có kho tổng chung — 1 phần tử khi độc lập.
-    // Khoá theo id: warehouseSiblings đổi tham chiếu mỗi lần addresses refetch → loadHistory chạy lại, spinner nháy.
-    const siblingKey = (warehouseSiblings || []).map(a => a.id).join(',')
-    const groupAddressIds = useMemo(
-        () => addressId ? [addressId, ...(siblingKey ? siblingKey.split(',') : [])] : [],
-        [addressId, siblingKey]
-    )
     const hasAddress = !!selectedAddress
-    const addressNameById = useMemo(() => {
-        const map: Record<string, string> = {}
-        if (addressId && selectedAddress) map[addressId] = selectedAddress.name
-        for (const a of warehouseSiblings || []) map[a.id] = a.name
-        return map
-    }, [addressId, selectedAddress, warehouseSiblings])
     const { isManager, isAdmin, profile } = useAuth()
     const { refreshTodayExpenses } = useHistory()
     const canEdit = isManager || isAdmin

@@ -10,9 +10,9 @@ import { useExpenseCategories } from '../../hooks/useExpenseCategories'
 import { buildExpenseUpdates } from '../../utils/expenseUpdates'
 
 /**
- * Modal SỬA 1 chi phí, dùng ngay tại chỗ trong báo cáo Dòng tiền (bấm 1 dòng
- * trong panel Thực chi). Tự ôm state form + CRUD nhãn nên trang gọi chỉ cần
- * truyền expense + onSaved — không phải điều hướng sang tab Chi phí.
+ * Modal SỬA 1 chi phí, dùng chung cho báo cáo Dòng tiền (bấm 1 dòng trong panel Thực chi)
+ * và tab Chi phí của Nhật ký. Tự ôm state form + CRUD nhãn nên trang gọi chỉ cần truyền
+ * expense + onSaved.
  *
  * Chỉ SỬA, không tạo mới: nút "+" tạo chi phí vẫn nằm ở tab Chi phí.
  *
