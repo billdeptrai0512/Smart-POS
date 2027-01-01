@@ -11,11 +11,21 @@ The Supabase dashboard is editable. If you change the DB there (add a column, tw
 For a brand-new project: paste `schema.sql` into the dashboard SQL editor, or `supabase db push`.
 
 For an existing project: write a new file in `supabase/migrations/` (see naming pattern of existing
-files — `YYYYMMDD_description.sql`). CI (`.github/workflows/ci.yml`, job `deploy-migrations`) runs
-`supabase db push` automatically on every push to `main` that passes lint/typecheck/test — no manual
-dashboard step needed. That job targets prod behind a required-reviewer approval gate (GitHub
-Environment `production`). Mirror the change into `schema.sql` in the same PR so it stays the source
-of truth for table structure.
+files — `YYYYMMDD_description.sql`). The CI job `deploy-migrations` runs only when started by hand
+(Actions → CI → Run workflow), behind the `production` approval gate; it never runs on push. Mirror
+the change into `schema.sql` in the same PR so it stays the source of truth for table structure.
+
+## ⚠️ "Supabase Preview" check: do not "fix" it by renaming migrations
+
+That check is the Supabase GitHub integration. On every push to `main` it tries to apply
+`supabase/migrations/` to **production** (`cnkvscwmdfkajhotcijl`). It fails on
+`duplicate key ... schema_migrations_pkey (20260430)` because many old files share a date, and most
+were applied by hand so production's history table does not list them. That failure is what stops
+old migrations (some delete data) from being re-applied to live data.
+
+Right fix: turn off "Deploy to production" in Supabase → Project Settings → Integrations → GitHub.
+Only make versions unique after `supabase migration repair --status applied` covers every migration
+already on production.
 
 Function migrations (`CREATE OR REPLACE FUNCTION`) must follow the `SET search_path` + ownership
 guard + `REVOKE`/`GRANT` rules in the repo's `CLAUDE.md` — Security Advisor has flagged regressions
