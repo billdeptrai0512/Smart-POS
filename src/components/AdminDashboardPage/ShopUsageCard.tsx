@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { agoText, planText } from '../../utils/shopUsage'
 import ZaloButton from '../common/ZaloButton'
 import type { ShopUsage, UsageKey } from '../../services/adminDashboardService'
 
@@ -14,6 +15,7 @@ const GROUPS: { key: UsageKey; label: string; stroke: string; dot: string }[] = 
 // Mỗi quán nằm đúng 1 nhóm theo 7 ngày qua (admin_shop_usage). Bấm một nhóm để xem tên quán.
 export default function ShopUsageCard({ groups }: { groups: ShopUsage['groups'] }) {
     const [open, setOpen] = useState<UsageKey | null>(null)
+    const now = new Date()
     const rows = GROUPS.map((g) => ({ ...g, shops: groups[g.key] ?? [] }))
     const total = rows.reduce((n, r) => n + r.shops.length, 0)
     const before = (i: number) => rows.slice(0, i).reduce((n, r) => n + r.shops.length, 0)
@@ -52,12 +54,25 @@ export default function ShopUsageCard({ groups }: { groups: ShopUsage['groups'] 
                 </div>
             </div>
             {open && (
-                <ul className="mt-3 pt-3 border-t border-border/40 flex flex-col gap-2">
+                <ul className="mt-3 border-t border-border/40">
                     {(groups[open] ?? []).map((s, i) => (
-                        <li key={i} className="flex items-center gap-2 min-h-8 text-[12px] text-text-secondary">
-                            <span className="flex-1 min-w-0 truncate">{s.name}{s.group && <span className="text-text-dim"> · kho chung {s.group}</span>}</span>
-                            {s.active && <span className="shrink-0 text-[11px] font-bold text-success">hôm nay có bán</span>}
-                            <ZaloButton phone={s.phone} />
+                        <li key={i} className="py-2.5 border-b border-border/40 last:border-0 last:pb-0">
+                            <div className="flex items-center gap-2">
+                                <span className="flex-1 min-w-0 truncate text-[13px] font-bold text-text">{s.name}{s.group && <span className="font-medium text-text-dim"> · kho chung {s.group}</span>}</span>
+                                <ZaloButton phone={s.phone} />
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-text-secondary">{planText(s, now)}</p>
+                            {s.last_order !== undefined && (
+                                <dl className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                                    {([['Bán đơn', s.last_order], ['Lưu thực thu', s.last_cash], ['Kiểm kê', s.last_count]] as const).map(([label, at]) => (
+                                        <div key={label}>
+                                            <dt className="text-text-dim">{label}</dt>
+                                            {/* Cùng mốc 7 ngày với cách chia nhóm của server. */}
+                                            <dd className={`font-bold ${at && now.getTime() - Date.parse(at) < 7 * 86_400_000 ? 'text-success' : 'text-danger'}`}>{agoText(at, now)}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            )}
                         </li>
                     ))}
                 </ul>

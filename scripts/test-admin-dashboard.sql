@@ -1,5 +1,5 @@
 -- Test SQL cho dashboard admin (migration 20261034/35/36): loại thành viên đăng nhập khỏi "Vào trang
--- chủ" + quyền admin_shop_usage + thẻ "Quán mới" và "Cách dùng của quán" (20270102). Dán nguyên file vào Supabase SQL editor rồi Run.
+-- chủ" + quyền admin_shop_usage + thẻ "Quán mới" và "Cách dùng của quán" (20270102, 20270103). Dán nguyên file vào Supabase SQL editor rồi Run.
 --
 -- AN TOÀN TRÊN PROD: toàn bộ chạy trong 1 khối DO và luôn kết thúc bằng RAISE EXCEPTION nên Postgres
 -- rollback hết — không ghi gì vào DB. Kết quả đọc ở thông báo lỗi:
@@ -162,10 +162,13 @@ BEGIN
     IF (st->>'onboarding')::int <> n_onb OR n <> n_sum + 1 OR NOT st->'groups'->'sell_only' @> v_has THEN
         RAISE EXCEPTION 'FAIL: xong onboard phải sang nhóm sell_only: %', st; END IF;
     INSERT INTO shift_closings (address_id, closed_at, cash_saved_at, actual_cash, actual_transfer, inventory_report)
-    VALUES (v_shop, now(), now(), 1000, 0, '[]');
+    VALUES (v_shop, now(), NULL, 1000, 0, '[]'); -- cash_saved_at trống = máy chạy bản app cũ, vẫn phải tính là có lưu
     IF NOT admin_shop_usage()->'groups'->'no_count' @> v_has THEN RAISE EXCEPTION 'FAIL: có đơn + thực thu phải là no_count'; END IF;
     UPDATE shift_closings SET inventory_report = '[{"ingredient":"x","remaining":1}]' WHERE address_id = v_shop;
     IF NOT admin_shop_usage()->'groups'->'full' @> v_has THEN RAISE EXCEPTION 'FAIL: đủ cả ba phải là full'; END IF;
+    SELECT e INTO x FROM jsonb_array_elements(admin_shop_usage()->'groups'->'full') e WHERE e @> (v_has->0);
+    IF x->>'plan' <> 'gift' OR (x->>'valid_to')::date <> CURRENT_DATE + 29 OR x->>'last_order' IS NULL OR x->>'last_cash' IS NULL OR x->>'last_count' IS NULL THEN
+        RAISE EXCEPTION 'FAIL: thiếu gói / hạn / lần cuối: %', x; END IF;
     UPDATE shift_closings SET actual_cash = 0 WHERE address_id = v_shop;
     IF NOT admin_shop_usage()->'groups'->'no_cash' @> v_has THEN RAISE EXCEPTION 'FAIL: thực thu 0đ phải là no_cash'; END IF;
     UPDATE orders SET created_at = now() - interval '8 days' WHERE address_id = v_shop AND created_at < now();

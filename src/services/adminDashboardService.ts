@@ -13,8 +13,12 @@ export async function fetchAdminDashboard() {
     return rpc('admin_dashboard_overview')
 }
 
-// group = tên nhóm kho chung (null = kho riêng); active = hôm nay có đơn / kết ca.
-interface UsageShop { name: string; group: string | null; phone: string | null; active: boolean }
+// group = tên nhóm kho chung (null = kho riêng); active = hôm nay có đơn / kết ca. Từ plan trở đi: 20270103, chưa chạy thì undefined.
+export interface UsageShop {
+    name: string; group: string | null; phone: string | null; active: boolean
+    plan?: 'paid' | 'gift' | 'trial' | 'admin' | null; valid_to?: string | null
+    last_order?: string | null; last_cash?: string | null; last_count?: string | null
+}
 export type UsageKey = 'full' | 'no_cash' | 'no_count' | 'sell_only' | 'stopped'
 // Cách dùng 7 ngày qua của quán đã qua "Quán mới" (admin_shop_usage, 20270102). RPC RIÊNG vì cùng lý do như trên;
 // ném lỗi để caller tự ẩn thẻ khi chưa apply. Nhóm trống thì không có key. onboarding = quán mới còn hạn dùng.

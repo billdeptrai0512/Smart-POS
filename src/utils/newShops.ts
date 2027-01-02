@@ -56,7 +56,6 @@ export function quietText(hours: number) {
 
 // "Ổn" = bán đơn ở 2 ngày khác nhau (Bill chốt 2027-01-02).
 export function statusOf(s: NewShop, quietHours: number) {
-    if (s.deleted) return { rank: 4, label: 'Đã bỏ', cls: 'bg-border/60 text-text-dim' }
     // Hết dùng thử mà chưa làm đủ việc nhận quà = rớt phễu (Bill chốt 2027-01-02). Khách bấm Chơi lại thì tự hết.
     if (s.gift?.missed) return { rank: 3, label: 'Rớt', cls: 'bg-border/60 text-text-dim' }
     if (s.done.day2) return { rank: 2, label: 'Ổn', cls: 'bg-success-soft text-success' }

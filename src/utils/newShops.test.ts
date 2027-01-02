@@ -20,7 +20,6 @@ describe('phễu quán mới', () => {
         expect(statusOf(shop(), 71.9).label).toBe('Đang làm')
         expect(statusOf(shop(), 72).label).toBe('Đang kẹt')
         expect(statusOf(shop({ day2: true }), 200).label).toBe('Ổn')
-        expect(statusOf(shop({ day2: true }, {}, { deleted: true }), 1).label).toBe('Đã bỏ')
     })
     it('bán đơn và thực thu theo mức nhận quà, hai loại thực thu riêng', () => {
         const s = shop({}, { order_count: 26, transfer_dates: [] })
