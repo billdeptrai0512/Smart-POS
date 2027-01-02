@@ -4,7 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { Dialog, SheetHeader, FORM_DIALOG_PANEL } from './ModalShell'
 import AccountForm from './AccountForm'
 
-// Quán tạo bằng "Tạo quán" (tài khoản ẩn danh): gắn tài khoản + mật khẩu + email vào đúng quán đang dùng
+// Quán tạo bằng "Tạo quán" (tài khoản ẩn danh): gắn tài khoản + mật khẩu + email (+ số Zalo) vào đúng quán đang dùng
 // (AuthContext.saveAccount). Đóng = để sau; bỏ quán thì dùng nút đăng xuất ở /addresses.
 // Portal + z-[200]: mở từ bảng chuông (AnchoredPanel z-[100]) nên phải nằm trên nó.
 export default function SaveAccountModal({ onClose }: { onClose: () => void }) {
@@ -17,11 +17,12 @@ export default function SaveAccountModal({ onClose }: { onClose: () => void }) {
             <SheetHeader title="Tạo tài khoản" onClose={onClose} closeDisabled={loading} className="uppercase" />
             <hr className="-mx-5 border-border/60" />
             <AccountForm
+                withPhone
                 submitLabel="Tạo"
                 failMessage="Chưa lưu được tài khoản"
                 loading={loading}
                 setLoading={setLoading}
-                onSubmit={async ({ username, password, email }) => { await saveAccount(username, password, email); onClose() }}
+                onSubmit={async ({ username, password, email, phone }) => { await saveAccount(username, password, email, phone); onClose() }}
             />
         </Dialog>,
         document.body,

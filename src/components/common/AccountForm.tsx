@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { CircleAlert } from 'lucide-react'
 import { errorMessage } from '../../utils/errorMessage'
 import { isStrongPassword } from '../../utils/password'
 import ErrorBanner from './ErrorBanner'
@@ -7,11 +8,13 @@ import PasswordInput from './PasswordInput'
 import PasswordChecklist from './PasswordChecklist'
 import EmailField from './EmailField'
 
-export interface AccountValues { branch: string; username: string; password: string; email: string }
+export interface AccountValues { branch: string; username: string; password: string; email: string; phone: string }
 
 interface Props {
     /** Hỏi thêm tên quán (trang Đăng ký). */
     withBranch?: boolean
+    /** Hỏi thêm số Zalo, không bắt buộc (Lưu tài khoản) — để bên mình nhắn hỗ trợ từ thẻ "Quán mới" của admin. */
+    withPhone?: boolean
     submitLabel: string
     /** Câu báo khi lỗi không có nội dung đọc được. */
     failMessage: string
@@ -23,11 +26,12 @@ interface Props {
 
 // Form tài khoản + mật khẩu + email dùng chung cho Đăng ký (SignUpPage) và Lưu tài khoản (SaveAccountModal).
 // ponytail: ô trống và định dạng email để `required` + type="email" của trình duyệt (và regex trong signUp) lo.
-export default function AccountForm({ withBranch, submitLabel, failMessage, loading, setLoading, onSubmit }: Props) {
+export default function AccountForm({ withBranch, withPhone, submitLabel, failMessage, loading, setLoading, onSubmit }: Props) {
     const [branch, setBranch] = useState('')
     const [username, setUsername] = useState('')
     const [password, setPassword] = useState('')
     const [email, setEmail] = useState('')
+    const [phone, setPhone] = useState('')
     // field: ô gây lỗi → viền đỏ (aria-invalid); gõ bất kỳ ô nào thì bỏ viền, giữ câu báo (onChange của form).
     const [error, setError] = useState<{ msg: string; field?: string } | null>(null)
 
@@ -39,7 +43,7 @@ export default function AccountForm({ withBranch, submitLabel, failMessage, load
         setError(null)
         setLoading(true)
         try {
-            await onSubmit({ branch, username: username.trim(), password, email: email.trim() })
+            await onSubmit({ branch, username: username.trim(), password, email: email.trim(), phone: phone.trim() })
         } catch (err) {
             const msg = errorMessage(err, failMessage)
             // Supabase trả nguyên câu tiếng Anh khi trùng tên tài khoản (tài khoản = email nội bộ, formatUsernameToEmail).
@@ -86,8 +90,24 @@ export default function AccountForm({ withBranch, submitLabel, failMessage, load
                 />
                 <PasswordChecklist password={password} />
             </div>
-            {/* Email cuối form: ô duy nhất đổi bàn phím, và chỉ phục vụ khôi phục mật khẩu. */}
+            {/* Email sau mật khẩu: chỉ phục vụ khôi phục mật khẩu. */}
             <EmailField id="account-email" value={email} onChange={setEmail} />
+            {withPhone && (
+                <div>
+                    <FloatingLabelInput
+                        id="account-phone"
+                        label="Số Zalo (không bắt buộc)"
+                        type="tel"
+                        value={phone}
+                        onChange={e => setPhone(e.target.value)}
+                        autoComplete="tel"
+                    />
+                    <p className="mt-1.5 flex items-center gap-1 text-[11px] text-text-secondary">
+                        <CircleAlert size={12} className="shrink-0" />
+                        Để chúng tôi nhắn hỗ trợ khi quán cần
+                    </p>
+                </div>
+            )}
             <button
                 type="submit"
                 disabled={loading}

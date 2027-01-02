@@ -200,8 +200,16 @@ CREATE TABLE IF NOT EXISTS active_sessions (
   user_id UUID REFERENCES users(id) ON DELETE CASCADE,
   address_id UUID REFERENCES addresses(id) ON DELETE CASCADE,
   last_seen TIMESTAMPTZ DEFAULT now(),
+  last_action_at TIMESTAMPTZ, -- lần cuối có chạm / gõ phím (last_seen nhảy cả khi máy mở để đó); xem 20270102_admin_new_shops
   UNIQUE(user_id)
 );
+
+-- Thực đơn lúc vừa tạo quán, để dashboard admin biết chủ đã sửa menu / công thức mẫu chưa (trigger trg_onboarding_menu_snapshot)
+CREATE TABLE IF NOT EXISTS onboarding_menu_snapshots (
+  address_id UUID PRIMARY KEY REFERENCES addresses(id) ON DELETE CASCADE,
+  state JSONB NOT NULL
+);
+ALTER TABLE onboarding_menu_snapshots ENABLE ROW LEVEL SECURITY; -- không policy: chỉ hàm SECURITY DEFINER đọc/ghi
 
 -- Shift closings (end-of-shift reports per address)
 CREATE TABLE IF NOT EXISTS shift_closings (

@@ -64,15 +64,16 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 - [x] Gói 88.888đ/tháng/địa chỉ, thanh toán chuyển khoản tự xác nhận (SePay webhook), hoàn tiền 7 ngày đầu
 - [x] PWA (cập nhật có tiến độ tải) + app Android/iOS qua Capacitor; SEO cơ bản (robots, sitemap, JSON-LD)
 - [ ] Checklist thiết lập quán 4 việc: Nguyên liệu (đơn vị, giá) → tạo NVL → gắn vào món → nhập tồn thực tế
-- [ ] Phễu /admin/dashboard theo luồng mới (luồng cũ không còn đếm khách dùng thử)
+- [x] Nút "Liên lạc" (mở Zalo) ở góc phải dưới mỗi quán trong thẻ "Quán mới"; form Lưu tài khoản có ô "Số Zalo" không bắt buộc (lưu `users.phone` qua `set_my_phone`, không đổi DB)
+- [x] Thẻ "Quán mới" ở /admin/dashboard (2027-01-02) thay phễu: từng quán đã xong việc nào, kẹt ở đâu, im lặng bao lâu (chỉ tính lúc có người thao tác), bán được mấy đơn trên mức nhận quà (vd 19/27 đơn), còn thiếu thực thu nào; "ổn" = bán đơn ở 2 ngày khác nhau. Hai bước cuối: đổi quà 88.888đ thành 1 tháng, rồi có đơn ở ngày thứ 2; đủ cả hai thì quán sang thẻ "Cách dùng của quán" (biểu đồ tròn theo 7 ngày qua: dùng đủ / không lưu thực thu / không kiểm kê / chỉ bán đơn / không có đơn); hết dùng thử chưa trả phí là "Rớt". Cần chạy migration `20270102_admin_new_shops.sql`
 - [x] Dọn quán không tài khoản: xoá mềm sau 7 ngày nếu 7 ngày không có đơn, chưa từng trả tiền (cron `purge-anonymous-shops`, 20261213)
 - [ ] Dọn quán có tài khoản không hoạt động sau 90 ngày (chưa chốt "không hoạt động" tính theo gì, có báo trước không)
 - [ ] CAPTCHA cho anonymous sign-ins (chống tạo quán rác)
 
 ### Admin (nội bộ, chỉ role admin)
 - [x] Phễu khách mới (8 nhóm, theo có/chưa kiểm kê, ngưng trước/sau trả phí), cấp dùng thử 3 ngày
-- [x] Admin Dashboard (`/admin/dashboard`): tổng quan billing + customer health toàn hệ thống — MRR-equivalent, số địa chỉ active/trial, delta so tháng trước, feed hoạt động (payment/địa chỉ mới/referral/review)
-- [x] Đối soát thanh toán (`/admin/reconciliation`): danh sách "Cần chú ý" (lệch tiền, thanh toán treo, sắp hết hạn, không hoạt động, đã rời bỏ...), resolve thủ công có audit log
+- [x] Admin Dashboard (`/admin/dashboard`): tổng quan billing + customer health toàn hệ thống — MRR-equivalent, số địa chỉ active/trial, delta so tháng trước, feed hoạt động (payment/địa chỉ mới/referral/review); giao diện gọn 2027-01: hoạt động hôm nay trên tổng địa chỉ + Cần chú ý ở đầu trang, số quán đang trả phí (tiền thật, kèm mới / nghỉ trong 30 ngày), công tắc "Tính tiền user" là nút nổi góc phải dưới (chạm 2 lần mới đổi), nút "Liên lạc" Zalo ở từng quán, "Cần chú ý" không đếm quán còn ở Phễu quán mới và báo không hoạt động từ 7 ngày, bỏ thẻ Sức khoẻ vận hành (RPC `admin_ops_health` còn trong DB, không dùng)
+- [x] Đối soát thanh toán (`/admin/reconciliation`): danh sách "Cần chú ý" (lệch tiền, sắp hết hạn, không hoạt động, đã rời bỏ...), resolve thủ công có audit log
 - [x] Mock/Reset gói cước cho địa chỉ (test flow không cần chuyển khoản thật)
 - [x] Xoá dữ liệu bán hàng theo địa chỉ (công cụ hỗ trợ)
 

@@ -13,29 +13,14 @@ export async function fetchAdminDashboard() {
     return rpc('admin_dashboard_overview')
 }
 
-
-// group = tên nhóm kho chung của địa chỉ (null = kho riêng).
-// active = hôm nay có đơn/kết ca (migration 20261035; undefined khi RPC chưa apply).
-interface StageAddress { name: string; group: string | null; active?: boolean }
-// Các key số = số địa chỉ mỗi nhóm; lists[nhóm] = địa chỉ trong nhóm (migration 20261026).
-export type BranchStages = Record<string, any> & { lists?: Record<string, StageAddress[]> }
-
-// Số chi nhánh theo giai đoạn (admin_branch_stages, migration 20261020). RPC RIÊNG vì cùng lý do như
-// trên. Ném lỗi để caller tự ẩn thẻ khi chưa apply.
-export async function fetchAdminBranchStages() {
-    return rpc<BranchStages>('admin_branch_stages')
+// group = tên nhóm kho chung (null = kho riêng); active = hôm nay có đơn / kết ca.
+interface UsageShop { name: string; group: string | null; phone: string | null; active: boolean }
+export type UsageKey = 'full' | 'no_cash' | 'no_count' | 'sell_only' | 'stopped'
+// Cách dùng 7 ngày qua của quán đã qua "Quán mới" (admin_shop_usage, 20270102). RPC RIÊNG vì cùng lý do như trên;
+// ném lỗi để caller tự ẩn thẻ khi chưa apply. Nhóm trống thì không có key. onboarding = quán mới còn hạn dùng.
+export interface ShopUsage {
+    groups: Partial<Record<UsageKey, UsageShop[]>>
+    onboarding: number; active_today: number; active_yesterday: number
+    paid: number; new_paid: number; not_renewed: number // chỉ tính tiền thật; 2 số sau trong 30 ngày qua
 }
-
-// Sức khoẻ vận hành đo từ DB (admin_ops_health, migration 20261121). Ném lỗi để caller tự ẩn thẻ khi chưa apply.
-export interface OpsHealth {
-    orders_by_day: { d: string; n: number }[]
-    orders_today: number
-    last_order_at: string | null
-    deleted_rate_7d: number | null
-    intents_stuck: number
-    intents_review: number
-    unclosed_yesterday: number
-}
-export async function fetchOpsHealth() {
-    return rpc<OpsHealth>('admin_ops_health')
-}
+export const fetchShopUsage = () => rpc<ShopUsage>('admin_shop_usage')

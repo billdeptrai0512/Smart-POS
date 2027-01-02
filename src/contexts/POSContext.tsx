@@ -288,14 +288,24 @@ export function POSProvider() {
         //
         // Đọc userId từ localStorage (AddressContext ghi lúc upsert lần đầu) chứ không
         // import từ AuthContext: import chéo hai chiều giữa hai context là vòng lặp.
+        // Máy mở để đó vẫn nhảy last_seen; acted tách riêng "có người dùng" cho thẻ Quán mới của admin.
+        let acted = false
+        const onAct = () => { acted = true }
+        window.addEventListener('pointerdown', onAct)
+        window.addEventListener('keydown', onAct)
         const interval = setInterval(() => {
             const savedId = localStorage.getItem(STORAGE_KEYS.SELECTED_ADDRESS)
             if (savedId !== addressId) return
             const userId = localStorage.getItem(STORAGE_KEYS.ACTIVE_USER_ID)
-            if (userId) upsertSession(userId, addressId)
+            if (userId) upsertSession(userId, addressId, acted)
+            acted = false
         }, 5 * 60 * 1000)
 
-        return () => clearInterval(interval)
+        return () => {
+            clearInterval(interval)
+            window.removeEventListener('pointerdown', onAct)
+            window.removeEventListener('keydown', onAct)
+        }
     }, [addressId, hasSession])
 
     // Cleanup lúc unmount có dep rỗng nên không đọc được addressId của render cuối.

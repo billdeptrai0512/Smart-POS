@@ -198,7 +198,7 @@ export function AddressProvider() {
             else localStorage.removeItem(STORAGE_KEYS.SELECTED_ADDRESS)
             writeJSON(STORAGE_KEYS.SELECTED_ADDRESS_OBJ, addr)
             if (profile?.id && addr.id) {
-                upsertSession(profile.id, addr.id)
+                upsertSession(profile.id, addr.id, true)
                 localStorage.setItem(STORAGE_KEYS.ACTIVE_USER_ID, profile.id)
             }
         } else {

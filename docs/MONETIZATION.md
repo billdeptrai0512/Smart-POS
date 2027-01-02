@@ -77,7 +77,7 @@ Khi quyết định feature mới:
 
 Thiết kế xác thực SĐT bằng OTP đã HUỶ 2026-08-02 (bản cũ xem git history).
 
-**✅ AS-BUILT:** SĐT lưu ở `users.phone` (UNIQUE index bỏ qua NULL), **không phải** `addresses.owner_phone` — trigger tra `users.phone` qua `addresses.manager_id` thay vì cột riêng trên `addresses`. RPC thật là `set_my_phone(p_phone)`, không phải qua `create_address()`. `trial_grants.address_id` đã đổi thành **nullable + `ON DELETE SET NULL`** (migration `20260622_fix_trial_phone_change_loophole.sql`) — xem §1.
+**✅ AS-BUILT:** SĐT lưu ở `users.phone` (UNIQUE index bỏ qua NULL), **không phải** `addresses.owner_phone` — trigger tra `users.phone` qua `addresses.manager_id` thay vì cột riêng trên `addresses`. RPC thật là `set_my_phone(p_phone)`, không phải qua `create_address()`. Từ 2027-01-02 form Lưu tài khoản hỏi lại số này (không bắt buộc) chỉ để admin nhắn Zalo, không ảnh hưởng trial. `trial_grants.address_id` đã đổi thành **nullable + `ON DELETE SET NULL`** (migration `20260622_fix_trial_phone_change_loophole.sql`) — xem §1.
 
 ---
 
@@ -420,6 +420,8 @@ Trang admin nội bộ (route `/admin/dashboard`, `/admin/reconciliation`, chỉ
   (`src/services/reconciliationService.ts`) resolve thủ công 1 intent `pending`/`manual_review`:
   cấp gói (đã đối soát sao kê khớp) hoặc bỏ qua. Có audit log
   (migration `20260714_admin_resolve_payment_intent_audit.sql`).
+- 2027-01-02: trang chỉ hiện `manual_review` (chuyển thiếu tiền). Bỏ dòng "Thanh toán treo" (`pending` >30') vì intent được
+  tạo ngay khi khách mở trang thanh toán; RPC vẫn trả `payment_stale`, client lọc ra.
 - Cùng trang: nút Mock/Reset gói (`admin_set_subscription`/`admin_reset_subscription`, xem #8 Decisions),
   xoá dữ liệu bán hàng theo địa chỉ (công cụ hỗ trợ, migration `20260709_admin_wipe_address_sales_data.sql`).
 

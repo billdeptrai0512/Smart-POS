@@ -71,7 +71,12 @@ export async function signUpAnonymous(shopName: string) {
 // "Lưu tài khoản" cho quán tạo bằng tài khoản ẩn danh (signUpAnonymous): gắn tài khoản + mật khẩu vào
 // CHÍNH auth user đó → giữ nguyên quán. Cần tắt "Confirm email" (email giả @coffee.local không xác nhận được):
 // còn bật thì updateUser chỉ để email ở trạng thái chờ — báo lỗi thay vì báo lưu xong mà không đăng nhập được.
-export async function linkAnonymousAccount(username: string, password: string, email: string) {
+// SĐT Zalo (không bắt buộc) lưu TRƯỚC khi gắn tài khoản: số sai/trùng thì form còn mở để sửa, gắn xong rồi là form đóng.
+export async function linkAnonymousAccount(username: string, password: string, email: string, phone: string) {
+    if (phone) {
+        const { error: phoneError } = await supabase.rpc('set_my_phone', { p_phone: phone })
+        if (phoneError) throw phoneError
+    }
     const authEmail = formatUsernameToEmail(username)
     const { data, error } = await supabase.auth.updateUser({ email: authEmail, password })
     if (error) throw error
@@ -450,13 +455,15 @@ export async function fetchDefaultIngredientSort() {
 // =============================================
 
 // Upsert active session when user enters POS
-export async function upsertSession(userId: UUID, addressId: UUID) {
-    const { error } = await supabase
+// acted = từ lần ghi trước có người chạm / gõ phím; false thì giữ nguyên last_action_at cũ (upsert chỉ đụng cột được gửi).
+export async function upsertSession(userId: UUID, addressId: UUID, acted: boolean) {
+    const now = new Date().toISOString()
+    const save = (extra: { last_action_at?: string }) => supabase
         .from('active_sessions')
-        .upsert(
-            { user_id: userId, address_id: addressId, last_seen: new Date().toISOString() },
-            { onConflict: 'user_id' }
-        )
+        .upsert({ user_id: userId, address_id: addressId, last_seen: now, ...extra }, { onConflict: 'user_id' })
+    let { error } = await save(acted ? { last_action_at: now } : {})
+    // DB chưa chạy 20270102 (chưa có cột last_action_at) → vẫn phải ghi được last_seen, không thì mất đồng bộ nhiều máy.
+    if (error?.code === 'PGRST204') ({ error } = await save({}))
     if (error) console.error('upsertSession error:', error)
 }
 

@@ -21,7 +21,7 @@ interface AuthContextValue {
     /** Đang dùng tài khoản ẩn danh (chưa lưu tài khoản + mật khẩu). */
     isAnonymous: boolean
     /** Lưu tài khoản cho quán ẩn danh: gắn tài khoản + mật khẩu + email, giữ nguyên quán. */
-    saveAccount: (username: string, password: string, email: string) => Promise<void>
+    saveAccount: (username: string, password: string, email: string, phone: string) => Promise<void>
     signOut: () => Promise<void>
     refreshProfile: () => Promise<void>
     isManager: boolean
@@ -234,8 +234,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Every function here is already useCallback'd — memoizing the value itself
     // stops every consumer (MenuGrid, HistoryPage, IngredientManagementPage, ...)
     // from re-rendering whenever AuthProvider re-renders for an unrelated reason.
-    const saveAccount = useCallback(async (username: string, password: string, email: string) => {
-        const linked = await linkAnonymousAccount(username, password, email)
+    const saveAccount = useCallback(async (username: string, password: string, email: string, phone: string) => {
+        const linked = await linkAnonymousAccount(username, password, email, phone)
         setUser(linked)
         writeJSON(STORAGE_KEYS.AUTH_USER, linked)
         await refreshProfile()

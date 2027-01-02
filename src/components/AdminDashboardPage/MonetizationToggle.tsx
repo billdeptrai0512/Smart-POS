@@ -1,12 +1,11 @@
 import { useState, useEffect } from 'react'
-import { Power } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { fetchMonetizationEnabled, setMonetizationEnabled } from '../../services/adminService'
 import ToggleSwitch from '../common/ToggleSwitch'
 import { errorMessage } from '../../utils/errorMessage'
 
 /**
- * MonetizationToggle — công tắc bật/tắt monetization runtime (server kill switch).
+ * MonetizationToggle — công tắc nổi góc phải dưới, bật/tắt monetization runtime (server kill switch).
  * CHỈ admin thấy. Ghi vào app_config.monetization_enabled qua RPC admin_set_app_config
  * (bảng chỉ có RLS SELECT → phải qua RPC SECURITY DEFINER).
  *
@@ -16,6 +15,7 @@ export default function MonetizationToggle() {
     const { isAdmin } = useAuth()
     const [on, setOn] = useState<boolean | null>(null)   // null = đang tải
     const [busy, setBusy] = useState(false)
+    const [confirming, setConfirming] = useState(false) // chạm 2 lần mới đổi: nút nổi dễ bấm nhầm mà ảnh hưởng mọi khách
 
     useEffect(() => {
         if (!isAdmin) return
@@ -31,6 +31,12 @@ export default function MonetizationToggle() {
 
     const handleToggle = async () => {
         if (busy || on === null) return
+        if (!confirming) {
+            setConfirming(true)
+            setTimeout(() => setConfirming(false), 4000)
+            return
+        }
+        setConfirming(false)
         setBusy(true)
         try {
             await setMonetizationEnabled(!on)
@@ -43,13 +49,8 @@ export default function MonetizationToggle() {
     }
 
     return (
-        <div className="bg-surface border border-border/60 rounded-[20px] p-3 flex items-center gap-3">
-            <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${on ? 'bg-primary/10' : 'bg-surface-light'}`}>
-                <Power size={16} className={on ? 'text-primary' : 'text-text-secondary'} />
-            </div>
-            <div className="flex-1 min-w-0">
-                <p className="text-text text-sm font-black">Tính tiền user</p>
-            </div>
+        <div className={`fixed right-4 bottom-[max(env(safe-area-inset-bottom),16px)] z-40 bg-surface border ${confirming ? 'border-warning' : 'border-border-light'} rounded-full shadow-xl pl-4 pr-2 py-2 flex items-center gap-3`}>
+            <span className={`text-[13px] font-black ${confirming ? 'text-warning' : 'text-text'}`}>{confirming ? `Chạm lần nữa để ${on ? 'tắt' : 'bật'}` : 'Tính tiền user'}</span>
             <ToggleSwitch checked={!!on} onChange={handleToggle} disabled={busy || on === null} label="Bật/tắt thu phí (server)" />
         </div>
     )

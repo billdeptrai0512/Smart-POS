@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react'
 import { useNavigate, Navigate } from 'react-router-dom'
-import { Loader2, AlertTriangle } from 'lucide-react'
+import { Loader2, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { formatVND } from '../utils/money'
 import { dateStringVN, timeStringVN } from '../utils/dateVN'
@@ -9,6 +9,7 @@ import { resolvePaymentIntent, dismissAttention } from '../services/reconciliati
 import { grantSubscription } from '../services/adminService'
 import { ALL_TIER } from '../constants/monetization'
 import { errorMessage } from '../utils/errorMessage'
+import ZaloButton from '../components/common/ZaloButton'
 import AdminPageHeader from '../components/common/AdminPageHeader'
 
 // Một dòng của admin_dashboard_overview().attention / dormant_addresses. Trường nào có tuỳ theo `reason`.
@@ -24,7 +25,6 @@ interface AttentionItem {
     amount?: number
     branch_extra?: number
     owner_phone?: string | null
-    owner_name?: string | null
 }
 
 // admin_dashboard_overview(): chỉ phần trang này đọc. dormant (v5) = đã bỏ >90 ngày, KHÔNG tính vào KPI "Cần chú ý".
@@ -40,7 +40,6 @@ const WARN = 'bg-warning-soft text-warning'
 const DANGER = 'bg-danger-soft text-danger'
 const REASON: Record<string, { label: string; cls: string }> = {
     payment_review: { label: 'Lệch tiền', cls: 'bg-red-500/10 text-red-500' },
-    payment_stale: { label: 'Thanh toán treo', cls: 'bg-warning-soft/60 text-warning' },
     trial_ending: { label: 'Dùng thử sắp hết', cls: WARN },
     expiring: { label: 'Sắp hết hạn', cls: WARN },
     inactive: { label: 'Không hoạt động', cls: DANGER },
@@ -54,7 +53,6 @@ const fmtDT = (iso: string) => {
     return `${dateStringVN(d).split('-').reverse().join('/')} ${timeStringVN(d)}`
 }
 
-const elapsedMinutes = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 60_000)
 const daysSince = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)
 const daysLeft = (dateStr: string) => Math.ceil((new Date(dateStr).getTime() - Date.now()) / 86_400_000)
 
@@ -97,8 +95,8 @@ function itemKey(item: AttentionItem) {
  * đây chỉ là gate UX).
  *
  * Trang hành động duy nhất cho mọi thứ dashboard flag trong "Cần chú ý":
- * lệch tiền / thanh toán treo (grant-cấp gói hoặc bỏ qua) và sắp hết hạn /
- * dùng thử sắp hết / không hoạt động (gọi chủ quán). Dữ liệu lấy từ cùng
+ * lệch tiền (grant-cấp gói hoặc bỏ qua) và sắp hết hạn /
+ * dùng thử sắp hết / không hoạt động (nhắn Zalo chủ quán). Dữ liệu lấy từ cùng
  * admin_dashboard_overview() RPC như trang dashboard — 1 nguồn duy nhất,
  * tránh 2 trang lệch ngưỡng/label nhau.
  */
@@ -113,7 +111,7 @@ export default function AdminReconciliationPage() {
 
     const reload = useCallback(() => {
         fetchAdminDashboard()
-            .then(setData)
+            .then((d) => { setData(d); setError(null) })
             .catch((e) => setError(errorMessage(e, '')))
     }, [])
 
@@ -121,13 +119,15 @@ export default function AdminReconciliationPage() {
         if (isAdmin) reload()
     }, [isAdmin, reload])
 
-    const payments = data?.payment_issues ?? []
+    // Chỉ 'payment_review' (đã nhận tiền nhưng chuyển thiếu). RPC còn trả 'payment_stale' (pending >30') nhưng intent được tạo
+    // ngay khi khách MỞ trang thanh toán nên đó chỉ là người xem rồi thoát, không phải tiền treo → bỏ.
+    const payments = (data?.payment_issues ?? []).filter((i) => i.reason === 'payment_review')
     const branches = data?.attention ?? []
     const items = data ? [...payments, ...branches] : null
     const dormant = data?.dormant_addresses ?? []
     const totalCount = data?.attention_total_count ?? branches.length // đếm thật chi nhánh (đã dedupe), branches chỉ là top-20 hiển thị
     const dormantCount = data?.dormant_count ?? 0
-    const countHint = items ? (totalCount > branches.length ? `${items.length}/${totalCount + payments.length} mục` : `${items.length} mục`) : undefined
+    const countHint = items?.length ? (totalCount > branches.length ? `${items.length}/${totalCount + payments.length} mục` : `${items.length} mục`) : undefined
 
     if (authLoading) return null
     if (!isAdmin) return <Navigate to="/addresses" />
@@ -160,10 +160,11 @@ export default function AdminReconciliationPage() {
     }
 
     return (
-        <div className="flex flex-col h-full max-w-lg mx-auto bg-bg">
+        <div className="flex flex-col h-full bg-bg">
             <AdminPageHeader title="Cần chú ý" subtitle={countHint} onBack={() => navigate('/admin/dashboard')} onRefresh={reload} />
 
-            <div className="flex-1 overflow-y-auto px-4 pt-4 pb-8 flex flex-col gap-5">
+            <div className="flex-1 overflow-y-auto">
+            <div className="max-w-lg mx-auto px-4 pt-4 pb-8 flex flex-col gap-5">
                 {error && (
                     <p className="text-[12px] font-bold text-red-500 bg-red-500/10 border border-red-500/20 rounded-[12px] px-3 py-2">
                         Lỗi: {error}
@@ -173,10 +174,11 @@ export default function AdminReconciliationPage() {
                 {/* ── Cần chú ý ─────────────────────────────────────────────── */}
                 <section className="flex flex-col gap-2.5">
                     {items === null ? (
-                        <Loader2 size={20} className="animate-spin text-text-dim mx-auto my-4" />
+                        !error && <Loader2 size={20} className="animate-spin text-text-dim mx-auto my-4" />
                     ) : items.length === 0 ? (
-                        <div className="rounded-[18px] border border-border/60 bg-surface px-3.5 py-4 text-center">
-                            <p className="text-[12px] text-text-secondary font-medium">Không có chi nhánh nào cần xử lý.</p>
+                        <div className="py-12 flex flex-col items-center gap-3 text-center">
+                            <CheckCircle2 size={32} className="text-success" />
+                            <p className="text-[13px] text-text-secondary font-bold">Không có chi nhánh nào cần xử lý</p>
                         </div>
                     ) : (
                         items.map((it) => {
@@ -209,24 +211,14 @@ export default function AdminReconciliationPage() {
                     </section>
                 )}
             </div>
+            </div>
         </div>
     )
 }
 
 function AttentionItemCard({ item, busy, confirming, onGrant, onDismiss }: { item: AttentionItem; busy?: boolean; confirming?: boolean; onGrant?: () => void; onDismiss?: () => void }) {
-    const isPayment = item.reason === 'payment_review' || item.reason === 'payment_stale'
+    const isPayment = item.reason === 'payment_review'
     const hasActions = isPayment || (item.reason === 'trial_missing' && !!onGrant)
-    const tagLabel = item.reason === 'payment_stale' ? `Pending ${elapsedMinutes(item.intent_created_at)}'` : REASON[item.reason].label
-    const call = item.owner_phone ? (
-        <a
-            href={`tel:${item.owner_phone}`}
-            className={`py-2 rounded-[10px] text-[11px] font-bold text-center bg-primary/10 text-primary hover:bg-primary/20 active:scale-[0.98] transition-all ${hasActions ? 'px-3' : 'flex-1'}`}
-        >
-            Gọi {item.owner_name ? item.owner_name.split(' ').slice(-1)[0] : 'chủ quán'}
-        </a>
-    ) : hasActions ? null : (
-        <span className="flex-1 py-2 text-[11px] text-text-dim text-center">Không có SĐT liên hệ</span>
-    )
 
     return (
         <div className="rounded-[18px] border border-border/60 bg-surface px-3.5 py-3 flex flex-col gap-2">
@@ -236,15 +228,15 @@ function AttentionItemCard({ item, busy, confirming, onGrant, onDismiss }: { ite
                     {(item.branch_extra ?? 0) > 0 && <span className="text-text-dim font-medium"> +{item.branch_extra} khác</span>}
                 </span>
                 <span className={`shrink-0 text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-full ${REASON[item.reason].cls}`}>
-                    {tagLabel}
+                    {REASON[item.reason].label}
                 </span>
             </div>
             <div className="flex items-center justify-between gap-2 text-[11px] text-text-secondary">
                 <span>{attentionDetail(item)}</span>
                 {isPayment && <span className="font-black text-text shrink-0">{formatVND(item.amount ?? 0)}</span>}
             </div>
-            <div className="flex gap-2 pt-1">
-                {!isPayment && call}
+            <div className="flex items-center justify-end gap-2 pt-1">
+                {!isPayment && <ZaloButton phone={item.owner_phone} />}
                 {hasActions && (
                     <>
                         <button

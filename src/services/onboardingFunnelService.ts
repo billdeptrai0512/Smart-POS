@@ -42,9 +42,17 @@ export const markLoginPageMember = () => track('mark_login_page_member', readVis
 // Mốc cuối của phễu: khách dùng thử đã đăng ký tài khoản thật. Gọi sau khi signUp thành công (AuthContext).
 export const markGuestFunnelSignup = () => track('mark_guest_funnel_signup', readVisitorId())
 
-// Phễu quán mới (luồng "Tạo quán") — tính trên server từ dữ liệu sẵn có, xem 20261212_new_shop_funnel.sql.
-// Các mốc độc lập, không theo thứ tự. Ném lỗi để caller ẩn thẻ khi chưa apply RPC.
-export interface NewShopFunnel { total: number; steps: { key: string; label: string; count: number }[] }
-export async function fetchNewShopFunnel() {
-    return rpc<Record<string, NewShopFunnel>>('new_shop_funnel_stats')
+// Thẻ "Quán mới" ở /admin/dashboard, xem 20270102_admin_new_shops.sql. Ném lỗi để caller ẩn thẻ khi chưa apply RPC.
+// Phần dùng của setup_gift_status (20261231) — cùng số khách thấy ở "Việc cần làm".
+interface GiftStatus {
+    eligible: boolean; missed: boolean; can_retry: boolean; order_count: number; order_goal: number
+    product: boolean; ingredient: boolean; restock: boolean; warehouse: boolean
+    counter_dates: string[]; cash_dates: string[]; transfer_dates: string[]
 }
+export interface NewShop {
+    id: string; name: string; deleted: boolean; phone: string | null; created_at: string; last_seen_at: string
+    claimed: boolean // đã nhận quà; đổi thành 1 tháng rồi thì done.gift = true
+    gift: GiftStatus | null // còn thiếu gì để nhận quà; null = đã nhận
+    done: { menu: boolean; recipe: boolean; stock: boolean; order: boolean; account: boolean; gift: boolean; day2: boolean }
+}
+export const fetchNewShops = () => rpc<NewShop[]>('admin_new_shops')

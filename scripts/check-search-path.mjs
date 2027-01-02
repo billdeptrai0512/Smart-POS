@@ -61,6 +61,7 @@ const INTERNAL_ONLY = [
     'move_referral_rewards_on_address_delete',
     'price_order_items',
     'grant_trial_on_first_address',
+    'onboarding_sale_days', 'onboarding_menu_state', 'onboarding_take_menu_snapshot', 'onboarding_address_ids',
 ]
 
 // Hai cách viết REVOKE trong repo này: gọi thẳng theo signature, hoặc vòng DO $$ quét proname
