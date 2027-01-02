@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { agoText, planText } from '../../utils/shopUsage'
+import { habit, planText } from '../../utils/shopUsage'
 import ZaloButton from '../common/ZaloButton'
 import type { ShopUsage, UsageKey } from '../../services/adminDashboardService'
 
@@ -64,13 +64,15 @@ export default function ShopUsageCard({ groups }: { groups: ShopUsage['groups'] 
                             <p className="mt-0.5 text-[11px] text-text-secondary">{planText(s, now)}</p>
                             {s.last_order !== undefined && (
                                 <dl className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
-                                    {([['Bán đơn', s.last_order], ['Lưu thực thu', s.last_cash], ['Kiểm kê', s.last_count]] as const).map(([label, at]) => (
-                                        <div key={label}>
-                                            <dt className="text-text-dim">{label}</dt>
-                                            {/* Cùng mốc 7 ngày với cách chia nhóm của server. */}
-                                            <dd className={`font-bold ${at && now.getTime() - Date.parse(at) < 7 * 86_400_000 ? 'text-success' : 'text-danger'}`}>{agoText(at, now)}</dd>
-                                        </div>
-                                    ))}
+                                    {([['Bán đơn', s.last_order], ['Lưu thực thu', s.last_cash], ['Kiểm kê', s.last_count]] as const).map(([label, at]) => {
+                                        const h = habit(at, now)
+                                        return (
+                                            <div key={label}>
+                                                <dt className={`font-bold ${h.cls}`}>{h.mark} {label}</dt>
+                                                <dd className="text-text-dim">{h.text}</dd>
+                                            </div>
+                                        )
+                                    })}
                                 </dl>
                             )}
                         </li>
