@@ -84,6 +84,7 @@ Xe cà phê mang đi quy mô nhỏ (1–3 nhân viên), bán buổi sáng, vận
 - [x] useMemo / O(1) Map lookup — không re-render thừa
 - [x] Error tracking: Sentry (`@sentry/react`), gắn context addressId/role, alert lỗi mới
 - [x] CI: GitHub Actions chạy lint/typecheck/test + check search_path trên mọi PR
+- [x] Skill `/ponytail-review` trong `.claude/skills/` (chép từ plugin [ponytail](https://github.com/DietrichGebert/ponytail) v5.4.0, commit `c018488`): rà bug, bảo mật, tải, test, code thừa; chỉ báo cáo, không sửa code. Chép thẳng vào repo vì phiên cloud không tải plugin khai trong `settings.json`
 - [x] Realtime gate theo multi-device: chỉ mở kênh `orders-realtime` / `shift-closing-db` khi ≥2 phiên hoạt động cùng địa chỉ — tránh phí quota khi chỉ 1 thiết bị
 - [x] Đồng bộ đơn offline idempotent (order id client-generated UUID, retry không tạo trùng)
 - [x] Test tiền tầng SQL trên staging thật: `npm run test:inventory` (nhập kho/WAC), `npm run test:money` (bán hàng — `bulk_create_orders`)
@@ -124,4 +125,4 @@ Chi tiết: `docs/MONETIZATION.md`.
 
 ---
 
-*Cập nhật lần cuối: 2026-12-11*
+*Cập nhật lần cuối: 2027-01-02*
